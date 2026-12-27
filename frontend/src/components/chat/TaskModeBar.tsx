@@ -23,8 +23,8 @@ export function TaskModeBar({board,sessionFile,reviewPending,open}:{board:TaskBo
     <Icon slot="ui.doc" size={16}/>
     {reviewPending&&<i className="review-dot" aria-hidden="true"/>}
   </button>;
-  if(board.mode!=="on")return <div className="task-mode-bar" data-state="idle"><span className="tmb-sp"/>;{review}</div>;
-  return <div className="task-mode-bar" data-state={state??"idle"}>
+  if(board.mode!=="on")return <div className="task-mode-bar read-width" data-state="idle"><span className="tmb-sp"/>;{review}</div>;
+  return <div className="task-mode-bar read-width" data-state={state??"idle"}>
     <button type="button" className="tmb-main" onClick={open} aria-label={counting?`任务模式 剩余 ${left}`:"任务模式"}>
       <Icon slot="ui.loop" size={16}/>
       {counting&&<b className="tmb-count">{left}</b>}

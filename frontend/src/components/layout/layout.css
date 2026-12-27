@@ -13,6 +13,8 @@
 .topbar-group { display: flex; align-items: center; gap: var(--sp-2); flex: none; min-width: 0; }
 .topbar-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); }
 .sidebar-header, .topbar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--safe-t) var(--sp-4) 0; min-height: calc(54px + var(--safe-t)); background: var(--surface-0); }
+/* 宽屏顶栏与聊天列对齐，不再把标题和操作按钮甩到窗口两端。 */
+.topbar { padding-inline: max(var(--sp-4), calc((100% - var(--read-width)) / 2)); }
 /* 顶栏入场：轻轻从上方落下，和输入区的上浮成对 */
 @keyframes topbar-in { from { opacity: 0; transform: translateY(-6px); } }
 .topbar { animation: topbar-in var(--dur-enter) var(--ease-out-soft) backwards; }
