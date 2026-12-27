@@ -1,6 +1,5 @@
 // Shared host browser preview: low-frame live view, explicit takeover before any input.
 import {useEffect, useRef, useState, type FormEvent, type PointerEvent, type WheelEvent} from "react";
-import {createPortal} from "react-dom";
 import {send} from "../../store/runtime";
 import {useAuthStore, useOverlayStore} from "../../store/stores";
 import {Icon} from "../common/Icon";
@@ -50,7 +49,7 @@ export function BrowserPanel({close, closing}: {close: () => void; closing?: boo
 	};
 	const active = pages.find(p => p.id === activeId) ?? pages[0];
 
-	return createPortal(<ModalSheet open closing={closing} onClose={close} id="browser-modal" overlayClassName="term-overlay browser-overlay" label="浏览器">
+	return <ModalSheet portal open closing={closing} onClose={close} id="browser-modal" overlayClassName="term-overlay browser-overlay" label="浏览器">
 		<header className="modal-header">
 			<Icon slot="ui.globe" size={18}/>
 			<span className={`browser-owner${taken ? " human" : ""}`} role="status" aria-label={taken ? "你接管中" : "AI 操作中"} title={taken ? "你接管中" : "AI 操作中"}/>
@@ -77,5 +76,5 @@ export function BrowserPanel({close, closing}: {close: () => void; closing?: boo
 			<button className="ui-btn" type="button" onClick={() => send({type: "browser-input", kind: "key", key: "Enter"})}>Enter</button>
 			<button className="ui-btn primary" type="submit">输入</button>
 		</form>}
-	</ModalSheet>, document.body);
+	</ModalSheet>;
 }

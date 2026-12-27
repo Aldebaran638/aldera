@@ -2,6 +2,7 @@
 import {useCallback,useState} from "react";
 import type {SessionToolsView} from "../domain/apps";
 import {api,navigate} from "../store/runtime";
+import {useRouteState} from "../store/routeSnapshot";
 import {notify,useChatStore} from "../store/stores";
 import {useRequest} from "../hooks/useRequest";
 import {SegmentedControl,Switch} from "../components/common/Atoms";
@@ -22,7 +23,7 @@ export default function Tools({embedded=false}:{embedded?:boolean}={}){
   const {data,error,loading}=useRequest<SessionToolsView>(load,revision);
   const [busy,setBusy]=useState(false);
   // 工具、Hook、事件分三段看：一屏里五段铺开在手机上滑不到底。
-  const [tab,setTab]=useState<"tools"|"hooks"|"events">("tools");
+  const [tab,setTab]=useRouteState<"tools"|"hooks"|"events">("tools-tab","tools");
   const toggle=async(name:string,active:boolean)=>{
     if(!sessionFile)return;
     setBusy(true);

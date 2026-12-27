@@ -6,11 +6,10 @@ import {IconButton} from "./IconButton";
 import {MarkdownView} from "./MarkdownView";
 import "./document.css";
 
-export function DocumentViewer({text, title, ariaLabel, sessionFile, className, emptyText = "（空）", copyLabel = "复制"}:{
+export function DocumentViewer({text, title, ariaLabel, className, emptyText = "（空）", copyLabel = "复制"}:{
   text: string;
   title?: ReactNode;
   ariaLabel?: string;
-  sessionFile?: string;
   className?: string;
   emptyText?: string;
   copyLabel?: string;
@@ -43,7 +42,7 @@ export function DocumentViewer({text, title, ariaLabel, sessionFile, className, 
     <div className="doc-body">
       {mode === "preview"
         ? text.trim()
-          ? <div className="doc-viewer-content"><MarkdownView source={text} sessionFile={sessionFile ?? ""}/></div>
+          ? <div className="doc-viewer-content"><MarkdownView source={text}/></div>
           : <p className="doc-empty">{emptyText}</p>
         : <pre className="doc-viewer-source" aria-label={`${label} 源码`}><code>{text || emptyText}</code></pre>}
     </div>

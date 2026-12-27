@@ -3,10 +3,10 @@ import Markdown,{defaultUrlTransform,type Components} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {balanceFences,summaryMarkdown} from "../../domain/markdown";
 import {highlight,languageOf} from "../../domain/highlight";
-import {api} from "../../store/runtime";
-import {notify,useOverlayStore} from "../../store/stores";
 import {Icon} from "./Icon";
 import {IconButton} from "./IconButton";
+import {useMarkdownAdapter, type MarkdownAdapter} from "./markdownAdapter";
+export type {ImageTarget, MarkdownAdapter} from "./markdownAdapter";
 import "./media.css";
 
 const imagePattern=/\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
@@ -25,23 +25,23 @@ function fileCategory(path:string){
   if(/^(dockerfile|makefile|\.gitignore)$|\.(js|mjs|ts|tsx|py|sh|cpp|rs|css|html|java)$/.test(name))return "code";
   return "generic";
 }
-export function FileLink({path,sessionFile,children,deliveryFor}:{path:string;sessionFile:string;children:ReactNode;deliveryFor?:DeliveryFor}){
-  const url=api.fileUrl(path,sessionFile,deliveryFor?.(path));
+export function FileLink({path,adapter,children,deliveryFor}:{path:string;adapter:MarkdownAdapter;children:ReactNode;deliveryFor?:DeliveryFor}){
+  const url=adapter.fileUrl(path,deliveryFor?.(path));
   const category=fileCategory(path);
-  if(category==='image'||imagePattern.test(plain(children)))return <ImageButton key={url} src={url} alt={plain(children)||path.split('/').at(-1)||'图片'} probe/>;
+  if(category==='image'||imagePattern.test(plain(children)))return <ImageButton key={url} src={url} alt={plain(children)||path.split('/').at(-1)||'图片'} probe adapter={adapter}/>;
   return <a className="file-dl" href={url} download><Icon slot={`file.${category}`}/><span>{children}</span></a>;
 }
-export function ImageButton({src,alt,probe=false}:{src:string;alt:string;probe?:boolean}){
+export function ImageButton({src,alt,probe=false,adapter}:{src:string;alt:string;probe?:boolean;adapter:MarkdownAdapter}){
   const [failure,setFailure]=useState('');
   const [attempt,setAttempt]=useState(0);
   return <span className="media-preview">
     {failure?<button className="ui-btn" onClick={()=>{setFailure('');setAttempt(n=>n+1);}}>{failure} · 重试</button>:
       <button className="image-button" onClick={event=>{
         const gallery=Array.from(event.currentTarget.closest('.md')?.querySelectorAll<HTMLImageElement>('.image-button img')??[],img=>({src:img.getAttribute('src')??'',alt:img.alt}));
-        useOverlayStore.setState({image:{src,alt,gallery}});
+        adapter.openImage({src,alt,gallery});
       }}><img key={attempt} loading="lazy" src={src} alt={alt||'图片'} onError={()=>{
         setFailure('图片无法加载');
-        if(probe)void api.fileStatus(src).then(response=>{
+        if(probe&&adapter.probeFile)void adapter.probeFile(src).then(response=>{
           if(response.status===404)setFailure(current=>current?'文件不存在':'');
           else if(!response.ok)setFailure(current=>current?`图片请求失败 (${response.status})`:'');
           else setFailure(current=>current?'无法解码图片':'');
@@ -50,11 +50,11 @@ export function ImageButton({src,alt,probe=false}:{src:string;alt:string;probe?:
   </span>;
 }
 type DeliveryFor=(path:string)=>string|undefined;
-function mediaUrl(value:string,sessionFile:string,deliveryFor?:DeliveryFor){
+function mediaUrl(value:string,adapter:MarkdownAdapter,deliveryFor?:DeliveryFor){
   if(!value.startsWith("file:"))return value;
   let path=value.slice(5);try{path=decodeURIComponent(path);}catch{/* Keep literal path. */}
   // A recorded delivery opens its saved copy; a loose file link still reads the current file.
-  return api.fileUrl(path,sessionFile,deliveryFor?.(path));
+  return adapter.fileUrl(path,deliveryFor?.(path));
 }
 function plain(children:ReactNode):string {
   if(typeof children==="string")return children;
@@ -65,7 +65,7 @@ function plain(children:ReactNode):string {
 const remarkPlugins=[remarkGfm];
 const urlTransform=(url:string)=>url.startsWith("file:")?url:defaultUrlTransform(url);
 
-// 代码块着色：token 拼回等于原文，所以选中复制、搜索都不受影响。
+// 代码块着色：token 拼回等于原文，选中复制、搜索都不受影响。
 function CodeBody({code,language}:{code:string;language:string}){
   const tokens=useMemo(()=>highlight(code,languageOf(language)),[code,language]);
   return <code>{tokens.map((token,index)=>token.kind==="plain"?token.text:<span key={index} className={`syn-${token.kind}`}>{token.text}</span>)}</code>;
@@ -73,26 +73,28 @@ function CodeBody({code,language}:{code:string;language:string}){
 
 // components 里每条都是自定义组件类型。如果每次渲染新建这些函数，react-markdown 会把
 // 它们当成新类型整棵重建——流式每吐一个字代码块就被卸载重挂（动画重播、滚动复位、疯狂闪烁）。
-function markdownComponents(sessionFile:string,deliveryFor?:DeliveryFor):Components{
+function markdownComponents(adapter:MarkdownAdapter,deliveryFor?:DeliveryFor):Components{
   return {
     a:({href,children})=>{
       if(!href)return <span>{children}</span>;
       if(href.startsWith("file:")){
         let path=href.slice(5);try{path=decodeURIComponent(path);}catch{/* Keep literal path. */}
-        return <FileLink path={path} sessionFile={sessionFile} deliveryFor={deliveryFor}>{children}</FileLink>;
+        return <FileLink path={path} adapter={adapter} deliveryFor={deliveryFor}>{children}</FileLink>;
       }
       return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
     },
-    img:({src,alt})=>typeof src==="string"&&src?<ImageButton key={src} src={mediaUrl(src,sessionFile,deliveryFor)} alt={alt??"图片"} probe={src.startsWith('file:')}/>:null,
+    img:({src,alt})=>typeof src==="string"&&src?<ImageButton key={src} src={mediaUrl(src,adapter,deliveryFor)} alt={alt??"图片"} probe={src.startsWith('file:')} adapter={adapter}/>:null,
     pre:({children})=>{
-      const language=isValidElement<{className?:string}>(children)?children.props.className?.replace(/^language-/,"")??"":"";
+      const language=isValidElement<{className?:string}>(children)?(children.props.className??"").replace(/^language-/,""):"";
       const code=plain(children);
-      return <div className="codeblock"><div className="codeblock-head"><span>{language||"代码"}</span><IconButton aria-label="复制代码" onClick={()=>void navigator.clipboard?.writeText(code).then(()=>notify("已复制"),()=>notify("无法访问剪贴板"))}><Icon slot="ui.copy" size={16}/></IconButton></div><pre><CodeBody code={code} language={language}/></pre></div>;
+      return <div className="codeblock"><div className="codeblock-head"><span>{language||"代码"}</span><IconButton aria-label="复制代码" onClick={()=>adapter.copy(code)}><Icon slot="ui.copy" size={16}/></IconButton></div><pre><CodeBody code={code} language={language}/></pre></div>;
     },
   };
 }
 
-export const MarkdownView=memo(function MarkdownView({source,sessionFile,summary=false,deliveryFor}:{source:string;sessionFile:string;summary?:boolean;deliveryFor?:DeliveryFor}){
-  const components=useMemo(()=>markdownComponents(sessionFile,deliveryFor),[sessionFile,deliveryFor]);
+export const MarkdownView=memo(function MarkdownView({source,summary=false,adapter,deliveryFor}:{source:string;summary?:boolean;adapter?:MarkdownAdapter;deliveryFor?:DeliveryFor}){
+  const fallback=useMarkdownAdapter();
+  const active=adapter??fallback;
+  const components=useMemo(()=>markdownComponents(active,deliveryFor),[active,deliveryFor]);
   return <div className="md"><Markdown skipHtml remarkPlugins={remarkPlugins} urlTransform={urlTransform} components={components}>{balanceFences(summary?summaryMarkdown(source):source)}</Markdown></div>;
 });

@@ -11,7 +11,7 @@ import "./forms.css";
 import "./document.css";
 
 export function DocumentEditor({
-  value, onChange, onSave, onCancel, title, ariaLabel, placeholder, sessionFile,
+  value, onChange, onSave, onCancel, title, ariaLabel, placeholder,
   saving = false, rows = 12, className, cancelLabel = "取消", saveLabel = "保存", emptyText = "（空）",
 }:{
   value: string;
@@ -21,7 +21,6 @@ export function DocumentEditor({
   title?: ReactNode;
   ariaLabel?: string;
   placeholder?: string;
-  sessionFile?: string;
   saving?: boolean;
   rows?: number;
   className?: string;
@@ -50,7 +49,7 @@ export function DocumentEditor({
       {mode === "edit"
         ? <TextArea className="doc-editor-input" aria-label={areaLabel} rows={rows} value={value} placeholder={placeholder} disabled={saving} onChange={event => onChange(event.target.value)}/>
         : value.trim()
-          ? <div className="doc-editor-preview"><MarkdownView source={value} sessionFile={sessionFile ?? ""}/></div>
+          ? <div className="doc-editor-preview"><MarkdownView source={value}/></div>
           : <p className="doc-empty">{emptyText}</p>}
     </div>
     <footer className="doc-actions">

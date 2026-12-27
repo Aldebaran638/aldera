@@ -1,6 +1,7 @@
 // 来源总览：提示词与工具/Hook 是同一页的两个 tab，不再各自一个应用入口。
 import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,describe,expect,test,vi} from "vitest";
+import {resetRouteSnapshots} from "../src/store/routeSnapshot";
 
 const sources:{sources:unknown[];settings:unknown[];history:unknown[];sourceHistory:unknown[]}={sources:[],settings:[],history:[],sourceHistory:[]};
 const writes:unknown[]=[];
@@ -18,7 +19,7 @@ vi.mock("../src/store/stores",async()=>{
 const {default:Sources}=await import("../src/screens/PromptSources");
 const {useChatStore}=await import("../src/store/stores");
 
-afterEach(()=>{cleanup();sources.sources=[];writes.length=0;});
+afterEach(()=>{cleanup();resetRouteSnapshots();sources.sources=[];writes.length=0;});
 
 describe("sources screen tabs",()=>{
   test("one screen holds both views and switches between them",async()=>{

@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef,type RefObject} from "react";
 
-export function useStickyHead(scroller:RefObject<HTMLDivElement|null>,inner:RefObject<HTMLDivElement|null>,jumpTo:(node:HTMLElement)=>void){
+export function useStickyHead(scroller:RefObject<HTMLDivElement|null>,inner:RefObject<HTMLDivElement|null>,jumpTo:(node:HTMLElement)=>void,openSelector:string,userSelector=".msg-user"){
   const head=useRef<HTMLDivElement>(null);
   const action=useRef<(()=>void)|undefined>(undefined);
   useLayoutEffect(()=>{
@@ -10,13 +10,13 @@ export function useStickyHead(scroller:RefObject<HTMLDivElement|null>,inner:RefO
     const update=()=>{
       frame=0;
       const top=el.getBoundingClientRect().top;
-      const open=Array.from(target.querySelectorAll<HTMLDetailsElement>("details.thinking[open],details.compaction-card[open],details.tool-exec[open]"))
+      const open=Array.from(target.querySelectorAll<HTMLDetailsElement>(openSelector))
         .findLast(details=>{
           const bounds=details.getBoundingClientRect(),summary=details.querySelector("summary");
           return bounds.bottom>top && bounds.top<top && bounds.height>0 && (summary?.getBoundingClientRect().bottom??Infinity)<top
             && (!details.classList.contains("tool-exec")||bounds.height>=200);
         });
-      const last=open ? undefined : Array.from(target.querySelectorAll<HTMLElement>(".msg-user")).findLast(node=>{
+      const last=open ? undefined : Array.from(target.querySelectorAll<HTMLElement>(userSelector)).findLast(node=>{
         const rect=node.getBoundingClientRect();return rect.height>0&&rect.bottom<=top;
       });
       const candidate=open??last;
@@ -42,6 +42,6 @@ export function useStickyHead(scroller:RefObject<HTMLDivElement|null>,inner:RefO
     const mutation=new MutationObserver(schedule);mutation.observe(target,{subtree:true,childList:true,attributes:true,attributeFilter:["open","class"]});
     el.addEventListener("scroll",schedule,{passive:true});schedule();
     return()=>{el.removeEventListener("scroll",schedule);observer?.disconnect();mutation.disconnect();cancelAnimationFrame(frame);};
-  },[scroller,inner,jumpTo]);
+  },[scroller,inner,jumpTo,openSelector,userSelector]);
   return {head,activate:()=>action.current?.()};
 }

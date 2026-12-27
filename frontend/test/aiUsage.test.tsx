@@ -3,7 +3,8 @@ import {afterEach, expect, test, vi} from "vitest";
 import AiUsageScreen from "../src/screens/AiUsage";
 import {quotaFixture, usageFixture} from "./quotaFixture";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+import {resetRouteSnapshots} from "../src/store/routeSnapshot";
+afterEach(() => { cleanup(); resetRouteSnapshots(); vi.unstubAllGlobals(); });
 
 function stubFetch(overrides: {quota?: unknown; refreshResult?: {status: string; message: string}} = {}) {
 	const calls: {url: string; method: string; body?: unknown}[] = [];
@@ -124,6 +125,7 @@ test("明细分区：每天用量、模型排行与逐笔记录；空数据不�
 	expect(screen.getByText("未上报用量")).toBeTruthy();
 	expect(screen.getByText("未归类会话")).toBeTruthy();
 	cleanup();
+	resetRouteSnapshots();
 
 	const empty = usageFixture({
 		coverage: {firstAt: null, lastAt: null}, days: [], models: [], hours: Array.from({length: 24}, (_, hour) => ({hour, requests: 0, total: 0})),

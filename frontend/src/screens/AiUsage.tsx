@@ -8,6 +8,7 @@ import {StreakPanel, UsageDetails, UsageSummary} from "../components/usage/Usage
 import {UsageFilters} from "../components/usage/UsageFilters";
 import {useRequest} from "../hooks/useRequest";
 import {api, navigate} from "../store/runtime";
+import {useRouteState} from "../store/routeSnapshot";
 import "./cockpit.css";
 import "../components/usage/quota.css";
 
@@ -20,7 +21,7 @@ const day = (offset: number) => {
 const yearDays = (year: number) => ({from: `${year}-01-01`, to: `${year}-12-31`});
 
 export default function AiUsageScreen(){
-	const [tab, setTab] = useState<Tab>("quota");
+	const [tab, setTab] = useRouteState<Tab>("ai-usage-tab", "quota");
 	const [range, setRange] = useState({from: day(6), to: day(0)});
 	const [provider, setProvider] = useState("");
 	const [model, setModel] = useState("");

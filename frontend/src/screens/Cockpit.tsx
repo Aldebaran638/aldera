@@ -3,6 +3,7 @@ import type {CockpitChange,CockpitSnapshot} from "../domain/apps";
 import {useRequest} from "../hooks/useRequest";
 import {api,navigate} from "../store/runtime";
 import {CockpitLogin} from "./CockpitLogin";
+import {useRouteState} from "../store/routeSnapshot";
 import "./cockpit.css";
 import {Button,Input} from "../components/common/Controls";
 import {StatusBadge} from "../components/common/Status";
@@ -47,7 +48,7 @@ export default function Cockpit(){
     setPending({change,accepted});setBusy(false);
   }
   const [query,setQuery]=useState("");
-  const [filter,setFilter]=useState<keyof typeof filters>("全部");
+  const [filter,setFilter]=useRouteState<keyof typeof filters>("cockpit-filter","全部");
   const refresh=()=>{setNotice("");if(data)setPending(undefined);reload(n=>n+1);};
   const search=query.trim().toLowerCase();
   const rows=data?.accounts.filter(row=>filters[filter](row)&&row.email.toLowerCase().includes(search));

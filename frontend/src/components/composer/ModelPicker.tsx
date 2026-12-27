@@ -44,13 +44,13 @@ function groupByVendor(group:Model[]){
     .map(entry=>entry.model);
 }
 
-export function ModelPicker({closing}:{closing?:boolean}={}){
+export function ModelPicker({closing,close}:{closing?:boolean;close?:()=>void}={}){
   const models=useChatStore(s=>s.models),active=useChatStore(s=>s.session?.model);
   const groups=useMemo(()=>{
     const list=new Map<string,Model[]>();for(const model of models){const group=list.get(model.provider)??[];group.push(model);list.set(model.provider,group);}
     return [...list].map(([provider,group]):[string,Model[]]=>[provider,groupByVendor(group)]);
   },[models]);
-  return <PullUpTray className="ct-pop-model" id="model-pop" closing={closing} label="模型目录">
+  return <PullUpTray className="ct-pop-model" id="model-pop" closing={closing} onClose={close} label="模型目录">
     <div className="pop-body">{!groups.length&&<p className="muted">没有可用模型</p>}
     {groups.map(([provider,group])=>{
       const label=providerLabel(provider);

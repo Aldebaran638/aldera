@@ -1,7 +1,8 @@
-// 下拉浮层底座：不压暗背景，负责关闭规矩（点外部、Esc、放过触发按钮）与进退场。
+// 下拉浮层底座：不压暗背景，负责关闭规矩（点外部、放过触发按钮）、进退场与统一返回栈。
 // 传入 anchorRef 时贴着触发按钮定位；open 变 false 先挂 .closing 播退场，到点再卸载。
 import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject} from "react";
 import {createPortal} from "react-dom";
+import {useBackLayer} from "./useBackLayer";
 
 const CLOSE_MS = 200;
 
@@ -19,6 +20,7 @@ export function Popover({open, onClose, className, label, id, role = "dialog", a
   const timer = useRef<number | null>(null);
   const [show, setShow] = useState(open);
   const [placed, setPlaced] = useState<{top: number; left: number; maxHeight?: number}>();
+  useBackLayer({when: open, onClose, element: () => panel.current});
   useEffect(() => {
     if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; }
     if (open) { setShow(true); return; }
@@ -59,15 +61,8 @@ export function Popover({open, onClose, className, label, id, role = "dialog", a
       if(target instanceof Element && target.closest("[data-menu-anchor]")) return;
       onClose();
     };
-    const onKey = (event: KeyboardEvent) => {
-      // 子层（如菜单里的主题页）先处理 Esc 并标记，这里不再多退一层。
-      if(event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      onClose();
-    };
     document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+    return () => { document.removeEventListener("pointerdown", onDown); };
   }, [open, onClose]);
   if(!open && !show) return null;
   const closing = !open;

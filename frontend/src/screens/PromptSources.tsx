@@ -5,6 +5,7 @@ import {useRequest} from "../hooks/useRequest";
 import {CollapsePanel} from "../components/common/Collapse";
 import {Disclosure} from "../components/common/Disclosure";
 import {api} from "../store/runtime";
+import {useRouteState} from "../store/routeSnapshot";
 import {notify} from "../store/stores";
 import {useChatStore,useNavigationStore} from "../store/stores";
 import Tools from "./Tools";
@@ -43,7 +44,7 @@ export default function PromptSources(){
   // live in one screen instead of two parallel entries that had to be reverted together.
   // The route names the tab, so the old /tools link opens the view it used to mean.
   const initial=useNavigationStore(s=>("tab" in s.route?s.route.tab:undefined));
-  const [view,setView]=useState<"prompts"|"tools">(initial==="tools"?"tools":"prompts");
+  const [view,setView]=useRouteState<"prompts"|"tools">("prompts-view",initial==="tools"?"tools":"prompts");
 
   const shown=useMemo(()=>{
     const needle=query.trim().toLowerCase();

@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from "react";
+import {useBackLayer} from "../overlays/useBackLayer";
 import {api,navigate,recents} from "../../store/runtime";
 import {setAlias,useAliasesStore} from "../../store/aliases";
 import {useChatStore,useNavigationStore} from "../../store/stores";
@@ -118,6 +119,7 @@ export function RecentDirs({current}: {current?: string}) {
   const aliases = useAliasesStore(s => s.aliases);
   const [fullPath, setFullPath] = useState(readFullPath);
   const [editing, setEditing] = useState<string>();
+  useBackLayer({when: editing !== undefined, onClose: () => setEditing(undefined)});
   const [draft, setDraft] = useState("");
   useEffect(() => { try { localStorage.setItem(fullPathKey, fullPath ? "1" : "0"); } catch { /* 存储不可用只影响下次打开。 */ } }, [fullPath]);
   const dirs = recents();
@@ -136,8 +138,7 @@ export function RecentDirs({current}: {current?: string}) {
       if (editing === cwd) return <form className="nav-row dir-row editing" key={cwd} onSubmit={event => { event.preventDefault(); commit(cwd); }}>
         <Icon slot="ui.folder" size={16}/>
         <input className="dir-alias-input" autoFocus aria-label={`${cwd} 的别名`} value={draft} placeholder={dirLabel(cwd, aliases, false)}
-          onChange={event => setDraft(event.target.value)} onBlur={() => commit(cwd)}
-          onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setEditing(undefined); } }}/>
+          onChange={event => setDraft(event.target.value)} onBlur={() => commit(cwd)}/>
       </form>;
       return <div className={`nav-row dir-row${cwd === current ? " current" : ""}`} key={cwd}>
         <Icon slot="ui.folder" size={16}/>

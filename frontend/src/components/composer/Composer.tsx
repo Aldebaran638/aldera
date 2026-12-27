@@ -5,11 +5,12 @@ import {bindings as currentBindings} from "../../store/shortcuts";
 import {motionTokens} from "../../theme/motionTokens";
 import {checkDelivery,discardDelivery,retryDelivery,useDelivery} from "../../store/delivery";
 import {send,submitPrompt,refreshSession,api} from "../../store/runtime";
-import {readDraft,setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore} from "../../store/stores";
+import {notify,readDraft,setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore} from "../../store/stores";
 import {Icon} from "../common/Icon";
 import {IconButton} from "../../components/common/IconButton";
 import {PullUpTray} from "../overlays/PullUpTray";
 import {ScreenLayer} from "../overlays/ScreenLayer";
+import {useBackLayer} from "../overlays/useBackLayer";
 import {ModelsPopup,PermissionPopup,permissionModes} from "./Popups";
 import {QueueDock} from "./QueueDock";
 import {Effort,ThinkPicker,clampLevel} from "./ThinkPicker";
@@ -62,6 +63,7 @@ export function Composer({sessionFile}:{sessionFile:string}){
     }catch{setChoices([]);}
   },[sessionFile]);
   const shown=at?choices.filter(choice=>choice.name.toLowerCase().includes(at.query.toLowerCase())).slice(0,8):[];
+  useBackLayer({when:!!at,onClose:()=>setAt(undefined)});
   const onDraftChange=(event:ChangeEvent<HTMLTextAreaElement>) =>{
     const value=event.target.value;
     update({text:value});
@@ -87,7 +89,7 @@ export function Composer({sessionFile}:{sessionFile:string}){
       element.setSelectionRange(position,position);
     });
   };
-  const add=useCallback((files:File[])=>void encodeAttachments(files).then(newFiles=>{
+  const add=useCallback((files:File[])=>void encodeAttachments(files,notify).then(newFiles=>{
     const old=readDraft(sessionFile);setDraft(sessionFile,{files:[...old.files,...newFiles]});
   }),[sessionFile]);
   const dragging=useDragDropFiles(add);
@@ -153,8 +155,6 @@ export function Composer({sessionFile}:{sessionFile:string}){
       const target=event.target;
       const editing=target instanceof HTMLElement&&target.id!=="chat-input"&&(target.tagName==="INPUT"||target.tagName==="TEXTAREA"||target.isContentEditable);
       if(editing)return;
-      // Esc 关弹层是通用约定，不跟暂停绑定联动
-      if(event.key==="Escape"&&popup){close();return;}
       const id=matchShortcut(event,currentBindings(),global);
       if(!id)return;
       const overlay=useOverlayStore.getState();
@@ -209,9 +209,8 @@ export function Composer({sessionFile}:{sessionFile:string}){
         <textarea ref={input} id="chat-input" rows={1} aria-label="消息输入" value={draft.text} onChange={onDraftChange}
           onPaste={event=>{const files=[...event.clipboardData.files];if(files.length){event.preventDefault();add(files);}}}
           onKeyDown={event=>{
-            // While the @ panel is open it owns the arrows, Enter and Escape; nothing else may act on them.
+            // While the @ panel is open it owns the arrows and Enter; back is handled by the back stack.
             if(at){
-              if(event.key==="Escape"){event.preventDefault();setAt(undefined);return;}
               if(event.key==="ArrowDown"||event.key==="ArrowUp"){
                 event.preventDefault();
                 const size=Math.max(shown.length,1);
@@ -253,14 +252,14 @@ export function Composer({sessionFile}:{sessionFile:string}){
     </div>
     {/* 弹层统一挂在这一层：containing block 固定为输入区宽度，不与按钮格子的定位纠缠 */}
     <div className="composer-popups">
-      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button></div></PullUpTray>}
-      {popup==="terminal"&&<TerminalPopup closing={closing} onSelect={id=>{
+      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} onClose={close} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button></div></PullUpTray>}
+      {popup==="terminal"&&<TerminalPopup closing={closing} onClose={close} onSelect={id=>{
         useOverlayStore.setState({terminalId:id,terminalText:""});
         close();
         setTerminalOpen(true);
       }}/>}
       {popup==="perm"&&<PermissionPopup current={permission} close={close} closing={closing}/>}
-      {popup==="model"&&<ModelsPopup closing={closing}/>}
+      {popup==="model"&&<ModelsPopup closing={closing} close={close}/>}
       {popup==="think"&&<ThinkPicker level={effort} model={session?.model} close={close} closing={closing}/>}
     </div>
     {dragging&&<ScreenLayer className="drop-veil" role="status"><Icon slot="ui.attach"/>松开以添加文件</ScreenLayer>}

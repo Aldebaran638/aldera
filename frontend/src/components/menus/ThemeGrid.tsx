@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type CSSProperties,type PointerEvent} from "react";
 import {api} from "../../store/runtime";
+import {useBackLayer} from "../overlays/useBackLayer";
 import {notify} from "../../store/stores";
 import {hideTheme,restoreThemes,snapshotTheme,themeEngine,useTheme} from "../../theme/themeEngine";
 import type {ThemePlugin} from "../../theme/themeTypes";
@@ -21,6 +22,7 @@ function Tile({plugin,open,onOpen}:{plugin:ThemePlugin;open:boolean;onOpen:(open
   const dragged=useRef(false), [offset,setOffset]=useState<number>(), [confirm,setConfirm]=useState(false);
   const deletable=plugin.id!==DEFAULT_THEME.id, reveal=deletable?96:46;
   useEffect(()=>{if(!confirm)return;const timer=setTimeout(()=>{setConfirm(false);onOpen(false);},4000);return()=>clearTimeout(timer);},[confirm,onOpen]);
+  useBackLayer({when: open, onClose: () => { onOpen(false); setConfirm(false); }});
   const finish=(event:PointerEvent<HTMLButtonElement>)=>{
     const current=drag.current;if(!current||current.id!==event.pointerId)return;
     drag.current=undefined;setOffset(undefined);
@@ -28,7 +30,6 @@ function Tile({plugin,open,onOpen}:{plugin:ThemePlugin;open:boolean;onOpen:(open
     if(current.axis)dragged.current=true;
   };
   return <div className={`theme-tile${active?" active":""}`} style={{"--theme-rail":`${reveal}px`} as CSSProperties} onKeyDown={event=>{
-      if(event.key==="Escape"&&open){event.stopPropagation();onOpen(false);setConfirm(false);}
       if(event.key==="Delete"||event.key==="Backspace"){event.preventDefault();onOpen(true);requestAnimationFrame(()=>(remove.current??edit.current)?.focus());}
     }}>
     <div className="theme-actions" aria-hidden={!open} data-open={open || (offset??0)>0}>

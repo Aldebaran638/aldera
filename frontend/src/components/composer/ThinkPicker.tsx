@@ -85,7 +85,7 @@ export function ThinkPicker({level,model,close,closing}:{level:string;model?:Mod
   useEffect(()=>{if(levelIndex>=0)handle.current?.update?.(levelIndex);},[levelIndex,permitted.length]);
   const current=[preview,level].find(value=>value&&permitted.includes(value))??permitted[0]??"off";
   const actualIndex=Math.max(0,permitted.indexOf(current));
-  return <PullUpTray className="ct-pop-think" id="think-pop" closing={closing} label="思考强度面板"><p className="pop-title">思考强度 · <span className="tsl-cur">{thinkLabel(current)}</span></p>
+  return <PullUpTray className="ct-pop-think" id="think-pop" closing={closing} onClose={close} label="思考强度面板"><p className="pop-title">思考强度 · <span className="tsl-cur">{thinkLabel(current)}</span></p>
     <div className="pop-body">{typeof widget==="object"?<div ref={ref}/>:<div className={`think-widget think-${widget}`}>
       {widget==="slider"&&permitted.length>1&&<input aria-label="思考强度" className="tsl-track" type="range" min={0} max={permitted.length-1} value={actualIndex}
         onChange={event=>{const index=Number(event.target.value);if(event.nativeEvent instanceof KeyboardEvent)commit(index);else setPreview(permitted[index]);}}

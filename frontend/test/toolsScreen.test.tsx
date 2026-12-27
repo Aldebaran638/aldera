@@ -1,6 +1,7 @@
 // 工具与 Hook 页：列出真实注册的工具，启停走接口，无会话时给出提示而不是空白。
 import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,describe,expect,test,vi} from "vitest";
+import {resetRouteSnapshots} from "../src/store/routeSnapshot";
 
 const selectionCalls:unknown[]=[];
 const view={
@@ -38,7 +39,7 @@ vi.mock("../src/store/runtime",()=>({
 const {default:Tools}=await import("../src/screens/Tools");
 const {useChatStore}=await import("../src/store/stores");
 
-afterEach(()=>{cleanup();selectionCalls.length=0;});
+afterEach(()=>{cleanup();resetRouteSnapshots();selectionCalls.length=0;});
 
 describe("tools screen",()=>{
   test("without an open session it asks for one instead of showing an empty list",()=>{

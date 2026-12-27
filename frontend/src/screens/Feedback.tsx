@@ -3,6 +3,7 @@
 import {useCallback,useState} from "react";
 import {useRequest} from "../hooks/useRequest";
 import {api} from "../store/runtime";
+import {useRouteState} from "../store/routeSnapshot";
 import {notify} from "../store/stores";
 import {SegmentedControl,Switch} from "../components/common/Atoms";
 import {Button} from "../components/common/Controls";
@@ -21,7 +22,7 @@ export default function Feedback(){
 	const [revision,setRevision]=useState(0);
 	const load=useCallback((signal:AbortSignal)=>api.toolFeedback(signal),[]);
 	const {data,error,loading}=useRequest(load,revision);
-	const [filter,setFilter]=useState<Filter>("all");
+	const [filter,setFilter]=useRouteState<Filter>("feedback-filter","all");
 	const [busy,setBusy]=useState(false);
 	const [deleting,setDeleting]=useState<string>();
 

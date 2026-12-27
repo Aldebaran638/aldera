@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useState} from "react";
 import {completed} from "../../domain/taskBoard";
 import {closeSession,navigate,newSession,refreshSession,send} from "../../store/runtime";
 import {useChatStore,useOverlayStore} from "../../store/stores";
@@ -6,6 +6,7 @@ import {useTheme} from "../../theme/themeEngine";
 import {Icon, type IconSlot} from "../common/Icon";
 import {IconButton} from "../../components/common/IconButton";
 import {Popover} from "../overlays/Popover";
+import {useBackLayer} from "../overlays/useBackLayer";
 import {ThemeGrid} from "../menus/ThemeGrid";
 
 export function SessionMenu({close,rename,tasks,inbox,prompts,requests,skills}:{close:()=>void;rename?:()=>void;tasks?:()=>void;inbox?:()=>void;prompts?:()=>void;requests?:()=>void;skills?:()=>void}){return SessionMenuBody({close,rename,tasks,inbox,prompts,requests,skills});}
@@ -16,17 +17,8 @@ function SessionMenuBody({close,rename,tasks,inbox,prompts,requests,skills}:{clo
   const questions=useOverlayStore(s=>s.questions.length);
   const theme=useTheme(s=>s.active.name);
   const [themes,setThemes]=useState(false);
-  // Esc 逐层退：主题页先退，其余交给 Popover 关闭（capture 阶段抢在 Popover 之前）。
-  useEffect(()=>{
-    if(!themes)return;
-    const onKey=(event:KeyboardEvent)=>{
-      if(event.key!=="Escape")return;
-      event.preventDefault();
-      setThemes(false);
-    };
-    document.addEventListener("keydown",onKey,{capture:true});
-    return()=>document.removeEventListener("keydown",onKey,{capture:true});
-  },[themes]);
+  // 返回逐层退：主题页先退，其余交给 Popover 底座。
+  useBackLayer({when: themes, onClose: () => setThemes(false)});
   function row(slot:IconSlot,label:string,action:()=>void,hint?:string,tone=""){
     return <button className={`menu-line ${tone}`} onClick={()=>{close();action();}}>
       <Icon slot={slot} size={18}/><span>{label}</span>{hint&&<small>{hint}</small>}

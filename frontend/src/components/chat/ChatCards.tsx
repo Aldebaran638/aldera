@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useState} from "react";
 import type {ChatItem,SkillUse} from "../../domain/chatModel";
 import {splitUploadNotes} from "../../domain/chatModel";
 import {requestPanel,useChatStore} from "../../store/stores";
@@ -14,12 +14,6 @@ import {DeferredBodyStatus, deferredSize, LoadBodyButton, useDeferredBody} from 
 /** A referenced Skill: the chip carries the name, the overlay carries the body it injected. */
 function SkillChip({skill}:{skill:SkillUse}){
   const [open,setOpen]=useState(false);
-  useEffect(()=>{
-    if(!open)return;
-    const close=(event:KeyboardEvent)=>{if(event.key==="Escape")setOpen(false);};
-    window.addEventListener("keydown",close);
-    return ()=>window.removeEventListener("keydown",close);
-  },[open]);
   return <>
     <button type="button" className="skill-chip" title={skill.location} onClick={()=>setOpen(true)}>
       <Icon slot="ui.folder" size={14}/><span>{skill.name}</span>

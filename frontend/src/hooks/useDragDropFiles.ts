@@ -1,6 +1,5 @@
 import {useEffect,useRef,useState} from "react";
 import type {Attachment} from "../domain/protocol";
-import {notify} from "../store/stores";
 
 function read(file:File):Promise<Attachment> {
   return new Promise((resolve,reject)=>{
@@ -10,11 +9,11 @@ function read(file:File):Promise<Attachment> {
     reader.readAsDataURL(file);
   });
 }
-export async function encodeAttachments(files:File[]){
+export async function encodeAttachments(files:File[],report:(message:string)=>void=()=>{}){
   const output:Attachment[]=[];
   for(const file of files){
-    if(file.size>12*1024*1024){notify(`文件过大：${file.name}`);continue;}
-    try{output.push(await read(file));}catch{notify(`读取失败：${file.name}`);}
+    if(file.size>12*1024*1024){report(`文件过大：${file.name}`);continue;}
+    try{output.push(await read(file));}catch{report(`读取失败：${file.name}`);}
   }
   return output;
 }

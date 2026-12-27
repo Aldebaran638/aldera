@@ -420,8 +420,20 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (wheelOpen()) showWheel(false);
-        else if (webView != null && webView.canGoBack()) webView.goBack();
-        else moveTaskToBack(true);
+        if (wheelOpen()) {
+            showWheel(false);
+            return;
+        }
+        if (webView == null) {
+            moveTaskToBack(true);
+            return;
+        }
+        webView.evaluateJavascript(
+                "(function(){try{return window.__piHandleBack?window.__piHandleBack():'exit';}catch(e){return 'exit';}})()",
+                value -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    String result = value == null ? "exit" : value.replace("\"", "");
+                    if ("exit".equals(result)) moveTaskToBack(true);
+                });
     }
 }

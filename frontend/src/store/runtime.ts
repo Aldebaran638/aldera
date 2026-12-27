@@ -7,19 +7,32 @@ import {createApi} from "../transport/apiClient";
 import {reportViewing,type AndroidWindow} from "../transport/androidBridge";
 import {createWsClient} from "../transport/wsClient";
 import {isContainerCwd} from "../domain/container";
+import {captureRouteScroll,restoreRouteScroll} from "./routeSnapshot";
+import {consumePopState,resetBackLayers,setBackRouteHandler} from "../components/overlays/backStack";
 import {receive,updateChat} from "./receive";
 import {clearDraft,notify,readDraft,resetSessionOverlay,useAuthStore,useChatStore,useNavigationStore,useOverlayStore} from "./stores";
 
 const nativeWindow:Window&AndroidWindow&{__piBootToken?:string}=window;
 export const api=createApi(()=>useAuthStore.getState().token);
-let bootHello=false, started=false, serial=0;
+let bootHello=false, started=false, serial=0, routeIndex=0;
 let desired:Target|undefined;
 let op:{id:string; kind:"open"|"new"|"refresh"|"close"; target?:Target; timer:ReturnType<typeof setTimeout>}|undefined;
 let recentCwd:string[]=[];
-function writeUrl(route:Route, replace=false) {
+function writeUrl(route:Route, replace=false, reuseSentinel=false) {
   const hash=routeHash(route);
-  if(location.hash!==hash){if(replace)history.replaceState(null,"",hash);else history.pushState(null,"",hash);}
+  captureRouteScroll(useNavigationStore.getState().route);
+  if(location.hash!==hash){
+    const nextIndex=replace&&!reuseSentinel?routeIndex:routeIndex+1;
+    const state={__piRouteIndex:nextIndex};
+    if(replace||reuseSentinel)history.replaceState(state,"",hash);else history.pushState(state,"",hash);
+    routeIndex=nextIndex;
+  }else if(reuseSentinel){history.replaceState({__piRouteIndex:routeIndex},"",hash);}
   useNavigationStore.setState({route,mobileDrawerOpen:false});showViewing();
+  restoreRouteScroll(route);
+}
+function historyRouteIndex(){
+  const state:unknown=history.state;
+  return state&&typeof state==="object"&&"__piRouteIndex" in state&&typeof state.__piRouteIndex==="number"?state.__piRouteIndex:0;
 }
 function showViewing(){
   const route=useNavigationStore.getState().route;
@@ -76,15 +89,16 @@ function bindTarget(target:Target){
   desired=target;resetTransient();
   startOp("open",requestId=>({type:"open",...target,requestId}),target);
 }
-function selectTarget(target:Target,replace=false){
-  desired=target;writeUrl({screen:"chat",target},replace);
+function selectTarget(target:Target,replace=false,reuseSentinel=false){
+  desired=target;writeUrl({screen:"chat",target},replace,reuseSentinel);
   if(bootHello)bindTarget(target);
 }
 export function navigate(route:Route){
-  if(route.screen==="chat"){selectTarget(route.target);return;}
+  const reuseSentinel=resetBackLayers();
+  if(route.screen==="chat"){selectTarget(route.target,false,reuseSentinel);return;}
   if((route.screen==="sessions"||route.screen==="browse")&&route.cwd?.startsWith("/"))recent(route.cwd);
   if(op?.kind==="open")finishOp();
-  writeUrl(route);
+  writeUrl(route,false,reuseSentinel);
 }
 export function newSession(cwd:string){
   resetTransient();startOp("new",requestId=>({type:"new-session",cwd,requestId}));
@@ -172,10 +186,24 @@ export function startRuntime(){
   delete nativeWindow.__piBootToken;
   const route=parseRoute(new URL(location.href));
   if(route)useNavigationStore.setState({route});
+  routeIndex=historyRouteIndex();
+  const currentState:unknown=history.state;
+  if(!currentState||typeof currentState!=="object"||!("__piRouteIndex" in currentState))
+    history.replaceState({...(currentState&&typeof currentState==="object"?currentState:{}),__piRouteIndex:routeIndex},"",location.href);
   window.addEventListener("popstate",()=>{
+    routeIndex=historyRouteIndex();
+    if(consumePopState())return;
+    const old=useNavigationStore.getState().route;
     const route=parseRoute(new URL(location.href));
+    captureRouteScroll(old);
     if(route?.screen==="chat")selectTarget(route.target,true);
-    else if(route){if(op?.kind==="open")finishOp();useNavigationStore.setState({route});showViewing();}
+    else if(route){if(op?.kind==="open")finishOp();useNavigationStore.setState({route});showViewing();restoreRouteScroll(route);}
+  });
+  setBackRouteHandler(()=>{
+    if(routeIndex<=0)return "exit";
+    captureRouteScroll(useNavigationStore.getState().route);
+    history.back();
+    return "route";
   });
   document.addEventListener("visibilitychange",showViewing);
   if(token)authenticate(token);

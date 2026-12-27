@@ -36,8 +36,7 @@ export function SessionInbox({sessionFile,close,tasks,terminal}:{sessionFile:str
   useEffect(()=>{panel.current?.focus();},[]);
   const batches=new Set(questions.flatMap(item=>item.batch?[item.batch]:[])).size;
   const current=dialog?.type==="ui-question"?dialog.questionId:undefined;
-  return <ModalSheet open onClose={close} overlayClassName="inbox-overlay" className="session-inbox" label="会话待办" panelRef={panel} tabIndex={-1}
-    onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();close();}}}>
+  return <ModalSheet open onClose={close} overlayClassName="inbox-overlay" className="session-inbox" label="会话待办" panelRef={panel} tabIndex={-1}>
       <header className="modal-header"><strong>会话待办</strong><span className="spacer"/>
         <IconButton aria-label="关闭待办" onClick={close}><Icon slot="ui.x"/></IconButton></header>
       <div className="inbox-list">

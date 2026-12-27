@@ -48,7 +48,7 @@ describe("DocumentViewer", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText}});
     const source = "# 标题\n\n正文 **重点**";
-    render(<DocumentViewer text={source} title="SKILL.md" sessionFile="/s.jsonl"/>);
+    render(<DocumentViewer text={source} title="SKILL.md"/>);
     expect(screen.getByText("SKILL.md")).toBeTruthy();
     expect(screen.getByRole("heading", {name: "标题"})).toBeTruthy();
     expect(screen.getByRole("button", {name: "预览"}).getAttribute("aria-pressed")).toBe("true");

@@ -1,6 +1,7 @@
 // 工具反馈页：顶部总开关默认关、按状态筛选、逐条采纳/忽略/重开/删除（二次确认），每次动作带修订号并重新拉取。
 import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import {afterEach,describe,expect,test,vi} from "vitest";
+import {resetRouteSnapshots} from "../src/store/routeSnapshot";
 import type {ToolFeedbackPool} from "../src/domain/apps";
 
 let pool: ToolFeedbackPool = {
@@ -35,6 +36,7 @@ const {notify} = await import("../src/store/stores");
 
 afterEach(() => {
 	cleanup();
+	resetRouteSnapshots();
 	calls.length = 0;
 	vi.clearAllMocks();
 	pool = {

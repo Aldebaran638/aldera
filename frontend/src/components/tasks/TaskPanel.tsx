@@ -8,7 +8,7 @@ import {Icon} from "../common/Icon";
 import {ModalSheet} from "../overlays/ModalSheet";
 import {Popover} from "../overlays/Popover";
 import {useAnimatedClose} from "../../hooks/useAnimatedClose";
-import {ScreenLayer} from "../overlays/ScreenLayer";
+import {AppFrame} from "../overlays/AppFrame";
 import {IconButton} from "../../components/common/IconButton";
 import {TaskArchive} from "../tasks/TaskArchive";
 import {TaskFlow} from "../tasks/TaskFlow";
@@ -127,7 +127,7 @@ export function TaskPanel({sessionFile,board,close}:{sessionFile:string;board:Ta
   };
   const {closing,requestClose}=useAnimatedClose(close);
   // Esc 逐层收口：行菜单 → 标题栏菜单 → 草稿 → 子页 → 面板；ModalSheet 负责拦住底层并只调这一处。
-  const dismissEscape=()=>{
+  const dismissBack=()=>{
     if(rowMenu){setRowMenu(undefined);return;}
     if(menu){setMenu(false);return;}
     if(draft){setDraft(undefined);setError(undefined);return;}
@@ -137,7 +137,7 @@ export function TaskPanel({sessionFile,board,close}:{sessionFile:string;board:Ta
   const proposals=board.plan?board.plan.requirements:undefined;
   const title=sub==="archive"?"已归档":sub==="manage"?"清单管理":"任务清单";
   return <>
-    <ModalSheet open closing={closing} onClose={()=>{if(rowMenu){setRowMenu(undefined);return;}if(menu){setMenu(false);return;}if(!draft)requestClose();}} onEscape={dismissEscape} overlayClassName="task-overlay" className="task-panel" label={title} panelRef={root} tabIndex={-1}>
+    <ModalSheet open closing={closing} onClose={()=>{if(rowMenu){setRowMenu(undefined);return;}if(menu){setMenu(false);return;}if(!draft)requestClose();}} onEscape={dismissBack} overlayClassName="task-overlay" className="task-panel" label={title} panelRef={root} tabIndex={-1}>
       <header className="task-head">
         {sub&&<IconButton aria-label="返回清单" onClick={()=>setSub(undefined)}><Icon slot="ui.arrowLeft"/></IconButton>}
         <h2>{title}</h2>
@@ -213,7 +213,7 @@ export function TaskPanel({sessionFile,board,close}:{sessionFile:string;board:Ta
     {depItem&&<DependencyPicker task={depItem} rows={rows}
       onSave={depends=>save({kind:"dependencies",id:depItem.id,depends})} onClose={()=>setDepTask(undefined)}/>}
     {appError&&<p role="alert" className="error task-app-error">{appError}</p>}
-    {versions&&<ScreenLayer className="task-app-frame" role="dialog">
+    {versions&&<AppFrame className="task-app-frame" label="历史版本" onClose={()=>setVersions(undefined)}>
       <header className="task-app-head"><strong>历史版本 · {versions.taskId}</strong>
         <IconButton aria-label="关闭历史版本" onClick={()=>setVersions(undefined)}><Icon slot="ui.x" size={16}/></IconButton>
       </header>
@@ -226,13 +226,13 @@ export function TaskPanel({sessionFile,board,close}:{sessionFile:string;board:Ta
           <button type="button" className="ui-btn" onClick={()=>void revertTo(version.hash)}>回退到此版</button>
         </div>)}
       </div>
-    </ScreenLayer>}
-    {appFrame&&<ScreenLayer className="task-app-frame" role="dialog">
+    </AppFrame>}
+    {appFrame&&<AppFrame className="task-app-frame" label="任务应用" onClose={()=>setAppFrame(undefined)}>
       <header className="task-app-head"><strong>任务应用</strong>
         <IconButton aria-label="关闭应用" onClick={()=>setAppFrame(undefined)}><Icon slot="ui.x" size={16}/></IconButton>
       </header>
       {/* 沙箱只给脚本，不给同源：页面拿不到会话、存储或 token。 */}
       <iframe className="task-app-view" title="任务应用" src={appFrame.url} sandbox="allow-scripts" referrerPolicy="no-referrer"/>
-    </ScreenLayer>}
+    </AppFrame>}
   </>;
 }

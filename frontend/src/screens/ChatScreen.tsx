@@ -13,6 +13,7 @@ import {SessionMenu} from "../components/menus/SessionMenu";
 import {Icon} from "../components/common/Icon";
 import {IconButton} from "../components/common/IconButton";
 import {PageHeader} from "../components/layout/PageHeader";
+import {useBackLayer} from "../components/overlays/useBackLayer";
 
 export function ChatScreen({sessionFile}:{sessionFile:string}){
   const session=useChatStore(s=>s.session);
@@ -30,6 +31,7 @@ export function ChatScreen({sessionFile}:{sessionFile:string}){
   // Render from the request directly so the panel appears in the same commit as the click; the effect only clears it.
   const openPanel=panel??request?.panel;
   const [menu,setMenu]=useState(false),[title,setTitle]=useState<string>();
+  useBackLayer({when: title !== undefined, onClose: () => setTitle(undefined)});
   const rename=(event:FormEvent)=>{event.preventDefault();if(title?.trim())send({type:"rename",name:title.trim()});setTitle(undefined);};
   const ctx=session?.contextUsage, usage=ctx?.percent;
   // 上下文窗口总量：宽度够时一起显示，让"29%"有个可比的基数
@@ -37,7 +39,7 @@ export function ChatScreen({sessionFile}:{sessionFile:string}){
   return <section className="screen-chat" id="screen-chat">
     <PageHeader className="chat-top" mainClassName="chat-top-main"
       left={<Fragment><NavToggle/><IconButton aria-label="返回主页" onClick={()=>navigate({screen:"home"})}><Icon slot="ui.arrowLeft"/></IconButton></Fragment>}
-      main={<Fragment>{title===undefined?<div id="chat-title" className="chat-title" title={session?.sessionTitle} onDoubleClick={()=>setTitle(session?.sessionTitle??"")}>{session?.sessionTitle??"新会话"}</div>:<form onSubmit={rename}><input className="title-edit" autoFocus aria-label="会话名称" value={title} onChange={event=>setTitle(event.target.value)} onKeyDown={event=>{if(event.key==="Escape")setTitle(undefined);}} onBlur={()=>setTitle(undefined)}/></form>}
+      main={<Fragment>{title===undefined?<div id="chat-title" className="chat-title" title={session?.sessionTitle} onDoubleClick={()=>setTitle(session?.sessionTitle??"")}>{session?.sessionTitle??"新会话"}</div>:<form onSubmit={rename}><input className="title-edit" autoFocus aria-label="会话名称" value={title} onChange={event=>setTitle(event.target.value)} onBlur={()=>setTitle(undefined)}/></form>}
       {typeof usage==="number"&&<IconButton id="ctx-chip" className={`ctx-chip ${usage>=90?" danger":usage>=75?" warn":""}`} title={`点击压缩上下文${total?` · 上限 ${total}`:""}`} aria-label={`上下文占用 ${Math.round(usage)}%${total?`，上限 ${total}`:""}`} onClick={()=>send({type:"compact"})}>
         <span className="ctx-bar"><span className="ctx-fill" style={{width:`${Math.max(0,Math.min(100,usage))}%`}}/></span><span className="ctx-label">{Math.round(usage)}%</span>{total&&<span className="ctx-total">/ {total}</span>}
       </IconButton>}</Fragment>}

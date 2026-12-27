@@ -24,7 +24,7 @@ export function ConfirmSheet({open, title, summary, note, error, confirmLabel, c
 	className?: string;
 	label?: string;
 }){
-	return <ModalSheet open={open} onClose={() => { if (!busy) onClose(); }} className={`confirm-sheet${className ? ` ${className}` : ""}`} label={label ?? title}>
+	return <ModalSheet open={open} canDismiss={!busy} onClose={() => { if (!busy) onClose(); }} className={`confirm-sheet${className ? ` ${className}` : ""}`} label={label ?? title}>
 		<header className="confirm-sheet-head">
 			<strong>{title}</strong>
 			<span className="spacer"/>

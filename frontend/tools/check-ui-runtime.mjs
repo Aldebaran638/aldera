@@ -85,6 +85,61 @@ try {
       await page.close();
     }
   }
+
+  // 返回总管运行时契约：真实页面里验证浮层消费返回、根页退出与路由滚动恢复。
+  const contract = async (route, check) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${base}${route}`, { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(550);
+    try { await check(page); }
+    catch (error) { failures.push(`[返回契约] ${route}: ${error.message}`); }
+    if (errors.length) failures.push(`[返回契约] ${route} JS 报错: ${errors.join(" | ")}`);
+    await page.close();
+  };
+
+  await contract("#/settings", async (page) => {
+    const hook = await page.evaluate(() => typeof window.__piHandleBack);
+    if (hook !== "function") throw new Error("window.__piHandleBack 未暴露");
+    await page.getByRole("button", { name: "页面说明" }).first().click();
+    await page.waitForTimeout(150);
+    if (!(await page.locator(".menu-pop").count())) throw new Error("页面说明浮层未打开");
+    const consumed = await page.evaluate(() => window.__piHandleBack());
+    if (consumed !== "consumed") throw new Error(`浮层返回结果应为 consumed，实际 ${consumed}`);
+    await page.waitForTimeout(300);
+    if (await page.locator(".menu-pop").count()) throw new Error("返回后浮层仍未关闭");
+    const exit = await page.evaluate(() => window.__piHandleBack());
+    if (exit !== "exit") throw new Error(`根页返回结果应为 exit，实际 ${exit}`);
+  });
+
+  await contract("#/qwen", async (page) => {
+    await page.getByRole("button", { name: "服务商" }).click();
+    await page.waitForTimeout(150);
+    if (!(await page.locator(".choice-sheet").count())) throw new Error("选择浮层未打开");
+    const consumed = await page.evaluate(() => window.__piHandleBack());
+    if (consumed !== "consumed") throw new Error(`选择浮层返回结果应为 consumed，实际 ${consumed}`);
+    await page.waitForTimeout(350);
+    if (await page.locator(".choice-sheet").count()) throw new Error("选择浮层未随返回关闭");
+  });
+
+  await contract("#/qwen", async (page) => {
+    const scrollable = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      if (!main) return false;
+      main.scrollTop = 200;
+      return main.scrollTop > 0;
+    });
+    if (!scrollable) throw new Error("页面不可滚动，无法验证滚动恢复");
+    await page.locator(".app-sidebar").getByRole("button", { name: "设置", exact: true }).click();
+    await page.waitForFunction(() => location.hash.startsWith("#/settings"));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => history.back());
+    await page.waitForFunction(() => location.hash.startsWith("#/qwen"));
+    await page.waitForTimeout(400);
+    const restored = await page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0);
+    if (restored < 100) throw new Error(`返回后滚动位置未恢复（${restored}）`);
+  });
 } finally {
   await browser?.close().catch(() => {});
 }
@@ -93,4 +148,4 @@ if (failures.length) {
   console.error("✗ 终端巡检发现异常：\n" + failures.map((f) => "  - " + f).join("\n"));
   process.exit(1);
 }
-console.log("✓ 终端巡检全部通过（暗/亮 1962 × 手机/桌面，0 溢出、0 塌陷、0 报错）");
+console.log("✓ 终端巡检全部通过（暗/亮 1962 × 手机/桌面，0 溢出、0 塌陷、0 报错，返回契约通过）");

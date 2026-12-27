@@ -13,8 +13,22 @@ function files(dir) {
     return entry.isDirectory() ? files(file) : [file];
   });
 }
+const baseDirs = ["components/overlays/", "components/layout/", "components/common/"];
+const businessDirs = ["chat", "composer", "tasks", "ideas", "terminal", "menus", "inbox", "media", "pending", "usage", "browser", "navigation"];
+const isBase = rel => baseDirs.some(dir => rel.startsWith(dir));
+const isBusiness = rel => rel.startsWith("screens/") || businessDirs.some(dir => rel.startsWith(`components/${dir}/`));
+const importTarget = (file, spec) => {
+  if (!spec.startsWith(".")) return spec;
+  return path.relative(root, path.resolve(path.dirname(file), spec)).split(path.sep).join("/");
+};
+const forbiddenForBase = target =>
+  target.startsWith("store/") || target.startsWith("transport/") || target.startsWith("screens/") ||
+  businessDirs.some(dir => target.startsWith(`components/${dir}/`)) || target.startsWith("components/navigation/");
+const scrollWriteAllowed = new Set(["hooks/useStickToBottom.ts", "store/routeSnapshot.ts"]);
+
 for (const file of files(root)) {
   const source = fs.readFileSync(file, "utf8");
+  const rel = path.relative(root, file).split(path.sep).join("/");
   if (/\.(tsx?|css)$/.test(file) && !file.endsWith(".d.ts") && source.trimEnd().split(/\r?\n/).length > 300) fail(file, "exceeds 300 lines");
   if (file.endsWith(".css")) {
     try {
@@ -34,9 +48,20 @@ for (const file of files(root)) {
     } catch (error) { fail(file, error.message); }
   }
   if (!/\.tsx?$/.test(file)) continue;
-  if (!file.endsWith("/useStickToBottom.ts") && /\.scrollTop\s*(?:\+|-)?=(?!=)/.test(source)) fail(file, "scroll writes must go through useStickToBottom");
+  if (!scrollWriteAllowed.has(rel) && /\.scrollTop\s*(?:\+|-)?=(?!=)/.test(source)) fail(file, "scroll writes must go through useStickToBottom or store/routeSnapshot");
   if (/\.(?:innerHTML|outerHTML)\s*=|dangerouslySetInnerHTML/.test(source)) fail(file, "raw HTML writes are forbidden");
   if (/\/(?:components|screens)\//.test(file) && /\bfetch\s*\(|\bws\.send\s*\(/.test(source)) fail(file, "UI must use store/transport commands");
+
+  const imports = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map(match => match[1]);
+  if (isBase(rel) && imports.some(spec => forbiddenForBase(importTarget(file, spec)))) fail(file, "base layers may not import store/transport/screens or business components");
+  if (isBusiness(rel)) {
+    if (/\brole\s*=\s*(?:"dialog"|'dialog'|\{\s*["']dialog["']\s*\})/.test(source)) fail(file, "business code must use overlays/ base instead of declaring role=dialog");
+    if (/["'`]Escape["'`]/.test(source)) fail(file, "business code must register with overlays/backStack instead of listening for Escape");
+    if (/\bhistory\s*\.\s*back\s*\(/.test(source)) fail(file, "business code must use navigate/backStack instead of history.back()");
+    if (/\bpopstate\b/.test(source)) fail(file, "business code must not listen for popstate; backStack/runtime owns it");
+    if (/\bcreatePortal\b/.test(source)) fail(file, "business code must use overlays/ base instead of createPortal");
+  }
+
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   function visit(node) {
     if (node.kind === ts.SyntaxKind.AnyKeyword) fail(file, "explicit any is forbidden");

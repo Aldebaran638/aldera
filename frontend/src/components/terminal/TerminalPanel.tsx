@@ -3,7 +3,6 @@ import {parseAnsi} from "../../domain/ansi";
 import {send} from "../../store/runtime";
 import {useAuthStore,notify,useOverlayStore} from "../../store/stores";
 import {useVisualViewport} from "../../hooks/useVisualViewport";
-import {createPortal} from "react-dom";
 import {useStickToBottom} from "../../hooks/useStickToBottom";
 import {Icon} from "../common/Icon";
 import {IconButton} from "../../components/common/IconButton";
@@ -103,7 +102,7 @@ export function TerminalPanel({close,closing}:{close:()=>void;closing?:boolean})
     useOverlayStore.setState({terminalId:undefined,terminalText:""});
   };
 
-  return createPortal(<ModalSheet open closing={closing} onClose={close} id="term-modal" style={{height}} overlayClassName="term-overlay" label="后台终端">
+  return <ModalSheet portal open closing={closing} onClose={close} id="term-modal" style={{height}} overlayClassName="term-overlay" label="后台终端">
       <header className="modal-header">
         {term
           ? <IconButton aria-label="返回终端列表" title="返回终端列表" onClick={back}><Icon slot="ui.arrowLeft"/></IconButton>
@@ -155,5 +154,5 @@ export function TerminalPanel({close,closing}:{close:()=>void;closing?:boolean})
           </div>
         </div>
       </div>
-  </ModalSheet>,document.body);
+  </ModalSheet>;
 }

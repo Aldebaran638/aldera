@@ -1,7 +1,8 @@
 import {useLayoutEffect,useRef} from "react";
 import {useStickToBottom} from "../../hooks/useStickToBottom";
 import {useStickyHead} from "../../hooks/useStickyHead";
-import {useHistoryPaging} from "../../hooks/useHistoryPaging";
+import {useHistoryPaging} from "./useHistoryPaging";
+
 import {useBackdropParallax} from "../../hooks/useBackdropParallax";
 import {useChatStore} from "../../store/stores";
 import {usePiMotion} from "../../theme/piMotion";
@@ -11,10 +12,13 @@ import {usePageBackdrop} from "../layout/PageBackdrop";
 import {MessageList} from "./MessageList";
 import "./chat.css";
 
+// 聊天区吸顶候选：展开中的思考、压缩摘要与长工具块。
+const STICKY_SELECTOR = "details.thinking[open],details.compaction-card[open],details.tool-exec[open]";
+
 export function ChatFlow({sessionFile}:{sessionFile:string}){
   const chat=useChatStore(s=>s.chat), bash=useChatStore(s=>s.bashRunning), sent=useChatStore(s=>s.sent);
   const scroll=useStickToBottom();
-  const sticky=useStickyHead(scroll.scroller,scroll.inner,scroll.jumpTo);
+  const sticky=useStickyHead(scroll.scroller,scroll.inner,scroll.jumpTo,STICKY_SELECTOR);
   const page=useHistoryPaging(sessionFile,scroll.scroller,scroll.preserve,scroll.isStuck);
   // 背景幕布挂在壳子最底层（全站共用），这里只接回视差：滚动位置写进幕布的自定义属性。
   const backdrop=usePageBackdrop();

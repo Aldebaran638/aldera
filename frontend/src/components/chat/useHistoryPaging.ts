@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState,type RefObject} from "react";
-import {api} from "../store/runtime";
-import {updateChat} from "../store/receive";
-import {useChatStore} from "../store/stores";
+import {api} from "../../store/runtime";
+import {updateChat} from "../../store/receive";
+import {useChatStore} from "../../store/stores";
 
 export function useHistoryPaging(sessionFile:string,scroller:RefObject<HTMLDivElement|null>,preserve:(anchor?:HTMLElement)=>()=>void,following:boolean){
   const cursor=useChatStore(s=>s.cursor);

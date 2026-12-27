@@ -8,6 +8,7 @@ import {PageStage} from "../components/layout/PageStage";
 import "./settings.css";
 import {Button} from "../components/common/Controls";
 import {PageInfo} from "../components/common/PageInfo";
+import {useBackLayer} from "../components/overlays/useBackLayer";
 
 // 快捷键录制：按下组合键即回写 shortcuts.json；Esc 取消，单独按修饰键不算。
 // 和别的动作撞了就不收，提示是谁占着。
@@ -16,12 +17,12 @@ function useRecorder(bindings:Bindings,write:(id:ShortcutId,value:string)=>void)
   const [problem,setProblem]=useState<string>();
   const live=useRef({bindings,write});
   live.current={bindings,write};
+  useBackLayer({when:!!recording, onClose:()=>{setRecording(undefined);setProblem(undefined);}});
   useEffect(()=>{
     if(!recording)return;
     const onKey=(event:KeyboardEvent)=>{
       event.preventDefault();
       event.stopPropagation();
-      if(event.key==="Escape"&&!event.ctrlKey&&!event.altKey&&!event.shiftKey&&!event.metaKey){setRecording(undefined);setProblem(undefined);return;}
       const value=bindingFromEvent(event);
       if(!value)return;
       const owner=shortcutMeta.find(item=>item.id!==recording&&live.current.bindings[item.id]===value);

@@ -1,0 +1,78 @@
+// 路由级轻量快照：按 routeKey 记住主滚动位置与页面内筛选/Tab 状态，返回时不白屏。
+import {useState} from "react";
+import {parseRoute,routeHash,type Route} from "../domain/sessionRouter";
+
+interface RouteSnapshot {
+  scroll: Record<string, number>;
+  ui: Record<string, unknown>;
+}
+
+const snapshots = new Map<string, RouteSnapshot>();
+
+/** Test helper: drop every cached route snapshot. */
+export function resetRouteSnapshots(){
+  snapshots.clear();
+}
+
+function ensure(key:string){
+  const existing=snapshots.get(key);
+  if(existing)return existing;
+  const fresh:RouteSnapshot={scroll:{},ui:{}};
+  snapshots.set(key,fresh);
+  return fresh;
+}
+
+export function routeKeyOf(route:Route){
+  return routeHash(route);
+}
+
+function selectorOf(element:HTMLElement){
+  const tag=element.tagName.toLowerCase();
+  if(element.id)return `${tag}#${element.id}`;
+  const first=Array.from(element.classList).find(name=>name!=="read-width"&&name!=="page-stage");
+  return first?`${tag}.${first}`:undefined;
+}
+
+/** Save the current screen's main scroll offsets under its route key. */
+export function captureRouteScroll(route:Route|undefined){
+  if(!route||typeof document==="undefined")return;
+  const snapshot=ensure(routeKeyOf(route));
+  for(const element of document.querySelectorAll<HTMLElement>("main, .page")){
+    const selector=selectorOf(element);
+    if(!selector)continue;
+    if(element.scrollTop>0)snapshot.scroll[selector]=element.scrollTop;
+    else delete snapshot.scroll[selector];
+  }
+}
+
+/** Restore scroll offsets after the next paint. */
+export function restoreRouteScroll(route:Route|undefined){
+  if(!route||typeof document==="undefined")return;
+  const snapshot=snapshots.get(routeKeyOf(route));
+  if(!snapshot||!Object.keys(snapshot.scroll).length)return;
+  const apply=()=>{
+    for(const [selector,top] of Object.entries(snapshot.scroll)){
+      const element=document.querySelector<HTMLElement>(selector);
+      if(element&&element.scrollTop!==top)element.scrollTop=top;
+    }
+  };
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(apply);
+  else setTimeout(apply,0);
+}
+
+/** Read a page-owned filter/tab value by name for the current route. */
+export function readRouteState<T>(key:string,name:string):T|undefined{
+  return snapshots.get(key)?.ui[name] as T|undefined;
+}
+
+/** Persist a page-owned filter/tab value for the current route. */
+export function writeRouteState(key:string,name:string,value:unknown){
+  ensure(key).ui[name]=value;
+}
+
+export function useRouteState<T>(name:string,initial:T):[T,(value:T)=>void]{
+  const key=()=>routeKeyOf(parseRoute(new URL(location.href))??{screen:"home"});
+  const [value,setValue]=useState<T>(()=>readRouteState<T>(key(),name)??initial);
+  const update=(next:T)=>{setValue(next);writeRouteState(key(),name,next);};
+  return [value,update];
+}
