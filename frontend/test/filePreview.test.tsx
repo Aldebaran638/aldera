@@ -15,6 +15,17 @@ test('图片按路径内联展示，不下发下载行；切图与保存都在�
   expect(view.container.querySelector('.lightbox a[download]')?.getAttribute('download')).toBe('');
   fireEvent.click(view.getByLabelText('关闭图片'));
 });
+test('点空白处直接关闭图片，点图片本身不关闭',()=>{
+  const view=render(<><MarkdownView sessionFile="a" source="[图](file:/tmp/a.png)"/><ImageLightbox/></>);
+  fireEvent.click(view.getByAltText('图'));
+  const lightbox=view.container.querySelector('.lightbox')!;
+  fireEvent.pointerDown(view.container.querySelector('.lightbox img')!);
+  fireEvent.pointerUp(view.container.querySelector('.lightbox img')!);
+  expect(view.container.querySelector('.lightbox')).not.toBeNull();
+  fireEvent.pointerDown(lightbox,{clientX:10,clientY:10});
+  fireEvent.pointerUp(lightbox,{clientX:10,clientY:10});
+  expect(view.container.querySelector('.lightbox')).toBeNull();
+});
 test('缺失图片可以重试',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>new Response(null,{status:404})));
   const view=render(<MarkdownView sessionFile="a" source="[图](file:/tmp/a.png)"/>);

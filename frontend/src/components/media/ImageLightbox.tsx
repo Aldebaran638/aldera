@@ -15,6 +15,7 @@ function Viewer({image}:{image:{src:string;alt:string;gallery?:{src:string;alt:s
   const [view,setView]=useState({scale:1,x:0,y:0});
   const points=useRef(new Map<number,{x:number;y:number}>());
   const dragged=useRef(false);
+  const blank=useRef<{x:number;y:number}|undefined>(undefined);
   const close=()=>useOverlayStore.setState({image:undefined});
   const move=(event:PointerEvent<HTMLDivElement>)=>{
     const prior=points.current.get(event.pointerId);if(!prior)return;
@@ -31,12 +32,13 @@ function Viewer({image}:{image:{src:string;alt:string;gallery?:{src:string;alt:s
       <a className="icon-btn" aria-label="保存图片" href={image.src} download onClick={event=>event.stopPropagation()}><Icon slot="ui.download"/></a>
       <IconButton aria-label="关闭图片" onClick={close}><Icon slot="ui.x"/></IconButton>
     </>} onClick={event=>{if(event.target===event.currentTarget&&!dragged.current)close();dragged.current=false;}}
-    onPointerDown={event=>{start.current=points.current.size?undefined:event.clientX;if(event.target instanceof HTMLImageElement){dragged.current=false;points.current.set(event.pointerId,{x:event.clientX,y:event.clientY});}}}
+    onPointerDown={event=>{start.current=points.current.size?undefined:event.clientX;if(event.target===event.currentTarget){blank.current={x:event.clientX,y:event.clientY};dragged.current=false;}else blank.current=undefined;if(event.target instanceof HTMLImageElement){dragged.current=false;points.current.set(event.pointerId,{x:event.clientX,y:event.clientY});}}}
     onPointerMove={move} onPointerUp={event=>{
       points.current.delete(event.pointerId);
+      if(blank.current){const moved=Math.hypot(event.clientX-blank.current.x,event.clientY-blank.current.y)>10;blank.current=undefined;if(!moved){close();return;}}
       if(start.current!==undefined&&view.scale===1&&Math.abs(event.clientX-start.current)>55)step(event.clientX<start.current?1:-1);
       start.current=undefined;
-    }} onPointerCancel={event=>{start.current=undefined;points.current.delete(event.pointerId);}}
+    }} onPointerCancel={event=>{blank.current=undefined;start.current=undefined;points.current.delete(event.pointerId);}}
     onWheel={event=>{const scale=Math.min(6,Math.max(1,view.scale-event.deltaY*.006));setView(scale===1?{scale,x:0,y:0}:{...view,scale});}}>
     <img src={image.src} alt={image.alt} draggable={false} style={{transform:`translate(${view.x}px,${view.y}px) scale(${view.scale})`}} onDoubleClick={()=>setView(view.scale>1?{scale:1,x:0,y:0}:{scale:2.4,x:0,y:0})}/>
     {index>=0&&gallery.length>1&&<div className="gallery-controls">
