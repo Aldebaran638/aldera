@@ -60,20 +60,34 @@ export function restoreRouteScroll(route:Route|undefined){
     }
     return done;
   };
+  let frame=0;
+  let stopped=false;
+  const interacts=()=>stop();
+  const stop=()=>{
+    if(stopped)return;
+    stopped=true;
+    observer?.disconnect();
+    if(frame&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(frame);
+    for(const event of ["touchstart","wheel","pointerdown"] as const)
+      window.removeEventListener(event,interacts);
+  };
   const observer=typeof ResizeObserver==="undefined"?undefined:new ResizeObserver(()=>{
-    if(apply())observer?.disconnect();
+    if(apply())stop();
   });
+  for(const event of ["touchstart","wheel","pointerdown"] as const)
+    window.addEventListener(event,interacts,{passive:true,once:true});
   for(const selector of Object.keys(snapshot.scroll)){
     const element=document.querySelector<HTMLElement>(selector);
     if(element)observer?.observe(element);
   }
   let frames=0;
   const tick=()=>{
-    if(apply()){observer?.disconnect();return;}
+    frame=0;
+    if(stopped||apply()){stop();return;}
     frames+=1;
-    if(frames<90)requestAnimationFrame(tick);else observer?.disconnect();
+    if(frames<90)frame=requestAnimationFrame(tick);else stop();
   };
-  if(typeof requestAnimationFrame==="function")requestAnimationFrame(tick);
+  if(typeof requestAnimationFrame==="function")frame=requestAnimationFrame(tick);
   else setTimeout(tick,0);
 }
 

@@ -8,13 +8,14 @@ import {ConfirmSheet} from "../src/components/overlays/ConfirmSheet";
 import {Popover} from "../src/components/overlays/Popover";
 import {PullUpTray} from "../src/components/overlays/PullUpTray";
 import {Lightbox} from "../src/components/overlays/Lightbox";
-import {backStackSize, handleBack, resetBackLayers, setBackRouteHandler} from "../src/components/overlays/backStack";
+import {backStackSize, consumePopState, handleBack, isSentinelPopInFlight, resetBackLayers, setBackRouteHandler, takeSentinelReuse} from "../src/components/overlays/backStack";
 import {captureRouteScroll, restoreRouteScroll, useRouteState} from "../src/store/routeSnapshot";
 
 afterEach(() => {
   cleanup();
-  act(() => { resetBackLayers(); });
+  act(() => { resetBackLayers(); if (isSentinelPopInFlight()) consumePopState(); });
   setBackRouteHandler(() => "exit");
+  window.history.replaceState(null, "", window.location.href);
   vi.restoreAllMocks();
 });
 
@@ -111,6 +112,35 @@ describe("统一返回栈", () => {
     expect(backStackSize()).toBe(0);
   });
 
+  test("关闭最后一层后立即跳页：取消待执行的哨兵回退，不留异步 popstate 竞态", () => {
+    vi.useFakeTimers();
+    try {
+      const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+      const view = render(<ModalSheet open onClose={() => {}} label="面板"><p>内容</p></ModalSheet>);
+      expect(window.history.state?.__piBackSentinel).toBe(true);
+      view.unmount();
+      expect(takeSentinelReuse()).toBe(true);
+      act(() => { vi.advanceTimersByTime(20); });
+      expect(back).not.toHaveBeenCalled();
+      back.mockRestore();
+    } finally { vi.useRealTimers(); }
+  });
+
+  test("哨兵回退在途时暴露 in-flight 状态，popstate 消费后复位", () => {
+    vi.useFakeTimers();
+    try {
+      const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+      const view = render(<ModalSheet open onClose={() => {}} label="面板"><p>内容</p></ModalSheet>);
+      view.unmount();
+      expect(isSentinelPopInFlight()).toBe(false);
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(isSentinelPopInFlight()).toBe(true);
+      act(() => { expect(consumePopState()).toBe(true); });
+      expect(isSentinelPopInFlight()).toBe(false);
+      back.mockRestore();
+    } finally { vi.useRealTimers(); }
+  });
+
   test("路由回退与根页退出：__piHandleBack 返回 route / exit", () => {
     const route = vi.fn(() => "route" as const);
     setBackRouteHandler(route);
@@ -154,6 +184,36 @@ describe("路由轻量快照", () => {
       main.remove();
     } finally {
       vi.stubGlobal("requestAnimationFrame", original);
+    }
+  });
+
+  test("滚动恢复重试期间用户开始滑动就立刻停止，不再把页面拉回旧位置", () => {
+    const queued = new Map<number, FrameRequestCallback>();
+    let serial = 0;
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { queued.set(++serial, callback); return serial; });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => { queued.delete(id); });
+    try {
+      const main = document.createElement("main");
+      main.id = "screen-restore-cancel";
+      let limit = 600;
+      let top = 0;
+      Object.defineProperty(main, "scrollTop", { configurable: true, get: () => top, set: (value: number) => { top = Math.min(Math.max(0, value), limit); } });
+      document.body.append(main);
+      const route = { screen: "ports" } as const;
+      main.scrollTop = 300;
+      captureRouteScroll(route);
+      limit = 100;
+      top = 0;
+      restoreRouteScroll(route);
+      expect(queued.size).toBe(1);
+      act(() => { fireEvent.pointerDown(window); });
+      expect(queued.size).toBe(0);
+      top = 40;
+      for (const callback of [...queued.values()]) callback(0);
+      expect(top).toBe(40);
+      main.remove();
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

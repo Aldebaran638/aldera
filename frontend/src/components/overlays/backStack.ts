@@ -26,6 +26,8 @@ const layers: BackLayer[] = [];
 let serial = 0;
 let sentinel = false;
 let suppressPop = 0;
+let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+let backInFlight = false;
 let routeBack: (() => BackResult) | undefined;
 
 /** Runtime provides the route-level fallback for window.__piHandleBack. */
@@ -49,17 +51,32 @@ export function pushBackLayer(input: {close: () => void; canDismiss?: () => bool
 /** Route navigation clears every layer and reports whether the current entry is the disposable sentinel. */
 export function resetBackLayers(): boolean {
   const old = layers.splice(0);
-  const onSentinel = sentinel && !!sentinelState();
+  const hadSentinel = sentinel || cleanupTimer !== undefined;
   sentinel = false;
+  if (cleanupTimer !== undefined) { clearTimeout(cleanupTimer); cleanupTimer = undefined; }
   for (const layer of old.reverse()) {
     if (layer.canDismiss()) layer.close();
   }
-  return onSentinel;
+  return hadSentinel;
+}
+
+/** Navigation cancels a scheduled sentinel cleanup and reuses its history entry in place. */
+export function takeSentinelReuse(): boolean {
+  if (cleanupTimer === undefined) return false;
+  clearTimeout(cleanupTimer);
+  cleanupTimer = undefined;
+  sentinel = false;
+  return true;
+}
+
+/** True while the cleanup history.back() is in flight, so routing can defer its own push. */
+export function isSentinelPopInFlight(): boolean {
+  return backInFlight;
 }
 
 /** Called by the runtime's popstate handler before route parsing; true means the pop was ours. */
 export function consumePopState(): boolean {
-  if (suppressPop > 0) { suppressPop -= 1; return true; }
+  if (suppressPop > 0) { suppressPop -= 1; backInFlight = false; return true; }
   if (!layers.length) return false;
   // Browser back consumed the sentinel: only the top layer closes, the route stays put.
   sentinel = false;
@@ -90,6 +107,12 @@ function sentinelState(): BackHistoryState | null {
 
 function pushSentinel() {
   if (sentinel || typeof window === "undefined") return;
+  if (cleanupTimer !== undefined) {
+    clearTimeout(cleanupTimer);
+    cleanupTimer = undefined;
+    sentinel = true;
+    return;
+  }
   const state = sentinelState();
   history.pushState({...state, __piBackSentinel: true}, "", location.href);
   sentinel = true;
@@ -99,8 +122,14 @@ function removeSentinel() {
   if (!sentinel) return;
   sentinel = false;
   if (!sentinelState()?.__piBackSentinel) return;
-  suppressPop += 1;
-  history.back();
+  // Delay one tick so an immediate navigate() can cancel and reuse the sentinel entry.
+  cleanupTimer = setTimeout(() => {
+    cleanupTimer = undefined;
+    if (sentinel || !sentinelState()?.__piBackSentinel) return;
+    backInFlight = true;
+    suppressPop += 1;
+    history.back();
+  }, 0);
 }
 
 function removeLayer(layer: BackLayer) {

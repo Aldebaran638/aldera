@@ -8,7 +8,7 @@ import {reportViewing,type AndroidWindow} from "../transport/androidBridge";
 import {createWsClient} from "../transport/wsClient";
 import {isContainerCwd} from "../domain/container";
 import {captureRouteScroll,restoreRouteScroll} from "./routeSnapshot";
-import {consumePopState,resetBackLayers,setBackRouteHandler} from "../components/overlays/backStack";
+import {consumePopState,isSentinelPopInFlight,resetBackLayers,setBackRouteHandler,takeSentinelReuse} from "../components/overlays/backStack";
 import {receive,updateChat} from "./receive";
 import {clearDraft,notify,readDraft,resetSessionOverlay,useAuthStore,useChatStore,useNavigationStore,useOverlayStore} from "./stores";
 
@@ -18,17 +18,24 @@ let bootHello=false, started=false, serial=0, routeIndex=0;
 let desired:Target|undefined;
 let op:{id:string; kind:"open"|"new"|"refresh"|"close"; target?:Target; timer:ReturnType<typeof setTimeout>}|undefined;
 let recentCwd:string[]=[];
+let deferredWrite:{route:Route;replace:boolean;reuseSentinel:boolean}|undefined;
 function writeUrl(route:Route, replace=false, reuseSentinel=false) {
+  if(isSentinelPopInFlight()){deferredWrite={route,replace,reuseSentinel};return;}
+  const reuse=reuseSentinel||takeSentinelReuse();
   const hash=routeHash(route);
   captureRouteScroll(useNavigationStore.getState().route);
   if(location.hash!==hash){
-    const nextIndex=replace&&!reuseSentinel?routeIndex:routeIndex+1;
+    const nextIndex=replace&&!reuse?routeIndex:routeIndex+1;
     const state={__piRouteIndex:nextIndex};
-    if(replace||reuseSentinel)history.replaceState(state,"",hash);else history.pushState(state,"",hash);
+    if(replace||reuse)history.replaceState(state,"",hash);else history.pushState(state,"",hash);
     routeIndex=nextIndex;
-  }else if(reuseSentinel){history.replaceState({__piRouteIndex:routeIndex},"",hash);}
+  }else if(reuse){history.replaceState({__piRouteIndex:routeIndex},"",hash);}
   useNavigationStore.setState({route,mobileDrawerOpen:false});showViewing();
   restoreRouteScroll(route);
+}
+function flushDeferredWrite(){
+  const next=deferredWrite;deferredWrite=undefined;
+  if(next)writeUrl(next.route,next.replace,next.reuseSentinel);
 }
 function historyRouteIndex(){
   const state:unknown=history.state;
@@ -192,7 +199,7 @@ export function startRuntime(){
     history.replaceState({...(currentState&&typeof currentState==="object"?currentState:{}),__piRouteIndex:routeIndex},"",location.href);
   window.addEventListener("popstate",()=>{
     routeIndex=historyRouteIndex();
-    if(consumePopState())return;
+    if(consumePopState()){flushDeferredWrite();return;}
     const old=useNavigationStore.getState().route;
     const route=parseRoute(new URL(location.href));
     captureRouteScroll(old);
