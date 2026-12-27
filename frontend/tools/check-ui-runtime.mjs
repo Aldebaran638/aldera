@@ -114,6 +114,8 @@ try {
   });
 
   await contract("#/qwen", async (page) => {
+    await page.getByRole("button", { name: "用量", exact: true }).click();
+    await page.waitForTimeout(150);
     await page.getByRole("button", { name: "服务商" }).click();
     await page.waitForTimeout(150);
     if (!(await page.locator(".choice-sheet").count())) throw new Error("选择浮层未打开");

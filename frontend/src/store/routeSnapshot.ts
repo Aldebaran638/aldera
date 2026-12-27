@@ -45,19 +45,36 @@ export function captureRouteScroll(route:Route|undefined){
   }
 }
 
-/** Restore scroll offsets after the next paint. */
+/** Restore scroll offsets after the new screen renders and its content grows enough. */
 export function restoreRouteScroll(route:Route|undefined){
   if(!route||typeof document==="undefined")return;
   const snapshot=snapshots.get(routeKeyOf(route));
   if(!snapshot||!Object.keys(snapshot.scroll).length)return;
   const apply=()=>{
+    let done=true;
     for(const [selector,top] of Object.entries(snapshot.scroll)){
       const element=document.querySelector<HTMLElement>(selector);
-      if(element&&element.scrollTop!==top)element.scrollTop=top;
+      if(!element){done=false;continue;}
+      if(element.scrollTop!==top)element.scrollTop=top;
+      if(element.scrollTop!==top)done=false;
     }
+    return done;
   };
-  if(typeof requestAnimationFrame==="function")requestAnimationFrame(apply);
-  else setTimeout(apply,0);
+  const observer=typeof ResizeObserver==="undefined"?undefined:new ResizeObserver(()=>{
+    if(apply())observer?.disconnect();
+  });
+  for(const selector of Object.keys(snapshot.scroll)){
+    const element=document.querySelector<HTMLElement>(selector);
+    if(element)observer?.observe(element);
+  }
+  let frames=0;
+  const tick=()=>{
+    if(apply()){observer?.disconnect();return;}
+    frames+=1;
+    if(frames<90)requestAnimationFrame(tick);else observer?.disconnect();
+  };
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(tick);
+  else setTimeout(tick,0);
 }
 
 /** Read a page-owned filter/tab value by name for the current route. */
