@@ -1,12 +1,12 @@
-// 侧栏三段：别名优先显示、可切完整路径、最近会话跨目录取最近 5 条。
+// 侧栏三段：别名优先显示、可切完整路径、最近会话跨目录取最近 10 条。
 import {cleanup,fireEvent,render,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 import type {SessionRow} from "../src/domain/protocol";
 
 const sent:unknown[]=[];
-const rows:SessionRow[]=Array.from({length:8},(_,i)=>({
+const rows:SessionRow[]=Array.from({length:12},(_,i)=>({
   path:`/s/${i}.jsonl`,id:`id${i}`,cwd:i<4?"/repo/alpha":"/repo/beta",name:`会话${i}`,created:"2026-01-01T00:00:00Z",
-  modified:`2026-01-0${8-i}T00:00:00Z`,messageCount:i,firstMessage:`内容${i}`,allMessagesText:"",open:false,running:false,interrupted:false,
+  modified:new Date(Date.UTC(2026,0,20-i)).toISOString(),messageCount:i,firstMessage:`内容${i}`,allMessagesText:"",open:false,running:false,interrupted:false,
 }));
 let sessionsImpl:()=>Promise<{sessions:SessionRow[]}> = async()=>({sessions:rows});
 vi.mock("../src/store/runtime",()=>({
@@ -68,11 +68,11 @@ describe("活跃目录", () => {
 });
 
 describe("最近会话", () => {
-  test("跨目录按修改时间取最近 5 条，并带上所在目录", async () => {
+  test("跨目录按修改时间取最近 10 条，并带上所在目录", async () => {
     const {container}=render(<RecentSessions/>);
-    await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(5));
+    await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(10));
     const paths=[...container.querySelectorAll(".session-row")].map(row=>row.getAttribute("data-path"));
-    expect(paths).toEqual(["/s/0.jsonl","/s/1.jsonl","/s/2.jsonl","/s/3.jsonl","/s/4.jsonl"]);
+    expect(paths).toEqual(Array.from({length:10},(_,i)=>`/s/${i}.jsonl`));
     expect(container.textContent).toContain("/repo/beta");
   });
 
@@ -99,7 +99,7 @@ describe("最近会话的异常态", () => {
     const {container}=render(<RecentSessions/>);
     await waitFor(()=>expect(container.querySelector(".sidebar-error")).not.toBeNull());
     fireEvent.click(container.querySelector(".sidebar-error button")!);
-    await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(5));
+    await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(10));
     expect(container.querySelector(".sidebar-error")).toBeNull();
   });
 });

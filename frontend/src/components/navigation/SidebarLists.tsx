@@ -11,7 +11,7 @@ import {IconButton} from "../common/IconButton";
 import {PendingDetails,SessionMarks} from "../chat/SessionMarks";
 
 // 侧栏三段（自上而下）：最近会话（跨目录）、活跃目录（可起别名）、当前目录的会话。
-export const RECENT_SESSION_LIMIT = 5;
+export const RECENT_SESSION_LIMIT = 10;
 // 跨目录会话列表要扫盘，慢的时候给个明确说法，别让用户对着空白猜。
 const SLOW_AFTER_MS = 6000;
 const fullPathKey = "pi-sidebar-full-path";
