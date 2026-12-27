@@ -28,7 +28,7 @@
 .composer-adv { overflow: hidden; }
 .composer-adv.in { animation: adv-in var(--dur-enter) var(--ease-out-soft) both; }
 .composer-adv.out { animation: adv-out var(--dur-exit) var(--ease-std) both; pointer-events: none; }
-.composer-main { gap: var(--sp-1); position: relative; }
+.composer-main { gap: var(--sp-1); position: relative; align-items: flex-end; }
 .composer-main textarea { flex: 1; min-width: 0; padding: var(--sp-2) var(--sp-3); min-height: 44px; max-height: 130px; resize: none; field-sizing: content; border: 1px solid var(--border); border-radius: var(--radius); background: var(--input-bg); caret-color: var(--caret); }
 .composer-main textarea:focus { border-color: var(--border-hover); outline: none; }
 .composer.mode-1 textarea { background: var(--accent-bg); border-color: var(--accent); }
