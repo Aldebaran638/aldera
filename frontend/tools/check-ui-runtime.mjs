@@ -125,22 +125,27 @@ try {
     if (await page.locator(".choice-sheet").count()) throw new Error("选择浮层未随返回关闭");
   });
 
-  await contract("#/qwen", async (page) => {
-    const scrollable = await page.evaluate(() => {
+  await contract("#/prompts", async (page) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.waitForFunction(() => {
       const main = document.querySelector("main");
-      if (!main) return false;
-      main.scrollTop = 200;
-      return main.scrollTop > 0;
+      return !!main && main.scrollHeight > main.clientHeight + 100;
     });
-    if (!scrollable) throw new Error("页面不可滚动，无法验证滚动恢复");
+    const scrolled = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      if (!main) return 0;
+      main.scrollTop = 200;
+      return main.scrollTop;
+    });
+    if (scrolled < 100) throw new Error(`页面不可滚动，无法验证滚动恢复（${scrolled}）`);
     await page.locator(".app-sidebar").getByRole("button", { name: "设置", exact: true }).click();
     await page.waitForFunction(() => location.hash.startsWith("#/settings"));
     await page.waitForTimeout(200);
     await page.evaluate(() => history.back());
-    await page.waitForFunction(() => location.hash.startsWith("#/qwen"));
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => location.hash.startsWith("#/prompts"));
+    await page.waitForTimeout(500);
     const restored = await page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0);
-    if (restored < 100) throw new Error(`返回后滚动位置未恢复（${restored}）`);
+    if (restored < 150) throw new Error(`返回后滚动位置未恢复（${restored}）`);
   });
 } finally {
   await browser?.close().catch(() => {});
