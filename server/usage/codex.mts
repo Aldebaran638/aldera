@@ -4,7 +4,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import type { QuotaView } from "../../frontend/src/domain/quota.ts";
-import { estimate, sameWindow, thinHistory, totalTokens, zeroTokens, type TokenUsage, type WindowSample } from "./codex-weights.mts";
+import { estimate, perPointHistory, sameWindow, thinHistory, totalTokens, zeroTokens, type TokenUsage, type WindowSample } from "./codex-weights.mts";
 export { estimate } from "./codex-weights.mts";
 
 const agent = process.env.PI_CODING_AGENT_DIR || path.join(homedir(), ".pi/agent");
@@ -168,7 +168,8 @@ async function sample() {
 	const file = path.join(root, `codex-${id}.json`);
 	const raw = await fs.readFile(file, "utf8").catch(() => "[]");
 	const stored: unknown = JSON.parse(raw);
-	const history: WindowSample[] = migrateSamples(stored, rows).filter((item) => item.reset > at);
+	// Keep completed used windows so the per-window quota-efficiency history survives refreshes.
+	const history: WindowSample[] = migrateSamples(stored, rows).filter((item) => item.used > 0 || item.reset > at);
 	const meters = [];
 	for (const w of [data.rate_limit?.primary_window, data.rate_limit?.secondary_window]) {
 		const duration = w?.limit_window_seconds * 1000,
@@ -202,7 +203,7 @@ async function sample() {
 	await fs.mkdir(root, { recursive: true });
 	await fs.writeFile(file + ".tmp", JSON.stringify(thinHistory(history)), { mode: 0o600 });
 	await fs.rename(file + ".tmp", file);
-	view = { at, meters, plan: String(data.plan_type ?? "Codex") };
+	view = { at, meters, plan: String(data.plan_type ?? "Codex"), windows: perPointHistory(history, at) };
 }
 export async function refreshCodex() {
 	if (!pending && Date.now() >= next && process.env.PI_OFFLINE !== "1") {

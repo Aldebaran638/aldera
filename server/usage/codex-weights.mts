@@ -22,6 +22,17 @@ export type WindowEstimate = {
 	curve: CurvePoint[];
 	models: ModelEstimate[];
 };
+/** One 5-hour window's effective input-equivalent tokens per official percent. */
+export type WindowPoint = {
+	start: number;
+	reset: number;
+	at: number;
+	used: number;
+	equivalent: number;
+	perPoint: number;
+	samples: number;
+	complete: boolean;
+};
 type Observation = { points: number; delta: TokenUsage };
 const CATS = ["input", "cacheRead", "cacheWrite", "output"] as const;
 type Cat = (typeof CATS)[number];
@@ -224,6 +235,86 @@ export function thinHistory(samples: WindowSample[], keepMs = CURVE_RETENTION_MS
 		}
 	}
 	return kept.sort((a, b) => a.at - b.at);
+}
+
+const FIVE_HOURS = 18_000_000;
+const WINDOW_HISTORY_LIMIT = 80;
+
+function weightedEquivalent(tokens: TokenUsage, weights: ModelWeight): number | null {
+	let total = tokens.input;
+	const parts: [number, number | null][] = [
+		[tokens.cacheRead, weights.cacheRead],
+		[tokens.cacheWrite, weights.cacheWrite],
+		[tokens.output, weights.output],
+	];
+	for (const [amount, weight] of parts) {
+		if (amount === 0) continue;
+		if (weight === null) return null;
+		total += amount * weight;
+	}
+	return total;
+}
+
+/** Per-5h-window effective input tokens per 1% of the official quota, newest windows last. */
+export function perPointHistory(history: WindowSample[], now = Date.now()): WindowPoint[] {
+	const groups: WindowSample[][] = [];
+	// Group by reset time, not sample order: idle windows can interleave with an active window's samples.
+	for (const item of history.filter((x) => x.duration === FIVE_HOURS).sort((a, b) => a.reset - b.reset || a.at - b.at)) {
+		const last = groups.at(-1);
+		if (last && Math.abs(last[0]!.reset - item.reset) <= WINDOW_JITTER) last.push(item);
+		else groups.push([item]);
+	}
+	const usedGroups = groups
+		.filter((group) => group.some((item) => item.used > 0))
+		.map((group) => {
+			const sorted = [...group].sort((a, b) => a.at - b.at);
+			return {group: sorted, latest: sorted.at(-1)!};
+		});
+	// Fit one consistent input-equivalence basket per model across every 5h window so
+	// composition changes do not masquerade as official quota changes.
+	const pooled = new Map<string, Observation[]>();
+	for (const {group, latest} of usedGroups) {
+		for (const [model, list] of observationsFor(group, latest)) {
+			const merged = pooled.get(model) ?? [];
+			merged.push(...list);
+			pooled.set(model, merged);
+		}
+	}
+	const fits = new Map<string, ReturnType<typeof fitWeights>>();
+	for (const [model, list] of pooled) fits.set(model, fitWeights(list));
+
+	const points: WindowPoint[] = [];
+	for (const {group, latest} of usedGroups) {
+		let equivalent = 0;
+		let usable = true;
+		let counted = 0;
+		for (const [model, tokens] of Object.entries(latest.models)) {
+			if (totalTokens(tokens) <= 0) continue;
+			const fit = fits.get(model);
+			const value = fit
+				? weightedEquivalent(tokens, fit.weights)
+				: tokens.cacheRead === 0 && tokens.cacheWrite === 0 && tokens.output === 0
+					? tokens.input
+					: null;
+			if (value === null) { usable = false; break; }
+			equivalent += value;
+			counted += 1;
+		}
+		if (!usable || !counted || equivalent <= 0) continue;
+		const perPoint = Math.round(equivalent / latest.used);
+		if (!Number.isFinite(perPoint) || perPoint <= 0) continue;
+		points.push({
+			start: latest.reset - latest.duration,
+			reset: latest.reset,
+			at: latest.at,
+			used: latest.used,
+			equivalent: Math.round(equivalent),
+			perPoint,
+			samples: group.length,
+			complete: latest.reset <= now || latest.used >= 100,
+		});
+	}
+	return points.sort((a, b) => a.start - b.start).slice(-WINDOW_HISTORY_LIMIT);
 }
 
 export function estimate(s: WindowSample, history: WindowSample[]): WindowEstimate {

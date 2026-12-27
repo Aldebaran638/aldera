@@ -61,6 +61,8 @@
 .quota-chart-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .quota-chart-body { grid-template-rows: 180px auto; }
 }
+.rate-chart .quota-chart-body { grid-template-columns: 42px minmax(0, 1fr); }
+.rate-chart .quota-chart-dot { pointer-events: auto; }
 @media (hover: hover) { .quota-chart-dot { transition: transform var(--dur-micro) var(--ease-out-soft); } }
 @media (prefers-reduced-motion: reduce) { .quota-chart-dot { transition: none; } }
 .quota-detail-grid { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); color: var(--ink-secondary); font-size: .72rem; min-width: 0; }

@@ -113,6 +113,10 @@ export const quotaSchema = z.object({
 				weights: z.object({input: z.literal(1), cacheRead: nullableNumber, cacheWrite: nullableNumber, output: nullableNumber}).nullable(),
 			})),
 		})),
+		windows: z.array(z.object({
+			start: micro, reset: micro, at: micro, used: z.number().min(0).max(100),
+			equivalent: micro, perPoint: micro, samples: micro, complete: z.boolean(),
+		})).optional(),
 	}).optional(),
 	generatedAt: z.string(),
 	local: quotaLocalSchema,

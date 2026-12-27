@@ -7,7 +7,7 @@ const dir = await fs.mkdtemp(path.join(tmpdir(), "pi-meter-"));
 process.env.PI_CODING_AGENT_DIR = dir;
 process.env.PI_MOBILE_USAGE_FILE = path.join(dir, "worker");
 const { records, estimate, migrateSamples } = await import("../server/usage/codex.mts");
-const { fitWeights } = await import("../server/usage/codex-weights.mts");
+const { fitWeights, perPointHistory } = await import("../server/usage/codex-weights.mts");
 test("Pi and Mobile overlap counted once, distinct calls added incrementally, token categories kept", async () => {
 	try {
 		const file = path.join(dir, "sessions", "project", "test.jsonl");
@@ -118,4 +118,38 @@ test("independent weights fit only with enough separable observations and handle
 	}
 	assert.equal(estimate(hist.at(-1)!, hist).models[0].weights?.cacheRead, 0.1);
 	assert.equal(estimate(hist.at(-1)!, hist).models[0].weights?.output, 3);
+});
+
+test("per-window efficiency history pools equivalent weights and reports perPoint changes", () => {
+	const T0 = Date.parse("2026-12-25T00:00:00.000Z");
+	const five = 5 * hour;
+	const once = (input: number, cacheRead: number) => ({ A: usage(input, cacheRead, 0, 0) });
+	// Four observations across two windows where used = (input + 0.1 * cacheRead) / 100.
+	const w1 = [
+		span(0, {}, T0 + five, T0 + hour),
+		span(2, once(100, 1000), T0 + five, T0 + 2 * hour),
+		span(6, once(400, 2000), T0 + five, T0 + 3 * hour),
+	];
+	const w2Start = T0 + five;
+	const w2Reset = T0 + 2 * five;
+	const w2 = [
+		span(0, {}, w2Reset, w2Start + hour),
+		span(4, once(100, 3000), w2Reset, w2Start + 2 * hour),
+		span(10, once(400, 6000), w2Reset, w2Start + 3 * hour),
+	];
+	const history = [...w1, ...w2, span(0, {}, T0 + 9 * hour, T0 + 6 * hour)];
+	const points = perPointHistory(history, T0 + 9 * hour);
+	assert.equal(points.length, 2);
+	assert.equal(points[0]!.perPoint, 100);
+	assert.equal(points[0]!.complete, true);
+	assert.equal(points[1]!.perPoint, 100);
+	assert.equal(points[1]!.complete, false);
+	assert.ok(points[0]!.start < points[1]!.start, "windows are chronological");
+	// A changed official budget shows up as a different perPoint for the same workload.
+	const changed = [
+		...w1,
+		...w2.map((item, index) => index === w2.length - 1 ? { ...item, used: 20 } : item),
+	];
+	const after = perPointHistory(changed, T0 + 9 * hour);
+	assert.equal(after.at(-1)!.perPoint, 50);
 });
