@@ -142,16 +142,40 @@ try {
       return el ? el.offsetWidth - el.clientWidth : -1;
     });
     if (nativeBar !== 0) throw new Error(`侧栏仍有占宽原生滚动条（${nativeBar}px）`);
+    // 滚动后悬浮滑块必须留在容器可视范围内（外层不滚动锚定，不能被内容带出顶部）。
+    await page.evaluate(() => {
+      const vp = document.querySelector(".sidebar-body .scroll-viewport");
+      if (vp) vp.scrollTop = Math.min(240, vp.scrollHeight);
+    });
+    await page.waitForTimeout(350);
+    if (!(await page.locator(".sidebar-body .scroll-thumb").count())) {
+      // 桌面端侧栏内容若比视口矮就没有可滚距离：先确认无溢出则跳过位置断言。
+      const overflow = await page.evaluate(() => {
+        const vp = document.querySelector(".sidebar-body .scroll-viewport");
+        return vp ? vp.scrollHeight - vp.clientHeight : 0;
+      });
+      if (overflow <= 0) return;
+      throw new Error(`侧栏可滚动（溢出 ${overflow}px）但未出现悬浮滑块`);
+    }
+    const thumbBox = await page.evaluate(() => {
+      const box = document.querySelector(".sidebar-body")?.getBoundingClientRect();
+      const thumb = document.querySelector(".sidebar-body .scroll-thumb")?.getBoundingClientRect();
+      if (!box || !thumb) return null;
+      return {top: thumb.top, bottom: thumb.bottom, boxTop: box.top, boxBottom: box.bottom};
+    });
+    if (!thumbBox) throw new Error("滚动侧栏后未出现悬浮滑块");
+    if (thumbBox.top < thumbBox.boxTop || thumbBox.bottom > thumbBox.boxBottom)
+      throw new Error(`悬浮滑块滚出可视区：thumb ${Math.round(thumbBox.top)}-${Math.round(thumbBox.bottom)} vs 容器 ${Math.round(thumbBox.boxTop)}-${Math.round(thumbBox.boxBottom)}`);
   });
 
   await contract("#/prompts", async (page) => {
     await page.setViewportSize({ width: 1280, height: 600 });
     await page.waitForFunction(() => {
-      const main = document.querySelector("main");
+      const main = document.querySelector(".page-scroll") ?? document.querySelector("main");
       return !!main && main.scrollHeight > main.clientHeight + 100;
     });
     const scrolled = await page.evaluate(() => {
-      const main = document.querySelector("main");
+      const main = document.querySelector(".page-scroll") ?? document.querySelector("main");
       if (!main) return 0;
       main.scrollTop = 200;
       return main.scrollTop;
@@ -163,7 +187,7 @@ try {
     await page.evaluate(() => history.back());
     await page.waitForFunction(() => location.hash.startsWith("#/prompts"));
     await page.waitForTimeout(500);
-    const restored = await page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0);
+    const restored = await page.evaluate(() => (document.querySelector(".page-scroll") ?? document.querySelector("main"))?.scrollTop ?? 0);
     if (restored < 150) throw new Error(`返回后滚动位置未恢复（${restored}）`);
   });
 } finally {

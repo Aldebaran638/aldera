@@ -1,6 +1,7 @@
 /* 实验室固定框架、配置与批次：全部走既有主题令牌与主题插件色，不写死色值。 */
 .page-stage.app-page.lab-host { display: flex; flex-direction: column; overflow: hidden; padding: var(--sp-2) var(--sp-2) calc(var(--sp-2) + var(--safe-b)); }
-.page-stage.app-page.lab-host > .page-stage-inner { flex: 1 1 auto; min-height: 0; max-width: min(var(--wide-width), 100%); gap: var(--sp-2); }
+.page-stage.app-page.lab-host .page-stage-inner { flex: 1 1 auto; min-height: 0; max-width: min(var(--wide-width), 100%); gap: var(--sp-2); }
+.page-stage.app-page.lab-host .scroll-viewport { overflow: hidden; padding: 0; }
 .page-stage.app-page.lab-host > .page-stage-inner > .ui-btn { flex: none; align-self: flex-start; }
 .lab-shell { flex: 1 1 auto; min-height: 0; width: 100%; max-width: var(--wide-width); margin-inline: auto; display: flex; flex-direction: column; overflow: hidden; border: 0; border-radius: 0; background: none; }
 .lab-chrome { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) 0; border-bottom: 1px solid var(--border); background: none; min-width: 0; }

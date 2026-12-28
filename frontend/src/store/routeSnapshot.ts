@@ -37,7 +37,7 @@ function selectorOf(element:HTMLElement){
 export function captureRouteScroll(route:Route|undefined){
   if(!route||typeof document==="undefined")return;
   const snapshot=ensure(routeKeyOf(route));
-  for(const element of document.querySelectorAll<HTMLElement>("main, .page")){
+  for(const element of document.querySelectorAll<HTMLElement>("main, .page, .page-scroll")){
     const selector=selectorOf(element);
     if(!selector)continue;
     if(element.scrollTop>0)snapshot.scroll[selector]=element.scrollTop;
