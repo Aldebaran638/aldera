@@ -277,10 +277,21 @@ export function appendTasks(rows: Requirements, items: Append[]) {
 		if (!next.some((row) => row.id === id) && !fresh.has(id)) throw new Error(`未找到${what} ${ref}`);
 		return id;
 	};
+	const batchById = new Map<string, Append>();
+	for (const item of items) if (item.key) batchById.set(byKey.get(item.key)!, item);
+	// Group follows the parent chain, even when the child is listed before its parent.
+	const groupOf = (parentId: string, seen: Set<string>): string => {
+		if (seen.has(parentId)) throw new Error("上级任务之间存在循环");
+		seen.add(parentId);
+		const row = next.find(row => row.id === parentId);
+		if (row) return row.group;
+		const batch = batchById.get(parentId);
+		if (batch?.parent) return groupOf(resolve(batch.parent, "上级任务"), seen);
+		return batch?.group ?? "自定义";
+	};
 	for (const item of items) {
 		const parentId = item.parent ? resolve(item.parent, "上级任务") : undefined;
-		const parent = parentId ? next.find(row => row.id === parentId) : undefined;
-		const group = parent?.group ?? item.group ?? "自定义";
+		const group = parentId ? groupOf(parentId, new Set()) : item.group ?? "自定义";
 		if (protectedGroup(group)) throw new Error("请选择可编辑的已有分组");
 		const last = next.findLastIndex((row) => row.group === group);
 		next.splice(last < 0 ? next.length : last + 1, 0, {
@@ -288,7 +299,7 @@ export function appendTasks(rows: Requirements, items: Append[]) {
 			group,
 			text: item.text.trim(),
 			status: item.status,
-			...(parent ? { parent: parent.id } : {}),
+			...(parentId ? { parent: parentId } : {}),
 			...(item.depends?.length ? { depends: item.depends.map(ref => resolve(ref, "依赖项")) } : {}),
 			...(item.result ? { result: item.result } : {}),
 			...(item.next ? { next: item.next } : {}),

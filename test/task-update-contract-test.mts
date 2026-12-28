@@ -58,7 +58,26 @@ try {
 	await update.execute({ list: "project", change: { kind: "rename", id: first.id, text: "first renamed" } });
 	assert.equal(checklist.snapshot().project.find(row => row.id === first.id)?.text, "first renamed");
 
+	// A child listed before its parent keeps the parent link, and its group follows the parent.
+	const reordered = await update.execute({ items: [
+		{ text: "child first", status: "pending", parent: "pf" },
+		{ text: "parent later", status: "pending", key: "pf" },
+	] }) as { added: { id: string; text: string }[] };
+	const childRow = checklist.snapshot().project.find(row => row.text === "child first")!;
+	const parentRow = checklist.snapshot().project.find(row => row.text === "parent later")!;
+	assert.equal(childRow.parent, parentRow.id, "child-before-parent keeps the parent");
+	assert.equal(childRow.group, parentRow.group, "child inherits the parent group");
+
+	// After a digest change, ids read at the old digest no longer unlock edits.
+	await checklist.edit(session, checklist.snapshot().revision, { list: "project", change: { kind: "rename", id: second.id, text: "phone again" } });
+	await update.execute({ read: { ids: [second.id] } });
+	await assert.rejects(
+		() => update.execute({ list: "project", change: { kind: "rename", id: first.id, text: "stale unlock" } }),
+		/read:true/,
+	);
+
 	// Batch changes apply atomically: a bad second edit saves nothing.
+	await update.execute({ read: true });
 	const before = checklist.snapshot().project.map(row => row.text);
 	await assert.rejects(
 		() => update.execute({ list: "project", changes: [

@@ -45,7 +45,7 @@ import {
 
 const TASKS = "mobile-checklist";
 const StepItem = Type.Object(
-	{ text: Text, status: Status, group: Type.Optional(Text), parent: Type.Optional(Id), ...Notes,
+	{ text: Text, status: Status, group: Type.Optional(Text), parent: Type.Optional(Type.String({ minLength: 1, maxLength: 32, pattern: "\\S", description: "Real task id or a key of an item in this same batch." })), ...Notes,
 		key: Type.Optional(Type.String({ minLength: 1, maxLength: 32, pattern: "\\S", description: "Temporary name for this batch only; other items can point at it with depends or parent." })),
 		depends: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 32, pattern: "\\S" }), { maxItems: 32, uniqueItems: true, description: "Real task ids or keys of items in this same batch." })) },
 	{ additionalProperties: false },
@@ -359,7 +359,9 @@ export class Checklist {
 					if (arg.read === true) return this.summary();
 					if ("ids" in arg.read) {
 						if (this.taskContext) {
-							this.partialDigest = taskContextDigest(this.taskState());
+							const digest = taskContextDigest(this.taskState());
+							// A stale set from an older digest must never unlock edits at the new one.
+							if (this.partialDigest !== digest) { this.partialIds.clear(); this.partialDigest = digest; }
 							for (const id of arg.read.ids) this.partialIds.add(id);
 						}
 						return this.detail(arg.read.ids);
