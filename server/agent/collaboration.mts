@@ -10,7 +10,7 @@
 import { dirname, join, resolve } from "node:path";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
-import { interrupted, TerminalLink } from "../terminal/terminal-link.mts";
+import { interrupted, TerminalLink } from "../../apps/terminal-gateway/src/index.ts";
 import { targetsHost } from "../platform/host-guard.mts";
 import { stripVTControlCharacters } from "node:util";
 import { type Static, Type } from "typebox";

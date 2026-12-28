@@ -1,6 +1,6 @@
 // Codex 额度曲线：窗口起点补 0、当前快照收尾，按时间排序并抽稀到 180 点以内。
 import assert from "node:assert/strict";
-import {estimate, thinHistory, type WindowSample} from "../server/usage/codex-weights.mts";
+import {estimate, thinHistory, type WindowSample} from "../apps/usage-hub/src/codex-weights.ts";
 
 const T0 = Date.parse("2026-12-25T10:00:00.000Z");
 const hour = 3_600_000;

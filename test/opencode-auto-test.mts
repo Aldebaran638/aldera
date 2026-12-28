@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
-import { readQuotaView, refreshOpenCodeQuota, refreshOpenCodeQuotaAuto } from "../server/usage/quota-observe.mts";
-import { startOpenCodeAutoRefresh } from "../server/usage/opencode-auto.mts";
+import { readQuotaView, refreshOpenCodeQuota, refreshOpenCodeQuotaAuto } from "../apps/usage-hub/src/quota-observe.ts";
+import { startOpenCodeAutoRefresh } from "../apps/usage-hub/src/opencode-auto.ts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "pm-open-auto-"));
 const quotaFile = path.join(root, "observations.json");

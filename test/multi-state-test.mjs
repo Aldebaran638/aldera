@@ -16,7 +16,7 @@ const home = path.join(scratch, "home");
 const agent = path.join(scratch, "agent");
 const job = path.join(scratch, "job");
 for (const dir of [home, agent, job]) fs.mkdirSync(dir, { recursive: true });
-for (const name of ["server", "tools/prepare-service.mjs", "themes", "frontend/src", "frontend/test",
+for (const name of ["server", "apps/terminal-gateway/src", "apps/terminal-gateway/plugin.json", "apps/usage-hub/src", "apps/usage-hub/plugin.json", "tools/prepare-service.mjs", "themes", "frontend/src", "frontend/test",
   "frontend/tools", "frontend/public", "frontend/package.json", "frontend/vite.config.ts",
   "frontend/index.html", "frontend/tsconfig.json", "test/checklist-test.mts", "test/ui-bridge-test.mts"]) {
   fs.cpSync(path.join(workspace, name), path.join(scratch, name), { recursive: true });

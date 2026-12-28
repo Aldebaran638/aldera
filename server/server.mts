@@ -25,8 +25,7 @@ import { MobileCollaboration } from "./agent/collaboration.mts";
 import { UsageRecorder } from "./usage/ai-usage.mts";
 import { DELIVERY_ENTRY, messageText, recordDeliveries } from "./delivery/delivery-index.mts";
 import { DeliveryStore } from "./delivery/delivery-store.mts";
-import { interrupted } from "./terminal/terminal-link.mts";
-import { endpoint, owners, type Owner } from "./terminal/terminal-protocol.mts";
+import { endpoint, interrupted, owners, type Owner } from "../apps/terminal-gateway/src/index.ts";
 import { Handoff } from "./sessions/handoff.mts";
 import { exportMarkdown } from "./tasks/task-export.mts";
 import { GenerationJournal, type Generation } from "./sessions/generation-journal.mts";
@@ -46,8 +45,7 @@ import { CONTAINER_TITLE, ContainerChat, containerFileSize, containerHistory, co
 import { ContainerTerminal } from "./containers/container-terminal.mts";
 import { bindSkillFilter, disabledSkills } from "./skills/skill-session.mts";
 import { historyPage } from "./sessions/history-page.mts";
-import {startCodex} from "./usage/codex.mts";
-import { startOpenCodeAutoRefresh } from "./usage/opencode-auto.mts";
+import { startCodex, startOpenCodeAutoRefresh } from "../apps/usage-hub/src/index.ts";
 
 configureModelNetwork();
 

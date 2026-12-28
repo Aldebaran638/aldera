@@ -5,3 +5,11 @@
 [submodule "apps/browser-gateway"]
 	path = apps/browser-gateway
 	url = https://github.com/Aldebaran638/browser-gateway.git
+
+[submodule "apps/terminal-gateway"]
+	path = apps/terminal-gateway
+	url = https://github.com/Aldebaran638/terminal-gateway.git
+
+[submodule "apps/usage-hub"]
+	path = apps/usage-hub
+	url = https://github.com/Aldebaran638/usage-hub.git
