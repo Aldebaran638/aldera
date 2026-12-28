@@ -6,6 +6,7 @@ import {Icon} from "../components/common/Icon";
 import {IconButton} from "../components/common/IconButton";
 import {PageStage} from "../components/layout/PageStage";
 import "./settings.css";
+import {WebReading} from './WebReading';
 import {Button} from "../components/common/Controls";
 import {PageInfo} from "../components/common/PageInfo";
 import {useBackLayer} from "../components/overlays/useBackLayer";
@@ -45,6 +46,7 @@ export function SettingsScreen(){
   // 进来先问服务端要一次：直接打开 #/settings 时还没收过广播
   useEffect(()=>{requestBindings();},[]);
   return <PageStage className="settings-page">
+    <WebReading/>
     <section className="settings-section">
       <header className="settings-head">
         <h2>快捷键</h2>

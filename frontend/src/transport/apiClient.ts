@@ -9,6 +9,9 @@ import { opencodeGoSchema } from "../domain/opencodeGo";
 import { quotaRefreshResponseSchema, quotaSchema } from "../domain/quota";
 import { browseSchema, historyItemSchema, historyPageSchema, modelSchema, packSchema, portsSchema, sessionsSchema, stateSchema } from "../domain/protocol";
 
+const readingSchema=z.object({enabled:z.boolean(),model:z.string(),auto:z.boolean(),threshold:z.number()});
+export type ReadingSettings=z.infer<typeof readingSchema>;
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -93,6 +96,7 @@ export function createApi(getToken: () => string, request: typeof fetch = (...ar
     state: (sessionFile?:string,signal?:AbortSignal) => json(sessionFile?query("/api/state",{sessionFile}):"/api/state",stateSchema,{signal}),
     open: (cwd:string, sessionFile?:string, signal?:AbortSignal) => json("/api/open",stateSchema.extend({ok:z.literal(true)}),{body:{cwd,sessionFile},signal}),
     close: () => json("/api/close",z.object({ok:z.literal(true)}),{body:{}}),
+    webReading:(body?:ReadingSettings)=>json('/api/apps/web-reading',readingSchema,{body}),
     models: () => json("/api/models",z.object({models:z.array(modelSchema)})),
     history: (sessionFile:string,before?:string,signal?:AbortSignal) => json(query("/api/history",before ? {sessionFile,before} : {sessionFile}),historyPageSchema,{signal}),
     historyItem: (sessionFile:string,item:string,signal?:AbortSignal) => json(query("/api/history",{sessionFile,item}),z.object({item:historyItemSchema}),{signal}),

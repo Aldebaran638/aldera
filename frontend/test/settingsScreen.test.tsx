@@ -1,9 +1,9 @@
 // 设置页快捷键板块：列出全部动作、录制改写绑定、冲突拒绝、恢复默认。
-import {cleanup,fireEvent,render} from "@testing-library/react";
+import {cleanup,fireEvent,render,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 
 const sent:unknown[]=[];
-vi.mock("../src/store/runtime",()=>({navigate:()=>{},send:(message:unknown)=>{sent.push(message);return true;},api:{fileUrl:()=>""}}));
+vi.mock("../src/store/runtime",()=>({navigate:()=>{},send:(message:unknown)=>{sent.push(message);return true;},api:{fileUrl:()=>"",models:async()=>({models:[]}),webReading:async(body?:unknown)=>body??{enabled:false,auto:false,model:'local/demo',threshold:12000}}}));
 
 const {SettingsScreen}=await import("../src/screens/SettingsScreen");
 const {defaultBindings}=await import("../src/domain/shortcuts");
@@ -15,6 +15,15 @@ beforeEach(()=>{sent.length=0;applyRemoteBindings(defaultBindings);});
 afterEach(cleanup);
 
 describe("快捷键设置", () => {
+  test('智能提取只保存偏好，不发送会话消息',async()=>{
+    const view=render(<SettingsScreen/>);
+    await view.findByText('local/demo');
+    const toggle=view.getByRole('switch',{name:'智能提取'});
+    fireEvent.click(toggle);
+    await waitFor(()=>expect(toggle.getAttribute('aria-checked')).toBe('true'));
+    expect(sent).toEqual([{type:'shortcuts-get'}]);
+  });
+
   test("打开页面先向服务端要一次绑定", () => {
     render(<SettingsScreen/>);
     expect(sent[0]).toEqual({type:"shortcuts-get"});

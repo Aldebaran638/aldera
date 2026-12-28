@@ -23,3 +23,5 @@
 	.shortcut-key { justify-self: start; }
 	.shortcut-record { justify-self: end; }
 }
+.reading-settings { min-width: 0; font-variant-numeric: tabular-nums; }
+.reading-settings .list-row-sub { overflow-wrap: anywhere; }
