@@ -7,6 +7,8 @@ import { RESUME_AFTER_CRASH, RESUME_AFTER_MAINTENANCE, RESUME_AFTER_TOOLS, resum
 import type { Generation } from "./generation-journal.mts";
 import type { ToolUseAction } from "../agent/pi.mts";
 
+const HANDOFF_TIMEOUT_MS = 600_000;
+
 export interface Checkpoint {
 	file: string;
 	cwd: string;
@@ -370,7 +372,7 @@ export class Handoff {
 					handlers.release?.();
 					const controller = (this.drain = new AbortController());
 					const started = Date.now();
-					const deadline = started + 60000;
+					const deadline = started + HANDOFF_TIMEOUT_MS;
 					if (this.pending) handlers.notify(this.pending.session, "验证通过，正在等待安全交接。请暂时不要在本会话发消息。");
 					while (true) {
 						// A changed requester can never resume this ticket. Do not wait for unrelated work to finish.
@@ -395,7 +397,7 @@ export class Handoff {
 							if (pending?.leaf) sessions.push(checkpoint(pending.session, pending.leaf, pending.ticket));
 							break;
 						}
-						if (Date.now() >= deadline) throw new Error(`等待安全交接超过 60 秒：${this.waitingFor}`);
+						if (Date.now() >= deadline) throw new Error(`等待安全交接超过 ${HANDOFF_TIMEOUT_MS / 1000} 秒：${this.waitingFor}`);
 						await delay(100, undefined, { signal: controller.signal });
 					}
 					for (const [session, point] of this.paused) {
