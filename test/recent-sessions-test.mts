@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {listRecentSessionInfos} from "../server/sessions/recent-sessions.mts";
+import {listRecentSessionInfos, listSessionInfosForCwd} from "../server/sessions/recent-sessions.mts";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "pi-recent-sessions-"));
 try {
@@ -40,6 +40,26 @@ try {
 	assert.ok(result[0].modified.getTime() >= now - 2000);
 	assert.equal(result[1].id, "old");
 	console.log("PASS: recent sessions read header/first message/name/tail activity without full scan");
+
+	const cwd = "/workspace/example";
+	const encoded = "--workspace-example--";
+	const cwdDir = path.join(root, encoded);
+	await fs.mkdir(cwdDir, {recursive: true});
+	await fs.writeFile(path.join(cwdDir, "one.jsonl"), lines([
+		{type: "session", id: "one", timestamp: new Date(now - 5000).toISOString(), cwd},
+		{type: "message", timestamp: new Date(now - 4000).toISOString(), message: {role: "user", content: [{type: "text", text: "你好"}]}},
+		{type: "message", timestamp: new Date(now - 3000).toISOString(), message: {role: "assistant", content: [{type: "text", text: "第一条回复"}]}},
+		{type: "session_info", name: "会话一"},
+		{type: "message", timestamp: new Date(now - 1000).toISOString(), message: {role: "assistant", content: [{type: "text", text: "第二条回复"}]}},
+	]));
+	const cwdRows = await listSessionInfosForCwd(root, cwd);
+	assert.equal(cwdRows.length, 1);
+	assert.equal(cwdRows[0].id, "one");
+	assert.equal(cwdRows[0].cwd, cwd);
+	assert.equal(cwdRows[0].name, "会话一");
+	assert.equal(cwdRows[0].firstMessage, "你好");
+	assert.equal(cwdRows[0].messageCount, 3);
+	console.log("PASS: cwd session list counts messages without full transcript parsing");
 } finally {
 	await fs.rm(root, {recursive: true, force: true});
 }

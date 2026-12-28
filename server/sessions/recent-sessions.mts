@@ -62,7 +62,35 @@ async function readRange(file: string, position: number, length: number): Promis
 	} finally { await handle.close(); }
 }
 
-async function readRecentSession(file: string, size: number, mtime: Date): Promise<RecentSessionInfo | null> {
+async function countMessageLines(file: string, size: number): Promise<number> {
+	const handle = await fs.open(file, "r");
+	const pattern = Buffer.from('"type":"message"');
+	const chunk = Buffer.allocUnsafe(1024 * 1024);
+	let carry = Buffer.alloc(0);
+	let position = 0;
+	let count = 0;
+	try {
+		while (position < size) {
+			const {bytesRead} = await handle.read(chunk, 0, Math.min(chunk.length, size - position), position);
+			if (!bytesRead) break;
+			position += bytesRead;
+			const data = carry.length ? Buffer.concat([carry, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
+			let from = 0;
+			while (true) {
+				const index = data.indexOf(pattern, from);
+				if (index < 0) break;
+				count++;
+				from = index + pattern.length;
+			}
+			carry = data.subarray(Math.max(0, data.length - (pattern.length - 1)));
+		}
+	} finally {
+		await handle.close();
+	}
+	return count;
+}
+
+async function readRecentSession(file: string, size: number, mtime: Date, countMessages = false): Promise<RecentSessionInfo | null> {
 	const head = await readRange(file, 0, Math.min(size, CHUNK_SIZE));
 	const headerEnd = head.indexOf(10);
 	const headerLine = (headerEnd < 0 ? head : head.subarray(0, headerEnd)).toString("utf8");
@@ -144,10 +172,36 @@ async function readRecentSession(file: string, size: number, mtime: Date): Promi
 		parentSessionPath: typeof header.parentSession === "string" ? header.parentSession : undefined,
 		created: new Date(!Number.isNaN(headerTime) ? headerTime : mtime),
 		modified,
-		messageCount: 0,
+		messageCount: countMessages ? await countMessageLines(file, size) : 0,
 		firstMessage: firstMessage || "(no messages)",
 		allMessagesText: "",
 	};
+}
+
+/** List all sessions for one cwd with bounded head/tail reads plus a fast message-line count. */
+export async function listSessionInfosForCwd(sessionsDir: string, cwd: string): Promise<RecentSessionInfo[]> {
+	const resolvedCwd = path.resolve(cwd);
+	const safePath = `--${resolvedCwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+	const dir = path.join(sessionsDir, safePath);
+	let names: string[];
+	try { names = (await fs.readdir(dir)).filter(name => name.endsWith(".jsonl")); } catch { return []; }
+	const infos: RecentSessionInfo[] = [];
+	let next = 0;
+	const worker = async () => {
+		while (next < names.length) {
+			const name = names[next++];
+			const file = path.join(dir, name);
+			try {
+				const stat = await fs.stat(file);
+				const info = await readRecentSession(file, stat.size, stat.mtime, true);
+				if (!info) continue;
+				if (!info.cwd) info.cwd = resolvedCwd;
+				if (path.resolve(info.cwd) === resolvedCwd) infos.push(info);
+			} catch { /* unreadable session file */ }
+		}
+	};
+	await Promise.all(Array.from({length: Math.min(8, names.length)}, worker));
+	return infos.sort((a, b) => b.modified.getTime() - a.modified.getTime());
 }
 
 /** List the newest sessions by file mtime, reading only bounded chunks from each file. */

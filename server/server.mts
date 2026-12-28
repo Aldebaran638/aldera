@@ -32,7 +32,7 @@ import { GenerationJournal, type Generation } from "./sessions/generation-journa
 import { MessageQueue } from "./sessions/message-queue.mts";
 import { storeQueueUploads } from "./sessions/queue-uploads.mts";
 import { stopBlocksResume } from "./sessions/queue-resume.mts";
-import { listRecentSessionInfos } from "./sessions/recent-sessions.mts";
+import { listRecentSessionInfos, listSessionInfosForCwd } from "./sessions/recent-sessions.mts";
 import { readIdeas, saveIdeas, sessionCwd } from "./ideas/ideas-store.mts";
 import { SessionRegistry } from "./sessions/session-registry.mts";
 import { promptText, promptTexts, summarizationPrompts } from "./prompts/prompt-runtime.mts";
@@ -1541,8 +1541,8 @@ function sessionCompleted(file: string): boolean {
 // 浏览器解析要好几秒，会话页和首页 KPI 因此一直「正在加载…」。前端也没用到这个字段。
 // 会话列表扫描代价高（每个文件都要读一遍）：并发请求合并成一次，结果留 1.5 秒。
 const SESSION_LIST_TTL_MS = 1500;
-const sessionListCache = new Map<number, { at: number; sessions: unknown[] }>();
-const sessionListInflight = new Map<number, Promise<unknown[]>>();
+const sessionListCache = new Map<string, { at: number; sessions: unknown[] }>();
+const sessionListInflight = new Map<string, Promise<unknown[]>>();
 
 function trimSessionText<T extends { path: string; allMessagesText?: string }>(list: T[]): T[] {
 	return list.map(s => (s.allMessagesText ? { ...s, allMessagesText: "" } : s));
@@ -1564,8 +1564,20 @@ function withStatus<T extends { path: string }>(list: T[]) {
 		if (req.method === "GET" && url.pathname === "/api/sessions") {
 			const cwd = url.searchParams.get("cwd");
 			if (!cwd) return sendJson(res, 400, { error: "cwd required" });
-			const sessions = await SessionManager.list(path.resolve(cwd));
-			return sendJson(res, 200, { sessions: trimSessionText(withStatus(sessions)) });
+			const resolvedCwd = path.resolve(cwd);
+			const key = `cwd:${resolvedCwd}`;
+			const cached = sessionListCache.get(key);
+			if (cached && Date.now() - cached.at < SESSION_LIST_TTL_MS) return sendJson(res, 200, { sessions: cached.sessions });
+			let pending = sessionListInflight.get(key);
+			if (!pending) {
+				pending = (async () => {
+					const sessions = trimSessionText(withStatus(await listSessionInfosForCwd(path.join(getAgentDir(), "sessions"), resolvedCwd)));
+					sessionListCache.set(key, { at: Date.now(), sessions });
+					return sessions;
+				})().finally(() => sessionListInflight.delete(key));
+				sessionListInflight.set(key, pending);
+			}
+			return sendJson(res, 200, { sessions: await pending });
 		}
 
 		if (req.method === "GET" && url.pathname === "/api/sessions-all") {
@@ -1574,7 +1586,7 @@ function withStatus<T extends { path: string }>(list: T[]) {
 			const limit = Number.isFinite(raw) && raw > 0 ? Math.min(Math.floor(raw), 500) : 0;
 			// 并发去重 + 短缓存：会话页与侧栏会同时各请求一次，同一个全量扫描不该跑两遍。
 			// 513 个会话文件一次要 3 秒以上，跑两遍就是 13 秒。
-			const key = limit;
+			const key = `all:${limit}`;
 			const now = Date.now();
 			const cached = sessionListCache.get(key);
 			if (cached && now - cached.at < SESSION_LIST_TTL_MS) return sendJson(res, 200, { sessions: cached.sessions });
