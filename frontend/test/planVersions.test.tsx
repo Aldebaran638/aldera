@@ -31,7 +31,7 @@ test("execution dialog binds the reviewed version, diff and profile",()=>{
   useOverlayStore.setState({dialog:dialogSchema.parse({type:"ui-select",title:"执行计划",options:["关闭预览"],id:"review",execution:{draftId:"b",model:"local/work",thinkingLevel:"high"}})});
   const host=document.createElement("div");
   const root=createRoot(host);
-  act(()=>root.render(<PendingDialog/>));
+  act(()=>root.render(<PendingDialog sessionFile="demo"/>));
   expect(host.textContent).toContain("搜索");
   expect(host.textContent).toContain("旧效果 → 返回结果");
   expect(host.querySelector(".task-controls")).toBeNull();

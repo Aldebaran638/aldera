@@ -6,7 +6,7 @@ import {batchKey} from "../../store/questionInput";
 import {send} from "../../store/runtime";
 import {Icon} from "../common/Icon";
 import {TextArea} from "../common/TextArea";
-import {ModalSheet} from "../overlays/ModalSheet";
+import {InlineBannerSheet} from "../overlays/InlineBannerSheet";
 import {IconButton} from "../../components/common/IconButton";
 
 type Batch = Extract<Dialog, { type: "ui-batch" }>;
@@ -111,7 +111,7 @@ export function BatchQuestions({ dialog, sessionFile }: { dialog: Batch; session
 	};
 	const defer = () => send({type:"ui-batch-answer", id:dialog.id, sessionFile,
 		answers:drafts.map(item=>({status:"deferred",draft:{selectedOptions:item.picked,customAnswer:item.text,text:item.text}}))});
-	return <ModalSheet open onClose={() => {}} className="dialog-card" overlayClassName="dialog-overlay" label="批量问题">
+	return <InlineBannerSheet className="read-width batch-sheet" label="批量问题">
 		<form onSubmit={(event) => { event.preventDefault(); if (allAnswered) submit(); }}>
 			<header className="modal-header">
 				<strong>{current.question}</strong><span className="spacer" />
@@ -144,5 +144,5 @@ export function BatchQuestions({ dialog, sessionFile }: { dialog: Batch; session
 				<button className="ui-btn primary" disabled={!allAnswered}>提交全部</button>
 			</div>
 		</form>
-	</ModalSheet>;
+	</InlineBannerSheet>;
 }

@@ -14,7 +14,7 @@ vi.mock("../src/store/runtime",()=>({send:vi.fn(()=>true),api:{}}));
 afterEach(()=>{cleanup();vi.clearAllMocks();sessionStorage.clear();resetSessionOverlay();useChatStore.setState({session:undefined,board:undefined});});
 test("question submits multi-select and custom draft to the originating dialog",()=>{
   useOverlayStore.setState({dialog:{type:"ui-question",sessionFile:"/a.jsonl",id:"dlg-1",questionId:"q-1",question:"Pick",multiSelect:true,canDefer:true,options:[{label:"Alpha"},{label:"Beta"}]}});
-  render(<PendingDialog/>);
+  render(<PendingDialog sessionFile="/a.jsonl"/>);
   fireEvent.click(screen.getByRole("button",{name:"Alpha"}));
   fireEvent.click(screen.getByRole("button",{name:"Beta"}));
   fireEvent.click(screen.getByRole("button",{name:"自定义回答"}));
@@ -57,18 +57,18 @@ test("viewing a permission, plan, blocked task or terminal cannot send an answer
 test("multi-selection uses draft indices but submits option numbers; skip omits draft content",()=>{
   const dialog=dialogSchema.parse({type:"ui-question",sessionFile:"/a",id:"d",questionId:"q",question:"Pick",multiSelect:true,canDefer:true,options:[{label:"A"},{label:"B"}],draft:{selectedOptions:[1],customAnswer:"More",text:"More"}});
   useOverlayStore.setState({dialog});
-  const view=render(<PendingDialog/>);
+  const view=render(<PendingDialog sessionFile="/a"/>);
   expect(screen.getByRole("button",{name:"B"}).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button",{name:"提交"}));
   expect(send).toHaveBeenCalledWith({type:"ui-question-answer",sessionFile:"/a",id:"d",answer:{status:"answered",options:[2],answer:"B\nMore",customAnswer:"More"}});
-  view.unmount();useOverlayStore.setState({dialog});render(<PendingDialog/>);
+  view.unmount();useOverlayStore.setState({dialog});render(<PendingDialog sessionFile="/a"/>);
   fireEvent.click(screen.getByRole("button",{name:"跳过"}));
   expect(send).toHaveBeenLastCalledWith({type:"ui-question-answer",sessionFile:"/a",id:"d",answer:{status:"skipped"}});
 });
 test("reconnect restores only the exact question and clears it on server dismissal, never on send",()=>{
   const dialog=dialogSchema.parse({type:"ui-question",sessionFile:"/a",id:"live",questionId:"q",question:"Pick",multiSelect:true,canDefer:false,options:[{label:"Alpha"},{label:"Beta"}]});
   useChatStore.setState({session:{open:true,sessionTitle:"Test",sessionFile:"/a",streaming:true,compacting:false,model:null,permissionMode:"ask",contextUsage:null,drift:false}});
-  function mount(frame=dialog){useOverlayStore.setState({dialog:frame});return render(<PendingDialog/>);}
+  function mount(frame=dialog){useOverlayStore.setState({dialog:frame});return render(<PendingDialog sessionFile={frame.sessionFile??"/a"}/>);}
   let view=mount();
   fireEvent.click(screen.getByRole("button",{name:"Alpha"}));
   fireEvent.click(screen.getByRole("button",{name:"自定义回答"}));
@@ -87,7 +87,7 @@ test("reconnect restores only the exact question and clears it on server dismiss
 });
 test("ui-editor uses the base TextArea and submits the edited value",()=>{
   useOverlayStore.setState({dialog:{type:"ui-editor",sessionFile:"/a",id:"ed",title:"编辑内容",prefill:"旧内容"}});
-  render(<PendingDialog/>);
+  render(<PendingDialog sessionFile="/a"/>);
   const box=screen.getByLabelText("编辑内容") as HTMLTextAreaElement;
   expect(box.classList.contains("text-area")).toBe(true);
   expect(box.value).toBe("旧内容");
@@ -98,7 +98,7 @@ test("ui-editor uses the base TextArea and submits the edited value",()=>{
 test("plan approval submits the selected execution profile only when confirmed",()=>{
   useChatStore.setState({models:[{provider:"local",id:"normal",name:"Normal"},{provider:"local",id:"other",name:"Other"}]});
   useOverlayStore.setState({dialog:{type:"ui-select",sessionFile:"/a",id:"review",title:"执行计划",options:["Stay","Execute","Edit"],execution:{model:"local/normal",thinkingLevel:"low"}}});
-  render(<PendingDialog/>);
+  render(<PendingDialog sessionFile="/a"/>);
   // 模型与档位是自绘按钮：点开底座 ChoiceSheet 选，不依赖原生下拉。
   const model=screen.getByRole("button",{name:"执行模型"});
   const level=screen.getByRole("button",{name:"思考强度"});
@@ -140,7 +140,7 @@ test("legacy registration queue works after boot, hidden themes stay hidden unti
 test("单选问题点击只选择不立即提交，可反选，确定项与自定义同时发送",()=>{
   const single={type:"ui-question" as const,sessionFile:"/a",id:"single-1",questionId:"q-single",question:"Pick one",multiSelect:false,canDefer:false,options:[{label:"Alpha"},{label:"Beta"}]};
   useOverlayStore.setState({dialog:single});
-  const view=render(<PendingDialog/>);
+  const view=render(<PendingDialog sessionFile="/a"/>);
   const alpha=screen.getByRole("button",{name:"Alpha"});
   fireEvent.click(alpha);
   expect(alpha.getAttribute("aria-pressed")).toBe("true");
@@ -154,7 +154,7 @@ test("单选问题点击只选择不立即提交，可反选，确定项与自�
   expect(send).toHaveBeenCalledWith({type:"ui-question-answer",sessionFile:"/a",id:"single-1",answer:{status:"answered",answer:"只写自定义"}});
   view.unmount();vi.mocked(send).mockClear();
   useOverlayStore.setState({dialog:{...single,id:"single-2"}});
-  render(<PendingDialog/>);
+  render(<PendingDialog sessionFile="/a"/>);
   fireEvent.click(screen.getByRole("button",{name:"Beta"}));
   fireEvent.click(screen.getByRole("button",{name:"自定义回答"}));
   fireEvent.change(screen.getByRole("textbox",{name:"回答"}),{target:{value:"补充"}});

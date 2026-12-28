@@ -127,7 +127,9 @@ function DialogContent({dialog}:{dialog:Dialog}){
     </div>
   </InlineBannerSheet>;
 }
-export function PendingDialog(){
+export function PendingDialog({sessionFile}:{sessionFile:string}){
   const dialog=useOverlayStore(s=>s.dialog);
-  return dialog?<DialogContent dialog={dialog} key={`${dialog.sessionFile}:${dialog.id}`}/>:null;
+  // 旧消息可能不带会话归属；带了就必须属于当前会话，切走后不能盖在新会话上。
+  const current=dialog&&(!dialog.sessionFile||dialog.sessionFile===sessionFile)?dialog:undefined;
+  return current?<DialogContent dialog={current} key={`${current.sessionFile}:${current.id}`}/>:null;
 }

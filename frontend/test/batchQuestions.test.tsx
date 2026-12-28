@@ -23,7 +23,9 @@ test("a batch is answered together, with navigation and per-question draft kept"
   expect(prev.classList.contains("icon-btn")).toBe(true);
   expect(prev.closest(".batch-top")).toBeTruthy();
   expect(screen.getByRole("button",{name:"下一题"}).closest(".batch-top")).toBeTruthy();
-  const actions=document.querySelector(".dialog-card > form .page-actions")!;
+  const sheet=document.querySelector(".pending-dialog.batch-sheet")!;
+  expect(document.querySelector(".overlay")).toBeNull();
+  const actions=sheet.querySelector(":scope > form .page-actions")!;
   expect([...actions.querySelectorAll("button")].map(button=>button.textContent?.trim())).toEqual(["跳过这题","全部跳过","提交全部"]);
   expect(actions.querySelector(".icon-btn")).toBeNull();
   const answer = screen.getByLabelText("补充回答") as HTMLTextAreaElement;

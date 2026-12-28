@@ -50,7 +50,7 @@ export function ChatScreen({sessionFile}:{sessionFile:string}){
     {/* key 让会话切换重建 ChatFlow：贴底状态、分页游标、滚动位置全部从干净状态开始 */}
     <ChatFlow key={sessionFile} sessionFile={sessionFile}/>
     {board&&<TaskModeBar board={board} sessionFile={sessionFile} reviewPending={reviewPending} open={()=>setPanel("tasks")}/>}
-    <QuestionBar open={()=>setPanel("inbox")}/><PendingDialog/><Composer sessionFile={sessionFile}/>
+    <QuestionBar open={()=>setPanel("inbox")}/><PendingDialog sessionFile={sessionFile}/><Composer sessionFile={sessionFile}/>
     {menu&&<SessionMenu anchorRef={menuAnchor} close={()=>setMenu(false)} rename={()=>setTitle(session?.sessionTitle??"")} tasks={board?()=>setPanel("tasks"):undefined} inbox={()=>setPanel("inbox")} prompts={()=>navigate({screen:"prompts"})} skills={()=>navigate({screen:"skills"})} requests={()=>navigate({screen:"requests"})}/>}
     {openPanel==="inbox"&&<SessionInbox sessionFile={sessionFile} close={closePanel} tasks={()=>setPanel("tasks")} terminal={id=>{
       useOverlayStore.setState({terminalId:id,terminalText:""});setPanel("terminal");
