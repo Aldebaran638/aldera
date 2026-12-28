@@ -83,7 +83,7 @@
 .sidebar-session-meta { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .sidebar-body .row-list > .nav-row[aria-current="page"],
 .sidebar-body .row-list > .nav-row.current,
-.sidebar-session.active { background: var(--accent-bg); border-color: var(--tone-active-line); color: var(--accent); }
+.sidebar-session.active { background: var(--accent-bg); border-color: var(--border); color: var(--accent); }
 .sidebar-body .row-list > .nav-row[aria-current="page"]::before,
 .sidebar-body .row-list > .nav-row.current::before,
 .sidebar-session.active::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 3px; border-radius: var(--radius-pill); background: var(--accent); }
