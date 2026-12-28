@@ -88,7 +88,7 @@ const provider = http.createServer(async (req, res) => {
 let backend;
 let browser;
 const waitFor = (page, fn, timeout = 20_000) => page.waitForFunction(fn, null, { timeout });
-const waitDialog = (page, step) => page.waitForSelector(".dialog-card", { timeout: 20_000 }).catch(async error => {
+const waitDialog = (page, step) => page.waitForSelector(".batch-sheet", { timeout: 20_000 }).catch(async error => {
 	const transcript = await page.$eval("#chat-messages", element => element.textContent?.slice(-260)).catch(() => "none");
 	console.error(`[debug] ${step} calls=${calls.length} transcript=${transcript}`);
 	console.error(`[debug] ${step} last=${JSON.stringify(calls.at(-1)?.messages?.slice(-2) ?? null).slice(0, 420)}`);
@@ -104,7 +104,7 @@ const pickOption = (page, label) => page.evaluate(value => {
 	if (!button) throw new Error(`no option: ${value}`);
 	button.click();
 }, label);
-const dialogTitle = page => page.$eval(".dialog-card .modal-header strong", element => element.textContent?.trim() ?? "");
+const dialogTitle = page => page.$eval(".batch-sheet .modal-header strong", element => element.textContent?.trim() ?? "");
 
 try {
 	await new Promise(resolve => provider.listen(0, "127.0.0.1", resolve));
@@ -187,7 +187,7 @@ try {
 			await pickOption(page, label);
 		}
 		await clickText(page, "提交全部");
-		await waitFor(page, () => !document.querySelector(".dialog-card"));
+		await waitFor(page, () => !document.querySelector(".batch-sheet"));
 	};
 
 	// 1. One foreground batch: both answers, single submission.
@@ -195,13 +195,42 @@ try {
 	await page.click("#btn-send");
 	await waitDialog(page, "batch-1");
 	assert.match(await dialogTitle(page), /Q1/, "first question shown");
+	await page.waitForFunction(() => !document.querySelector(".overlay"), null, { timeout: 5_000 });
+	// Inline sheet stays inside the chat column above the composer; sidebar and header are not covered.
+	await page.setViewportSize({ width: 1280, height: 820 });
+	await page.waitForTimeout(150);
+	const layout = await page.evaluate(() => {
+		const sheet = document.querySelector(".screen-chat .batch-sheet")?.getBoundingClientRect();
+		const sidebar = document.querySelector(".app-sidebar")?.getBoundingClientRect();
+		const header = document.querySelector(".chat-top")?.getBoundingClientRect();
+		const composer = document.querySelector(".composer")?.getBoundingClientRect();
+		const messageBox = document.querySelector("#chat-messages")?.getBoundingClientRect();
+		const settings = [...document.querySelectorAll(".app-sidebar button")].find(button => button.textContent?.includes("设置"));
+		const hit = settings && (() => {
+			const rect = settings.getBoundingClientRect();
+			const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+			return !!target && settings.contains(target);
+		})();
+		const chatHit = messageBox && (() => {
+			const target = document.elementFromPoint(messageBox.left + messageBox.width / 2, messageBox.top + Math.min(messageBox.height / 2, 120));
+			return !!target?.closest("#chat-messages");
+		})();
+		return { sheet: sheet && { top: sheet.top, left: sheet.left, bottom: sheet.bottom }, sidebar: sidebar && { right: sidebar.right }, header: header && { bottom: header.bottom }, composer: composer && { top: composer.top }, hit, chatHit };
+	});
+	assert.ok(layout.sheet, "batch sheet renders inside the chat column");
+	assert.ok(layout.sheet.left >= layout.sidebar.right - 1, "batch sheet does not cover the sidebar");
+	assert.ok(layout.sheet.bottom <= layout.composer.top + 1, "batch sheet sits above the composer");
+	assert.ok(layout.hit, "sidebar remains clickable while a batch is open");
+	assert.ok(layout.chatHit, "chat transcript remains exposed for scrolling");
+	await page.setViewportSize({ width: 390, height: 820 });
+	await page.waitForTimeout(150);
 	await pickOption(page, "ALPHA");
 	await clickText(page, "下一题");
 	assert.match(await dialogTitle(page), /Q2/, "second question shown");
 	await page.screenshot({ path: path.join(shots, "01-batch-foreground.png") });
 	await pickOption(page, "CHARLIE");
 	await clickText(page, "提交全部");
-	await waitFor(page, () => !document.querySelector(".dialog-card"));
+	await waitFor(page, () => !document.querySelector(".batch-sheet"));
 	await waitFor(page, () => document.querySelector("#chat-messages")?.textContent?.includes("answers-received"));
 
 	// 2. A second batch keeps its own questions.
@@ -213,14 +242,14 @@ try {
 	await clickText(page, "下一题");
 	await pickOption(page, "GOLF");
 	await clickText(page, "提交全部");
-	await waitFor(page, () => !document.querySelector(".dialog-card"));
+	await waitFor(page, () => !document.querySelector(".batch-sheet"));
 	await waitFor(page, () => (document.querySelector("#chat-messages")?.textContent?.match(/answers-received/g) ?? []).length >= 2);
 
 	// 3. A deferred batch lands in the inbox, survives a reload, and each question is answered once.
 	await page.fill("#chat-input", "ask-bg");
 	await page.click("#btn-send");
 	await page.waitForSelector(".question-bar", { timeout: 20_000 });
-	assert.equal(await page.$(".dialog-card"), null, "a background batch does not open a dialog");
+	assert.equal(await page.$(".batch-sheet"), null, "a background batch does not open a dialog");
 	assert.match(await page.$eval(".question-bar", element => element.textContent ?? ""), /待回答 2/, "both questions wait in the inbox");
 	await page.screenshot({ path: path.join(shots, "02-inbox-bar.png") });
 	const before = calls.length;
@@ -238,7 +267,7 @@ try {
 	assert.match(await dialogTitle(page), /Q6/, "the reopened batch keeps both questions");
 	await pickOption(page, "KILO");
 	await clickText(page, "提交全部");
-	await waitFor(page, () => !document.querySelector(".dialog-card"));
+	await waitFor(page, () => !document.querySelector(".batch-sheet"));
 	await waitFor(page, () => document.querySelector("#chat-messages")?.textContent?.includes("answers-received"));
 	assert.ok(calls.length > before, "answering after reload still calls the model");
 

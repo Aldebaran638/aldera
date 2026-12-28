@@ -1,5 +1,5 @@
 /* 批量问题和其他待处理交互一样嵌在所属会话输入框上方，不覆盖侧栏、导航和聊天记录。 */
-.pending-dialog.batch-sheet { display: grid; gap: var(--sp-2); }
+.pending-dialog.batch-sheet { display: grid; gap: var(--sp-2); max-height: 68dvh; }
 .batch-sheet .modal-header small { white-space: nowrap; color: var(--muted); }
 /* 表单自己铺成单列 grid：选项与自由输入强制 100% 满宽，行距一致不再阶梯状收缩。 */
 .batch-sheet > form { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--sp-2); min-width: 0; width: 100%; }

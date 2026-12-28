@@ -219,10 +219,10 @@ try {
     await themeReady();
     await page.fill("#chat-input", "batch");
     await page.click("#btn-send");
-    await page.waitForSelector(".dialog-card .batch-top", { timeout: 15000 });
+    await page.waitForSelector(".batch-sheet .batch-top", { timeout: 15000 });
     await page.waitForTimeout(120);
     const batch = await page.evaluate(() => {
-      const card = document.querySelector(".dialog-card");
+      const card = document.querySelector(".batch-sheet");
       const form = card.querySelector("form");
       const fr = form.getBoundingClientRect();
       const opts = [...form.querySelectorAll(".dialog-opt")];
@@ -239,7 +239,11 @@ try {
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       const lines = (button) => { const range = document.createRange(); range.selectNodeContents(button); return range.getClientRects().length; };
       const optBoxes = opts.map(box);
+      const composerBox = document.querySelector(".composer").getBoundingClientRect();
       return {
+        hasOverlay: !!document.querySelector(".overlay"),
+        inlineInChat: !!document.querySelector(".screen-chat .pending-dialog.batch-sheet"),
+        sheetAboveComposer: cardBox.bottom <= composerBox.top + 1,
         display: getComputedStyle(form).display,
         formWidth: +fr.width.toFixed(1),
         optionWidths: optBoxes.map((item) => +item.width.toFixed(1)),
@@ -261,6 +265,9 @@ try {
         cardOverflow: card.scrollWidth > card.clientWidth + 1,
       };
     });
+    assert.equal(batch.hasOverlay, false, `${tag}: 批量提问不应出现全屏遮罩`);
+    assert.equal(batch.inlineInChat, true, `${tag}: 批量提问应嵌在当前会话输入区上方`);
+    assert.equal(batch.sheetAboveComposer, true, `${tag}: 批量提问卡片不应覆盖输入框`);
     assert.equal(batch.display, "grid", `${tag}: 批量提问表单未用 grid`);
     assert.equal(batch.overflowX, false, `${tag}: 批量提问页面横向溢出`);
     assert.equal(batch.cardOverflow, false, `${tag}: 批量提问卡片横向溢出`);
@@ -302,24 +309,24 @@ try {
     const beforePage = await page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       return {
-        actionsBottom: box(".dialog-card > form .page-actions").bottom,
+        actionsBottom: box(".batch-sheet > form .page-actions").bottom,
         inputBottom: box('textarea[aria-label="补充回答"]').bottom,
-        cardTop: box(".dialog-card").top,
-        cardBottom: box(".dialog-card").bottom,
-        headerHeight: box(".dialog-card .modal-header").height,
+        cardTop: box(".batch-sheet").top,
+        cardBottom: box(".batch-sheet").bottom,
+        headerHeight: box(".batch-sheet .modal-header").height,
       };
     });
     await page.click('.batch-top button[aria-label="下一题"]');
-    await page.waitForFunction(() => document.querySelector(".dialog-card .modal-header strong")?.textContent?.includes("Q2"), undefined, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector(".batch-sheet .modal-header strong")?.textContent?.includes("Q2"), undefined, { timeout: 5000 });
     await page.waitForTimeout(80);
     const afterPage = await page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       return {
-        actionsBottom: box(".dialog-card > form .page-actions").bottom,
+        actionsBottom: box(".batch-sheet > form .page-actions").bottom,
         inputBottom: box('textarea[aria-label="补充回答"]').bottom,
-        cardTop: box(".dialog-card").top,
-        cardBottom: box(".dialog-card").bottom,
-        headerHeight: box(".dialog-card .modal-header").height,
+        cardTop: box(".batch-sheet").top,
+        cardBottom: box(".batch-sheet").bottom,
+        headerHeight: box(".batch-sheet .modal-header").height,
       };
     });
     assert.ok(Math.abs(afterPage.actionsBottom - beforePage.actionsBottom) <= 1, `${tag}: 换题后底栏跳动 ${JSON.stringify({ beforePage, afterPage })}`);
@@ -328,13 +335,13 @@ try {
     assert.ok(afterPage.cardTop < beforePage.cardTop - 4, `${tag}: 长题面没有向上长 ${JSON.stringify({ beforePage, afterPage })}`);
     assert.ok(afterPage.headerHeight > beforePage.headerHeight + 4, `${tag}: 长题面没有换行 ${JSON.stringify({ beforePage, afterPage })}`);
     await page.click('.batch-top button[aria-label="上一题"]');
-    await page.waitForFunction(() => document.querySelector(".dialog-card .modal-header strong")?.textContent?.includes("Q1"), undefined, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector(".batch-sheet .modal-header strong")?.textContent?.includes("Q1"), undefined, { timeout: 5000 });
     await page.locator(".dialog-opt").filter({ hasText: "ALPHA" }).click();
     await page.click('.batch-top button[aria-label="下一题"]');
-    await page.waitForFunction(() => document.querySelector(".dialog-card .modal-header strong")?.textContent?.includes("Q2"), undefined, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector(".batch-sheet .modal-header strong")?.textContent?.includes("Q2"), undefined, { timeout: 5000 });
     await page.locator(".dialog-opt").filter({ hasText: "CHARLIE" }).click();
     await page.getByRole("button", { name: "提交全部" }).click();
-    await page.waitForSelector(".dialog-card", { state: "detached", timeout: 8000 });
+    await page.waitForSelector(".batch-sheet", { state: "detached", timeout: 8000 });
     await page.waitForFunction(() => document.body.innerText.includes("answers-received"), undefined, { timeout: 15000 }).catch(() => undefined);
     await page.waitForTimeout(150);
 
@@ -344,9 +351,9 @@ try {
       await page.waitForFunction(() => document.querySelector("#btn-send")?.getAttribute("aria-label") === "发送", undefined, { timeout: 15000 });
       await page.fill("#chat-input", "batch-skip-all");
       await page.click("#btn-send");
-      await page.waitForSelector(".dialog-card .batch-top", { timeout: 15000 });
+      await page.waitForSelector(".batch-sheet .batch-top", { timeout: 15000 });
       await page.getByRole("button", { name: "全部跳过" }).click();
-      await page.waitForSelector(".dialog-card", { state: "detached", timeout: 8000 });
+      await page.waitForSelector(".batch-sheet", { state: "detached", timeout: 8000 });
       for (let waited = 0; waited < 150 && providerCalls.length < callsBeforeSkip + 2; waited++) await sleep(100);
       assert.ok(providerCalls.length >= callsBeforeSkip + 2, `全部跳过后对话没有继续：${providerCalls.length - callsBeforeSkip} 次模型请求`);
       assert.equal(await page.evaluate(() => document.body.innerText.includes("对话框不存在或已超时")), false, "全部跳过仍报对话框不存在或已超时");

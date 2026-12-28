@@ -9,7 +9,7 @@
 /* 遮罩不做入场动画：第一帧就是完整的暗幕，打开瞬间不露出背后页面。 */
 .overlay { position: fixed; z-index: var(--z-overlay); inset: 0; display: grid; place-items: center; padding: var(--sp-2); background: var(--overlay-scrim); }
 /* 面板默认皮肤用 :where() 保持零特异性：自带皮肤的业务面板（.task-panel / .session-inbox /
-   .dialog-card）与 TerminalPanel 的第二段 .term-panel 规则都要能盖住它，不受打包顺序影响。 */
+   .batch-sheet）与 TerminalPanel 的第二段 .term-panel 规则都要能盖住它，不受打包顺序影响。 */
 :where(.term-panel) { animation: panel-in var(--dur-enter) var(--ease-out-soft) backwards; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); width: min(100%,560px); max-height: min(86dvh,740px); overflow: auto; padding: var(--sp-3); }
 .modal-header { display: flex; align-items: center; gap: var(--sp-2); }
 /* 通用选择 / 日期浮层（底座件，业务页不该自己画；退场走 .closing 动效） */
