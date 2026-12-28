@@ -68,11 +68,14 @@ describe("实时状态只改这一行",()=>{
     const loads=calls.mock.calls.length;
     const row=container.querySelector('.session-row[data-path="/s/0.jsonl"]');
     receive({type:"session_status",sessionFile:"/s/0.jsonl",running:true,phase:"running",pending:{questions:1,dialogs:0,queue:0,blocked:0}});
-    await waitFor(()=>expect(row?.querySelector(".ui-dot")?.getAttribute("aria-label")).toBe("正在运行"));
+    await waitFor(()=>expect(row?.parentElement?.querySelector(".ui-dot")?.getAttribute("aria-label")).toBe("正在运行"));
     const badge=row?.parentElement?.querySelector('.pending-toggle');
     expect(badge?.textContent).toBe('1');
     fireEvent.click(badge!);
-    expect(row?.parentElement?.textContent).toContain('待回答 1');
+    const pop=document.querySelector(".pending-pop");
+    expect(pop?.textContent).toContain("待回答");
+    expect(pop?.textContent).toContain("1");
+    expect(row?.parentElement?.textContent).not.toContain("待回答");
     const current=useNavigationStore.getState().statuses;
     receive({type:'session_status',sessionFile:'/s/0.jsonl',running:true,phase:'running',pending:{questions:1,dialogs:0,queue:0,blocked:0}});
     expect(useNavigationStore.getState().statuses).toBe(current);
@@ -85,11 +88,53 @@ describe("实时状态只改这一行",()=>{
   test("状态回到已结束并清空待办时只改色点，不留旧徽标",async()=>{
     const {container}=render(<RecentSessions/>);
     await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(3));
-    const phase=()=>container.querySelector('.session-row[data-path="/s/1.jsonl"] .ui-dot')?.getAttribute("aria-label");
+    const phase=()=>container.querySelector('.session-row[data-path="/s/1.jsonl"]')?.parentElement?.querySelector('.ui-dot')?.getAttribute("aria-label");
     receive({type:"session_status",sessionFile:"/s/1.jsonl",running:true,phase:"running",pending:{questions:2,dialogs:0,queue:0,blocked:0}});
     await waitFor(()=>expect(phase()).toBe("正在运行"));
     receive({type:"session_status",sessionFile:"/s/1.jsonl",running:false,phase:"ended"});
     await waitFor(()=>expect(phase()).toBe("已结束"));
     expect(container.querySelector('.pending-toggle')).toBeNull();
+  });
+});
+
+describe("待处理徽章浮层",()=>{
+  test("零行内展开：分项按非零类别展示，点击类别直达会话",async()=>{
+    sessionsImpl=async()=>({sessions:[rows[0]!]});
+    useNavigationStore.setState({statuses:{"/s/0.jsonl":{phase:"running",running:true,pending:{questions:2,dialogs:0,reviews:1,blocked:3,queue:0}}}});
+    const {container}=render(<RecentSessions/>);
+    await waitFor(()=>expect(container.querySelector(".pending-toggle")).not.toBeNull());
+    const list=container.querySelector(".row-list")!;
+    const before=[...list.children].map(node=>node.getBoundingClientRect().top);
+    fireEvent.click(container.querySelector(".pending-toggle")!);
+    const pop=document.querySelector(".pending-pop")!;
+    expect(pop.getAttribute("role")).toBe("dialog");
+    expect(pop.querySelector("header")).toBeNull();
+    expect(pop.querySelector('[aria-label="关闭"]')).toBeNull();
+    expect([...pop.querySelectorAll(".pending-item span")].map(node=>node.textContent)).toEqual(["待回答","待审任务书","任务阻塞"]);
+    expect(pop.textContent).not.toContain("待确认");
+    expect(pop.textContent).not.toContain("排队消息");
+    expect([...list.children].map(node=>node.getBoundingClientRect().top)).toEqual(before);
+    expect(list.querySelector(".pending-counts")).toBeNull();
+    fireEvent.click([...pop.querySelectorAll(".pending-item")].find(node=>node.textContent?.includes("待回答"))!);
+    expect(sent.at(-1)).toEqual({type:"navigate",route:{screen:"chat",target:{cwd:"/repo",sessionFile:"/s/0.jsonl"}}});
+    await waitFor(()=>expect(document.querySelector(".pending-pop")).toBeNull());
+  });
+
+  test("点外部、Esc 和滚动都会关闭锚定浮层",async()=>{
+    sessionsImpl=async()=>({sessions:[rows[0]!]});
+    useNavigationStore.setState({statuses:{"/s/0.jsonl":{phase:"ended",running:false,pending:{questions:1,dialogs:0,queue:0,blocked:0}}}});
+    const {container}=render(<RecentSessions/>);
+    await waitFor(()=>expect(container.querySelector(".pending-toggle")).not.toBeNull());
+    const open=()=>fireEvent.click(container.querySelector(".pending-toggle")!);
+    open();
+    expect(document.querySelector(".pending-pop")).not.toBeNull();
+    fireEvent.keyDown(document,{key:"Escape"});
+    await waitFor(()=>expect(document.querySelector(".pending-pop")).toBeNull());
+    open();
+    fireEvent.pointerDown(document.body);
+    await waitFor(()=>expect(document.querySelector(".pending-pop")).toBeNull());
+    open();
+    window.dispatchEvent(new Event("scroll"));
+    await waitFor(()=>expect(document.querySelector(".pending-pop")).toBeNull());
   });
 });

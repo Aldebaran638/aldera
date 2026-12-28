@@ -7,6 +7,7 @@ import type {SessionRow} from "../../domain/protocol";
 import {useRequest} from "../../hooks/useRequest";
 import {Icon} from "../common/Icon";
 import {SessionMarks} from "../chat/SessionMarks";
+import {SidebarSessionRow} from "./SidebarSessionRow";
 import {SegmentedControl} from "../common/Atoms";
 import {Disclosure} from "../common/Disclosure";
 
@@ -19,12 +20,14 @@ export function Status({loading,error}:{loading:boolean;error?:string}){
   </div>;
 }
 
-export function SessionCard({row,fallback}:{row:SessionRow;fallback?:string}){
+export function SessionCard({row,fallback,compact=false}:{row:SessionRow;fallback?:string;compact?:boolean}){
   const live=useNavigationStore(s=>s.statuses[row.path]);
   const active=useChatStore(s=>s.session?.sessionFile===row.path);
   const cwd=row.cwd||fallback;
+  const subtitle=`${row.messageCount} 条消息 · ${new Date(row.modified).toLocaleDateString()}`;
+  if(compact)return <SidebarSessionRow row={row} subtitle={subtitle} fallbackCwd={fallback}/>;
   return <button type="button" className="nav-row session-row" data-path={row.path} aria-current={active?"page":undefined} disabled={!cwd} onClick={()=>cwd&&navigate({screen:"chat",target:{cwd,sessionFile:row.path}})}>
-    <Icon slot="ui.chat" size={16}/><span className="session-copy"><strong>{row.name||row.firstMessage.trim().replace(/\s+/g," ")||"新会话"}</strong><small>{row.messageCount} 条消息 · {new Date(row.modified).toLocaleDateString()}</small></span>
+    <Icon slot="ui.chat" size={16}/><span className="session-copy"><strong>{row.name||row.firstMessage.trim().replace(/\s+/g," ")||"新会话"}</strong><small>{subtitle}</small></span>
     <SessionMarks phase={live?.phase??row.phase??(row.running?"running":row.interrupted?"interrupted":"ended")} pending={live?live.pending:row.pending}/>
   </button>;
 }
@@ -54,6 +57,6 @@ export function SessionList({cwd,compact=false}:{cwd?:string;compact?:boolean}){
       {value:"idle",text:"空闲",count:countOf("idle")},
     ]}/>}
     <Status loading={loading} error={error}/>{data&&!display.length&&<p className="muted">这里还没有会话。</p>}{!compact&&display.length>0&&!shown.length&&<p className="muted">这一档暂时没有会话。</p>}
-    {cwd?<div className="row-list">{shown.map(row=><SessionCard key={row.path} row={row} fallback={cwd}/>)}</div>:[...groups].map(([dir,rows0])=>{const rows=rows0.filter(row=>shown.includes(row));return rows.length?<Disclosure className="session-group" key={dir} defaultOpen={!compact} summary={<><span>{dir} · {rows.length}</span><Icon slot="ui.arrowDown" size={14} className="chev"/></>}><div className="row-list">{rows.map(row=><SessionCard key={row.path} row={row}/>)}</div></Disclosure>:null;})}
+    {cwd?<div className="row-list">{shown.map(row=><SessionCard key={row.path} row={row} fallback={cwd} compact={compact}/>)}</div>:[...groups].map(([dir,rows0])=>{const rows=rows0.filter(row=>shown.includes(row));return rows.length?<Disclosure className="session-group" key={dir} defaultOpen={!compact} summary={<><span>{dir} · {rows.length}</span><Icon slot="ui.arrowDown" size={14} className="chev"/></>}><div className="row-list">{rows.map(row=><SessionCard key={row.path} row={row}/>)}</div></Disclosure>:null;})}
   </div>;
 }

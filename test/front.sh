@@ -31,7 +31,7 @@ if [[ -n "$UI" ]]; then
 	if [[ "$UI" == "all" ]]; then
 		# 每个段各起自己的隔离服务，所以可以并行；3 路时约 4 分钟。
 		printf '%s\n' prompt-catalog-ui-test network-rules-ui-test request-inspect-ui-test skills-ui-test \
-			session-skills-ui-test skill-chip-ui-test sidebar-apps-ui-test motion-audit \
+			session-skills-ui-test skill-chip-ui-test sidebar-apps-ui-test sidebar-layout-ui-test motion-audit \
 			task-flow-ui-test task-panel-ui task-cards-ui-test issue3-ui-test audit-screens \
 			| xargs -P "${PI_UI_JOBS:-3}" -I{} bash -c \
 				'node test/{}.mjs >/tmp/front-ui-{}.log 2>&1 || { echo "浏览器段 {}: FAIL（/tmp/front-ui-{}.log）"; exit 1; }'

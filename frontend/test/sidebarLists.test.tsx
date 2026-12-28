@@ -32,6 +32,7 @@ describe("dirLabel", () => {
     expect(dirLabel("/repo/alpha",{"/repo/alpha":"工作目录"},false)).toBe("工作目录");
     expect(dirLabel("/repo/alpha",{},false)).toBe("alpha");
     expect(dirLabel("/repo/alpha",{} ,true)).toBe("/repo/alpha");
+    expect(dirLabel("/home/me/repo/project",{} ,true)).toBe("~/repo/project");
     expect(dirLabel("/repo/alpha",{"/repo/alpha":"工作目录"},true)).toBe("/repo/alpha");
   });
 });
@@ -74,6 +75,14 @@ describe("最近会话", () => {
     const paths=[...container.querySelectorAll(".session-row")].map(row=>row.getAttribute("data-path"));
     expect(paths).toEqual(Array.from({length:10},(_,i)=>`/s/${i}.jsonl`));
     expect(container.textContent).toContain("/repo/beta");
+  });
+
+  test("会话路径缩写主目录前缀，不再反复展示完整 /home 路径", async () => {
+    sessionsImpl=async()=>({sessions:[{...rows[0]!,path:"/s/home.jsonl",cwd:"/home/me/repo"}]});
+    const {container}=render(<RecentSessions/>);
+    await waitFor(()=>expect(container.querySelector(".session-row")).not.toBeNull());
+    expect(container.textContent).toContain("~/repo");
+    expect(container.textContent).not.toContain("/home/me/repo");
   });
 
   test("点行跳到对应会话", async () => {

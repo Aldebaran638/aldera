@@ -166,21 +166,22 @@
 .ui-badge.ui-tone-err { color: var(--red); background: var(--tone-err-bg); }
 
 /* ---- 导航分组与条目 ---- */
-.nav-group { display: grid; padding: var(--sp-2); }
+.nav-group { display: grid; gap: 2px; padding: 2px var(--sp-2) var(--sp-2); }
 .nav-item {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-2);
-  border: 0;
+  min-height: 34px;
+  padding: 0 var(--sp-2);
+  border: 1px solid transparent;
   background: none;
   text-align: left;
-  border-radius: var(--radius-sm);
+  border-radius: min(9px, var(--radius-sm));
   min-width: 0;
   color: inherit;
 }
 .nav-item-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.nav-item.active { color: var(--accent); background: var(--accent-soft); }
+.nav-item.active { color: var(--accent); background: var(--accent-bg); border-color: var(--tone-active-line); }
 @media (hover: hover) { .nav-item:hover { background: var(--surface-2); } }
 
 /* ---- 受控逃生舱外壳（CustomModule） ---- */

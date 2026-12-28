@@ -2,13 +2,13 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {useBackLayer} from "../overlays/useBackLayer";
 import {api,navigate,recents} from "../../store/runtime";
 import {setAlias,useAliasesStore} from "../../store/aliases";
-import {useChatStore,useNavigationStore} from "../../store/stores";
+import {useNavigationStore} from "../../store/stores";
 import {useRequest} from "../../hooks/useRequest";
 import type {SessionRow} from "../../domain/protocol";
 import {SessionList} from "./SessionList";
 import {Icon} from "../common/Icon";
 import {IconButton} from "../common/IconButton";
-import {PendingDetails,SessionMarks} from "../chat/SessionMarks";
+import {SidebarSessionRow,compactHomePath} from "./SidebarSessionRow";
 
 // 侧栏三段（自上而下）：最近会话（跨目录）、活跃目录（可起别名）、当前目录的会话。
 export const RECENT_SESSION_LIMIT = 10;
@@ -26,7 +26,7 @@ function readFullPath() {
 
 // 选了「完整路径」就显示真实路径；否则别名优先、没有别名用末段。纯函数，好测。
 export function dirLabel(cwd: string, aliases: Record<string, string>, fullPath: boolean): string {
-  if (fullPath) return cwd;
+  if (fullPath) return compactHomePath(cwd);
   const alias = aliases[cwd];
   if (alias) return alias;
   const trimmed = cwd.replace(/\/+$/, "");
@@ -60,20 +60,7 @@ export function SidebarSection({title, action, children, name}: {title: string; 
 }
 
 function RecentSessionRow({row}: {row: SessionRow}) {
-  // The live status arrives per session; the row keeps its node and only these marks change.
-  const live = useNavigationStore(s => s.statuses[row.path]);
-  const active = useChatStore(s => s.session?.sessionFile === row.path);
-  const cwd = row.cwd;
-  const pending=live?live.pending:row.pending;
-  return <div className="recent-item"><button type="button" className="nav-row session-row" data-path={row.path} aria-current={active ? "page" : undefined} disabled={!cwd}
-    onClick={() => cwd && navigate({screen: "chat", target: {cwd, sessionFile: row.path}})}>
-    <Icon slot="ui.chat" size={16}/>
-    <span className="session-copy">
-      <strong>{row.name || row.firstMessage.trim().replace(/\s+/g, " ") || "新会话"}</strong>
-      <small>{row.cwd?.replace(/\/+$/, "") ?? ""}</small>
-    </span>
-    <SessionMarks hideBadge phase={live?.phase ?? row.phase ?? (row.running ? "running" : row.interrupted ? "interrupted" : "ended")}/>
-  </button><PendingDetails key={pending?"present":"empty"} pending={pending}/></div>;
+  return <SidebarSessionRow row={row} subtitle={compactHomePath(row.cwd ?? "")}/>;
 }
 
 export function RecentSessions() {
@@ -144,7 +131,7 @@ export function RecentDirs({current}: {current?: string}) {
         <Icon slot="ui.folder" size={16}/>
         <button type="button" className="dir-go" title={cwd} onClick={() => navigate({screen: "sessions", cwd})}>
           <span className="dir-name">{dirLabel(cwd, aliases, fullPath)}</span>
-          {alias && !fullPath && <small className="dir-path">{cwd}</small>}
+          {alias && !fullPath && <small className="dir-path">{compactHomePath(cwd)}</small>}
         </button>
         <IconButton type="button" className="dir-alias" aria-label={`给 ${dirLabel(cwd, aliases, false)} 起别名`} title="起别名"
           onClick={() => { setDraft(alias ?? ""); setEditing(cwd); }}><Icon slot="ui.themeEdit" size={15}/></IconButton>
