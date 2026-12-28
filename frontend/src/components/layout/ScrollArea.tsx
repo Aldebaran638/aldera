@@ -14,7 +14,7 @@ export function ScrollArea({className, viewportClassName, scrollRef, children, i
   const local = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const dragging = useRef(false);
-  const [thumb, setThumb] = useState<{top: number; height: number} | undefined>();
+  const [thumb, setThumb] = useState<{bottom: number; height: number} | undefined>();
   const [visible, setVisible] = useState(false);
   const viewport = () => scrollRef?.current ?? local.current;
 
@@ -23,9 +23,14 @@ export function ScrollArea({className, viewportClassName, scrollRef, children, i
     if (!el) return;
     const max = el.scrollHeight - el.clientHeight;
     if (max <= 0) { setThumb(undefined); setVisible(false); return; }
-    const height = Math.max(28, (el.clientHeight * el.clientHeight) / el.scrollHeight);
-    const top = (el.scrollTop / max) * (el.clientHeight - height);
-    setThumb({top, height});
+    // clientHeight rounds to whole pixels while the box is fractional; size against the real box
+    // or the thumb can poke past the bottom edge and get clipped by overflow: hidden.
+    const box = el.getBoundingClientRect().height;
+    const height = Math.min(box, Math.max(28, (box * el.clientHeight) / el.scrollHeight));
+    const travel = Math.max(0, box - height);
+    // Anchor from the bottom so CSS rounding can only move the top edge inward, never past the clip.
+    const bottom = travel - Math.min(travel, Math.max(0, (el.scrollTop / max) * travel));
+    setThumb({bottom, height});
     setVisible(true);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setVisible(false), 900);
@@ -73,6 +78,6 @@ export function ScrollArea({className, viewportClassName, scrollRef, children, i
       {children}
     </div>
     {thumb && <div className={`scroll-thumb${visible ? " is-visible" : ""}`} aria-hidden
-      style={{top: thumb.top, height: thumb.height}} onPointerDown={drag}/>}
+      style={{bottom: thumb.bottom, height: thumb.height}} onPointerDown={drag}/>}
   </div>;
 }

@@ -29,8 +29,8 @@ export function routeKeyOf(route:Route){
 function selectorOf(element:HTMLElement){
   const tag=element.tagName.toLowerCase();
   if(element.id)return `${tag}#${element.id}`;
-  const first=Array.from(element.classList).find(name=>name!=="read-width"&&name!=="page-stage");
-  return first?`${tag}.${first}`:undefined;
+  const classes=Array.from(element.classList).filter(name=>name!=="read-width"&&name!=="page-stage");
+  return classes.length?`${tag}.${classes.join(".")}`:undefined;
 }
 
 /** Save the current screen's main scroll offsets under its route key. */
