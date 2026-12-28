@@ -179,6 +179,33 @@ try {
 		assert.deepEqual(errors, [], `${width}: 页面无异常 ${errors.join("; ")}`);
 		await page.close();
 	}
+
+	// The user's neural theme used to add its own inset shadow on the inner nav-row; only the base bar may remain.
+	const themed = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+	await themed.route("**/api/sessions-all**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sessions: rows }) }));
+	await themed.addInitScript(() => {
+		localStorage.setItem("pi-theme-plugin", "tno-neural-1962");
+		localStorage.setItem("pi-theme", "dark");
+		localStorage.removeItem("pi-sidebar-open:recent");
+		localStorage.removeItem("pi-sidebar-open:apps");
+	});
+	await themed.goto(`http://127.0.0.1:${port}/?token=${token}#/home`, { waitUntil: "domcontentloaded" });
+	await themed.waitForSelector(".sidebar-session", { timeout: 20_000 });
+	const themeCheck = await themed.evaluate(() => {
+		const item = document.querySelector(".sidebar-session");
+		item.classList.add("active");
+		item.querySelector(".session-row").setAttribute("aria-current", "page");
+		const outer = getComputedStyle(item), inner = getComputedStyle(item.querySelector(".session-row")), bar = getComputedStyle(item, "::before");
+		return { innerShadow: inner.boxShadow, innerBackground: inner.backgroundColor, borderLeft: outer.borderLeftColor, barLeft: bar.left, barWidth: bar.width };
+	});
+	assert.equal(themeCheck.innerShadow, "none", `tno 主题不再给内层 nav-row 叠左侧阴影: ${themeCheck.innerShadow}`);
+	assert.match(themeCheck.innerBackground, /rgba?\([^)]*,\s*0\)|transparent/, `tno 主题内层背景透明: ${themeCheck.innerBackground}`);
+	assert.match(themeCheck.borderLeft, /rgba?\([^)]*,\s*0\)|transparent/, `tno 主题外框左边透明: ${themeCheck.borderLeft}`);
+	assert.equal(themeCheck.barLeft, "4px", "tno 主题只留底座内缩竖条");
+	await sleep(250);
+	await themed.locator(".sidebar-session").first().screenshot({ path: path.join(shots, "sidebar-tno-active-row.png") });
+	await themed.close();
+
 	console.log("PASS sidebar layout: 280/244 gutters, floating rows, clipped-safe badge, anchored zero-shift popover");
 } finally {
 	if (browser) await browser.close();
