@@ -1,7 +1,6 @@
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type ComponentType,type LazyExoticComponent} from "react";
 import {api,navigate} from "../store/runtime";
-import {useAuthStore,useChatStore} from "../store/stores";
-import {targetOf} from "../domain/sessionRouter";
+import {useAuthStore} from "../store/stores";
 import {SidebarSection} from "../components/navigation/SidebarLists";
 import {containerTarget} from "../domain/container";
 import {Button} from "../components/common/Controls";
@@ -96,10 +95,8 @@ export function AppLinks({apps}:Props){
   return <SidebarSection title="应用" name="apps"><nav className="sidebar-links" aria-label="应用">{body}</nav></SidebarSection>;
 }
 export function AppPage({apps,screen}:Props&{screen:string}){
-  const session=useChatStore(s=>s.session),target=session&&targetOf(session);
   const app=apps.apps?.find(row=>row.screen===screen);
   return <PageStage id={`app-${screen}`} className={`app-page${screen === "lab" ? " lab-host" : ""}`}>
-    {target&&<Button onClick={()=>navigate({screen:"chat",target})}>返回当前会话</Button>}
     {app?.kind==="page"?<Suspense fallback={<p role="status">正在加载应用…</p>}><app.Page/></Suspense>:<p role="status">{app?"应用请从侧栏打开":"应用未启用"}</p>}
   </PageStage>;
 }

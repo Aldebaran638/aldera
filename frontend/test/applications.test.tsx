@@ -76,7 +76,9 @@ test("enabled: one entry, on-demand snapshot and return to draft",async()=>{
   const button=await screen.findByRole("button",{name:"Cockpit"});
   expect(urls).toEqual(["/api/apps"]);fireEvent.click(button);
   await screen.findByText("demo@example.test");expect(parseRoute(new URL(location.href))).toEqual({screen:"cockpit"});
-  fireEvent.click(screen.getByText("返回当前会话"));
+  // 冗余的「返回当前会话」按钮已删除：返回统一走顶栏 BackButton（handleBack），此处直接回到上一页路由。
+  expect(screen.queryByText("返回当前会话")).toBeNull();
+  navigate({screen:"chat",target});
   await waitFor(()=>expect(useNavigationStore.getState().route).toEqual({screen:"chat",target}));
   expect(readDraft(target.sessionFile).text).toBe("未发送");expect(urls.slice(0,2)).toEqual(["/api/apps","/api/apps/cockpit"]);
   expect(urls.filter(url=>url.endsWith("/change"))).toHaveLength(0); // 只读快照，不再自动刷新额度

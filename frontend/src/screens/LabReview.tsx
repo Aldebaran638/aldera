@@ -5,6 +5,7 @@ import {Button} from "../components/common/Controls";
 import {Icon} from "../components/common/Icon";
 import {StatusDot, type StatusTone} from "../components/common/Status";
 import {ModalSheet} from "../components/overlays/ModalSheet";
+import {BackButton} from "../components/overlays/BackButton";
 import type {LabReviewItem, LabReviewState} from "../domain/labReview";
 import {api, navigate} from "../store/runtime";
 import {useAuthStore} from "../store/stores";
@@ -102,7 +103,7 @@ export default function LabReview({batchId}:{batchId:string}){
   };
   const resetPreview = () => { frameKey.current += 1; setPreviewReload(value => value + 1); };
 
-  const closeButton = <Button className="lab-sheet-x" aria-label="返回批次" title="返回批次" onClick={back}><Icon slot="ui.x"/></Button>;
+  const closeButton = <BackButton className="lab-sheet-x" label="返回批次" fallback={back}/>;
   const shellHeader = <header className="lab-sheet-head lab-review-head">
     <strong className="lab-sheet-title">逐件盲评</strong>
     <span className="spacer"/>

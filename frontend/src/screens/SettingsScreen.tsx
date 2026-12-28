@@ -9,6 +9,7 @@ import "./settings.css";
 import {Button} from "../components/common/Controls";
 import {PageInfo} from "../components/common/PageInfo";
 import {useBackLayer} from "../components/overlays/useBackLayer";
+import {BackButton} from "../components/overlays/BackButton";
 
 // 快捷键录制：按下组合键即回写 shortcuts.json；Esc 取消，单独按修饰键不算。
 // 和别的动作撞了就不收，提示是谁占着。
@@ -82,7 +83,7 @@ export function SettingsScreen(){
         <h2>外观</h2>
         <PageInfo label="页面说明" title="外观"><p>主题在聊天页右上角「⋯」里切换，主题插件可覆写颜色、图标、动效与滚动条。</p></PageInfo>
       </header>
-      <Button onClick={()=>navigate({screen:"home"})}>返回主页</Button>
+      <BackButton label="返回主页" fallback={()=>navigate({screen:"home"})}/>
     </section>
   </PageStage>;
 }

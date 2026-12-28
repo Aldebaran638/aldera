@@ -4,6 +4,7 @@ import {CollapsePanel} from "../components/common/Collapse";
 import {Button} from "../components/common/Controls";
 import {Icon} from "../components/common/Icon";
 import {StatusBadge, StatusDot} from "../components/common/Status";
+import {BackButton} from "../components/overlays/BackButton";
 import {PageStage} from "../components/layout/PageStage";
 import type {LabBatch, LabBatchActionState} from "../domain/apps";
 import type {LabOutcome, LabReportState} from "../domain/labReport";
@@ -230,7 +231,7 @@ export default function LabReport({batchId}:{batchId:string}){
   };
   return <PageStage id="lab-report" className="lab-report-page">
     <header className="lab-page-head">
-      <Button onClick={() => navigate({screen: "lab"})}>返回批次</Button>
+      <BackButton label="返回批次" fallback={() => navigate({screen: "lab"})}/>
       <h1>实验报告</h1>
       <span className="spacer"/>
       <Button disabled={!online} onClick={() => setRefreshKey(value => value + 1)}>刷新</Button>

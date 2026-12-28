@@ -8,6 +8,7 @@ import {ConfirmSheet} from "../src/components/overlays/ConfirmSheet";
 import {Popover} from "../src/components/overlays/Popover";
 import {PullUpTray} from "../src/components/overlays/PullUpTray";
 import {Lightbox} from "../src/components/overlays/Lightbox";
+import {BackButton} from "../src/components/overlays/BackButton";
 import {backStackSize, consumePopState, handleBack, isSentinelPopInFlight, resetBackLayers, setBackRouteHandler, takeSentinelReuse} from "../src/components/overlays/backStack";
 import {captureRouteScroll, restoreRouteScroll, useRouteState} from "../src/store/routeSnapshot";
 
@@ -139,6 +140,21 @@ describe("统一返回栈", () => {
       expect(isSentinelPopInFlight()).toBe(false);
       back.mockRestore();
     } finally { vi.useRealTimers(); }
+  });
+
+  test("BackButton 与系统返回共用 handleBack：有浮层只关浮层，有上一页只回退，无历史才走兜底", () => {
+    const fallback = vi.fn();
+    const view = render(<ModalSheet open onClose={() => {}} label="浮层"><p>内容</p></ModalSheet>);
+    view.unmount();
+    setBackRouteHandler(() => "route");
+    const {unmount} = render(<BackButton label="返回" fallback={fallback}/>);
+    fireEvent.click(screen.getByLabelText("返回"));
+    expect(fallback).not.toHaveBeenCalled();
+    unmount();
+    setBackRouteHandler(() => "exit");
+    render(<BackButton label="返回" fallback={fallback}/>);
+    fireEvent.click(screen.getByLabelText("返回"));
+    expect(fallback).toHaveBeenCalledTimes(1);
   });
 
   test("路由回退与根页退出：__piHandleBack 返回 route / exit", () => {

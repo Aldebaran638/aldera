@@ -4,6 +4,7 @@ import {AppChrome,Appearance,NavToggle,ShellNav} from "./components/navigation/A
 import {ImageLightbox} from "./components/media/ImageLightbox";
 import {MarkdownSession} from "./components/chat/MarkdownSession";
 import {SessionMenu} from "./components/menus/SessionMenu";
+import {BackButton} from "./components/overlays/BackButton";
 import {BrowseScreen,HomeScreen,PortsScreen,SessionsScreen,TokenScreen} from "./screens/NavigationScreens";
 import {ChatScreen} from "./screens/ChatScreen";
 import {SettingsScreen} from "./screens/SettingsScreen";
@@ -27,7 +28,7 @@ export function App() {
   const cwd=route.screen==="chat"?route.target.cwd:route.screen==="sessions"?route.cwd:undefined;
   const chatVisible=route.screen==="chat"&&session?.sessionFile===route.target.sessionFile&&!pending;
   return <MarkdownSession><AppChrome sidebar={<ShellNav cwd={cwd} apps={<AppLinks apps={apps}/>}/>}>
-    {!chatVisible&&<header className="topbar"><NavToggle/>{route.screen!=="home"&&<IconButton aria-label="返回主页" onClick={()=>navigate({screen:"home"})}><Icon slot="ui.arrowLeft"/></IconButton>}<strong>π Mobile</strong><span className="spacer"/><IconButton aria-label="主题与设置" onClick={()=>setSettings(true)}><Icon slot="ui.moreV"/></IconButton><Appearance/></header>}
+    {!chatVisible&&<header className="topbar"><NavToggle/>{route.screen!=="home"&&<BackButton label="返回主页" fallback={()=>navigate({screen:"home"})}/>}<strong>π Mobile</strong><span className="spacer"/><IconButton aria-label="主题与设置" onClick={()=>setSettings(true)}><Icon slot="ui.moreV"/></IconButton><Appearance/></header>}
     {"screen" in route && (route.screen==="cockpit"||route.screen==="qwen"||route.screen==="prompts"||route.screen==="network"||route.screen==="requests"||route.screen==="skills"||route.screen==="feedback"||route.screen==="lab")?<AppPage apps={apps} screen={route.screen}/>:route.screen==="chat"?chatVisible?<ChatScreen key={route.target.sessionFile} sessionFile={route.target.sessionFile}/>:<main className="page read-width" role="status">{problem??"正在同步会话…"}{problem&&<p><button className="ui-btn" onClick={()=>navigate(route)}>重试</button></p>}</main>:
       route.screen==="session-skills"?<SessionSkills sessionFile={route.sessionFile}/>:route.screen==="lab-review"?<LabReview batchId={route.batchId}/>:route.screen==="lab-report"?<LabReport batchId={route.batchId}/>:route.screen==="ideas"?<Ideas cwd={route.cwd} sessionFile={route.sessionFile}/>:route.screen==="browse"?<BrowseScreen cwd={route.cwd}/>:route.screen==="sessions"?<SessionsScreen cwd={route.cwd}/>:route.screen==="ports"?<PortsScreen/>:route.screen==="settings"?<SettingsScreen/>:<HomeScreen/>}
     {settings&&<SessionMenu close={()=>setSettings(false)}/>}

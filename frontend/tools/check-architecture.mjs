@@ -60,6 +60,19 @@ for (const file of files(root)) {
     if (/\bhistory\s*\.\s*back\s*\(/.test(source)) fail(file, "business code must use navigate/backStack instead of history.back()");
     if (/\bpopstate\b/.test(source)) fail(file, "business code must not listen for popstate; backStack/runtime owns it");
     if (/\bcreatePortal\b/.test(source)) fail(file, "business code must use overlays/ base instead of createPortal");
+    // Visible back buttons must go through overlays/BackButton so they share handleBack()
+    // with the system back key; a raw arrowLeft + navigate() in one element forges a back.
+    // NavigationScreens' "上级目录" is directory navigation, not a back button.
+    if (rel !== "screens/NavigationScreens.tsx") {
+      const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+      const checkBack = (node) => {
+        if (ts.isJsxElement(node) && node.openingElement.getText().includes("navigate(") && node.children.some(child => child.getText().includes("ui.arrowLeft"))) {
+          fail(file, "visible back buttons must use overlays/BackButton instead of arrowLeft + navigate()");
+        }
+        ts.forEachChild(node, checkBack);
+      };
+      checkBack(ast);
+    }
   }
 
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
