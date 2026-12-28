@@ -1,0 +1,3 @@
+[submodule "apps/search-gateway"]
+	path = apps/search-gateway
+	url = https://github.com/Aldebaran638/search-gateway.git
