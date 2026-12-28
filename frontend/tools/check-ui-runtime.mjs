@@ -125,6 +125,25 @@ try {
     if (await page.locator(".choice-sheet").count()) throw new Error("选择浮层未随返回关闭");
   });
 
+  // 零占位滚动条契约：展开侧栏区块时 .sidebar-body 宽度不许变化，且不出现原生占宽滚动条。
+  await contract("#/home", async (page) => {
+    const widthOf = () => page.evaluate(() => document.querySelector(".sidebar-body")?.clientWidth ?? 0);
+    const before = await widthOf();
+    if (!before) throw new Error("侧栏滚动区未出现");
+    const appsToggle = page.locator(".sidebar-section-toggle", { hasText: "应用" }).first();
+    if (await appsToggle.count()) {
+      await appsToggle.click();
+      await page.waitForTimeout(400);
+    }
+    const after = await widthOf();
+    if (after !== before) throw new Error(`展开侧栏区块后滚动区宽度变化：${before} -> ${after}`);
+    const nativeBar = await page.evaluate(() => {
+      const el = document.querySelector(".sidebar-body");
+      return el ? el.offsetWidth - el.clientWidth : -1;
+    });
+    if (nativeBar !== 0) throw new Error(`侧栏仍有占宽原生滚动条（${nativeBar}px）`);
+  });
+
   await contract("#/prompts", async (page) => {
     await page.setViewportSize({ width: 1280, height: 600 });
     await page.waitForFunction(() => {

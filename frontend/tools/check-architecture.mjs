@@ -24,7 +24,7 @@ const importTarget = (file, spec) => {
 const forbiddenForBase = target =>
   target.startsWith("store/") || target.startsWith("transport/") || target.startsWith("screens/") ||
   businessDirs.some(dir => target.startsWith(`components/${dir}/`)) || target.startsWith("components/navigation/");
-const scrollWriteAllowed = new Set(["hooks/useStickToBottom.ts", "store/routeSnapshot.ts"]);
+const scrollWriteAllowed = new Set(["hooks/useStickToBottom.ts", "store/routeSnapshot.ts", "components/layout/ScrollArea.tsx"]);
 
 for (const file of files(root)) {
   const source = fs.readFileSync(file, "utf8");
@@ -39,6 +39,13 @@ for (const file of files(root)) {
         if (node.prop === "position" && node.value === "sticky" && !node.parent.selector?.includes("#sticky-head")) fail(file, `${node.source.start.line}: only #sticky-head can own sticky titles`);
       });
       css.walkRules(rule => {
+        // Zero-placeholder scrollbars: a sizing ::-webkit-scrollbar rule reintroduces layout shift.
+        if (rule.selector.includes("::-webkit-scrollbar")) {
+          for (const node of rule.nodes ?? []) {
+            if (node.type === "decl" && (node.prop === "width" || node.prop === "height"))
+              fail(file, `${node.source.start.line}: native scrollbars must stay zero-placeholder (display: none only)`);
+          }
+        }
         if (!/:hover\b/.test(rule.selector)) return;
         for (let node = rule.parent; node; node = node.parent) {
           if (node.type === "atrule" && node.name === "media" && /\(\s*hover:\s*hover\s*\)/.test(node.params)) return;

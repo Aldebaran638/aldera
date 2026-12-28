@@ -9,6 +9,7 @@ import {usePiMotion} from "../../theme/piMotion";
 import {Icon} from "../common/Icon";
 import {IconButton} from "../../components/common/IconButton";
 import {usePageBackdrop} from "../layout/PageBackdrop";
+import {ScrollArea} from "../layout/ScrollArea";
 import {MessageList} from "./MessageList";
 import "./chat.css";
 
@@ -32,7 +33,7 @@ export function ChatFlow({sessionFile}:{sessionFile:string}){
   useLayoutEffect(()=>{if(!scroll.isStuck)scroll.smoothJump();},[sent]);
   const {smoothJump}=scroll;
   return <div className="chat-area">
-    <div className="messages" id="chat-messages" aria-label="对话内容" tabIndex={0} ref={scroll.scroller}>
+    <ScrollArea className="messages" id="chat-messages" aria-label="对话内容" tabIndex={0} scrollRef={scroll.scroller}>
       <div className="message-content read-width" ref={scroll.inner}>
         <div ref={page.sentinel}/>
         {page.canLoad&&<div id="history-load-more" className="history-load" role="status">
@@ -45,7 +46,7 @@ export function ChatFlow({sessionFile}:{sessionFile:string}){
         <MessageList chat={chat} sessionFile={sessionFile} holdAnchor={scroll.holdAnchor}/>
         <IconButton className={`chat-fab st-${phase}`} id="chat-fab" type="button" ref={mark} aria-label={{idle:"空闲",tool:"工具执行中",thinking:"思考中",waiting:"等待模型响应",generating:"正在生成"}[phase]}><Icon slot="pi" pi size={36} view={48} stroke={4.6}/></IconButton>
       </div>
-    </div>
+    </ScrollArea>
     <div id="sticky-head" hidden ref={sticky.head} role="button" tabIndex={0} onClick={sticky.activate} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();sticky.activate();}}}/>
     <IconButton className="jump-btn" hidden={scroll.isStuck} id="btn-jump" aria-label="回到底部" title="回到底部" onClick={smoothJump}><Icon slot="ui.arrowDown"/></IconButton>
   </div>;

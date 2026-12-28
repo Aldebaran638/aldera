@@ -20,6 +20,12 @@
 .topbar { animation: topbar-in var(--dur-enter) var(--ease-out-soft) backwards; }
 .sidebar-header { background: var(--surface-1); }
 .sidebar-body { min-height: 0; overflow: auto; flex: 1; padding-bottom: var(--safe-b); }
+.scroll-area { position: relative; }
+/* Floating thumb: absolutely positioned at the container edge; it stays draggable while fading out. */
+.scroll-thumb { position: absolute; right: 2px; width: 4px; border-radius: var(--radius-pill); background: var(--scrollbar-thumb); opacity: 0; transition: opacity var(--dur-micro) var(--ease-std); touch-action: none; z-index: var(--z-topbar); }
+.scroll-thumb.is-visible { opacity: 1; }
+@media (hover: hover) { .scroll-thumb:hover { background: var(--scrollbar-thumb-hover); } }
+@media (prefers-reduced-motion: reduce) { .scroll-thumb { transition: none; } }
 /* 列表占满剩余高度，应用段按内容高度排在它下面，不被压缩到与列表重叠。 */
 /* 侧栏内容按固定宽度铺开，外层只做裁切：宽度过渡时文字不会跟着列宽重排成一字一行。 */
 .sidebar-inner { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: 100%; }

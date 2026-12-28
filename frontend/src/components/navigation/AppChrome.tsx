@@ -10,6 +10,7 @@ import {IconButton} from "../common/IconButton";
 import {NavGroup, NavItem} from "../common/Nav";
 import {AppShell} from "../layout/AppShell";
 import {SidebarLists} from "./SidebarLists";
+import {ScrollArea} from "../layout/ScrollArea";
 import {useBackLayer} from "../overlays/useBackLayer";
 import {useSidebarWidth} from "./useSidebarWidth";
 
@@ -49,8 +50,7 @@ export function ShellNav({cwd, apps}:{cwd?: string; apps?: ReactNode}){
       <NavItem icon={<Icon slot="ui.ports"/>} onClick={() => navigate({screen: "ports"})}>端口转发</NavItem>
       <NavItem icon={<Icon slot="ui.moreV"/>} onClick={() => navigate({screen: "settings"})}>设置</NavItem>
     </NavGroup>
-    <div className="sidebar-body"><SidebarLists cwd={cwd}/></div>
-    {apps}
+    <ScrollArea className="sidebar-body"><SidebarLists cwd={cwd}/>{apps}</ScrollArea>
   </>;
 }
 
