@@ -14,7 +14,7 @@ for (const file of files) {
   if (file === "test/architecture.mjs") continue;
   const source = fs.readFileSync(path.join(root, file), "utf8");
   assert.doesNotMatch(source, /source-resolver\.ts|\.\.\/packages\/|@earendil-works\/pi-[\w-]+\//, file);
-  if (file !== "server/agent/pi.mts" && file !== "tools/prepare-service.mjs") assert.doesNotMatch(source, /@local\/pi-runtime/, file);
+  if (file !== "server/agent/pi.mts" && file !== "tools/prepare-service.mjs") assert.doesNotMatch(source, /@local\/pi-runtime|@aldebaran638\/pi-runtime/, file);
   if (!file.startsWith("server/")) continue;
   assert.doesNotMatch(source, /@earendil-works\//, file);
   for (const [,ref] of source.matchAll(/(?:from\s+|import\(|new URL\()["'](\.[^"']+)["']/g)) {
@@ -22,5 +22,5 @@ for (const file of files) {
     assert.ok(target.startsWith(root + path.sep) && fs.existsSync(target), file + " -> " + ref);
   }
 }
-assert.ok(fileURLToPath(import.meta.resolve("@local/pi-runtime")).startsWith(root + "/node_modules/"));
+assert.ok(fileURLToPath(import.meta.resolve("@aldebaran638/pi-runtime")).startsWith(root + "/node_modules/"));
 console.log("PASS platform imports and installed SDK boundary");

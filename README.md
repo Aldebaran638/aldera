@@ -28,6 +28,6 @@ node tools/preflight.mjs
 
 ## 升级引擎
 
-`vendor/` 存放针对当前 Linux 主机打包的离线 SDK，版本及完整性由 package-lock.json 锁定。Pi 维护者在 Pi 仓库执行 `bash scripts/pack-runtime-sdk.sh <输出目录>`。发布新包前递增打包脚本中的 SDK 版本。平台接收新版本 tgz 后执行 `npm install ./vendor/<新包文件名>` 并重新验证。只通过 SDK 公开入口补充能力。
+宿主依赖固定到 Pi fork 的 GitHub Release 资产 `@aldebaran638/pi-runtime`，包版本带 Pi 源码提交号，来源与完整性由 `package.json` 和 `package-lock.json` 锁定。升级时在 Pi fork 提交 `scripts/pack-runtime-sdk.sh <输出目录>` 产出物，发布到 `Aldebaran638/pi` 的新 Release，再把该下载 URL 写入依赖并运行 `npm install --ignore-scripts` 更新锁文件。只通过 SDK 公开入口补充能力。
 
 旧版界面和需求说明保留在 [历史文档](docs/archive/README-before-split.md)。其中的目录和启动命令已经过期。

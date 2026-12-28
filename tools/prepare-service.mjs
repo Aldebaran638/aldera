@@ -16,7 +16,7 @@ if (process.argv.length !== 2) throw new Error("Usage: node tools/prepare-servic
 if (fs.existsSync(service) || fs.existsSync(directory))
 	throw new Error("Existing guardian or service found. Nothing changed.");
 for (const file of [
-	path.join(workspace, "node_modules/@local/pi-runtime/index.js"),
+	path.join(workspace, "node_modules/@aldebaran638/pi-runtime/index.js"),
 	path.join(workspace, "server/server.mts"),
 ])
 	fs.accessSync(file, fs.constants.R_OK);

@@ -14,7 +14,7 @@
     "check:architecture": "node test/architecture.mjs"
   },
   "dependencies": {
-    "@local/pi-runtime": "file:vendor/local-pi-runtime-1.0.1.tgz",
+    "@aldebaran638/pi-runtime": "https://github.com/Aldebaran638/pi/releases/download/pi-runtime-v1.7.0-aldebaran.7d40c8d9e275/aldebaran638-pi-runtime-1.7.0-aldebaran.7d40c8d9e275.tgz",
     "typebox": "1.4.7",
     "ws": "8.23.0"
   }

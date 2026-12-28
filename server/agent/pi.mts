@@ -1,5 +1,5 @@
 // The only host dependency on the installed, compiled Pi SDK.
-import {DefaultResourceLoader as SdkLoader} from '@local/pi-runtime';
+import {DefaultResourceLoader as SdkLoader} from '@aldebaran638/pi-runtime';
 import {webTools} from './web-tools.mts';
 
 // Replace the legacy user extension only for Mobile, including loader reloads.
@@ -19,12 +19,12 @@ export {
   ModelRuntime, PersistentTerminals, ProjectPermissionStore, SessionManager, SettingsManager,
   SUMMARIZATION_PROMPT, SUMMARIZATION_SYSTEM_PROMPT, theme, toolPermissionFingerprint,
   TOOL_USE_INTRO, TURN_PREFIX_SUMMARIZATION_PROMPT, UPDATE_SUMMARIZATION_PROMPT,
-} from "@local/pi-runtime";
+} from "@aldebaran638/pi-runtime";
 export type {
   AgentSession, AgentSessionEvent, AssistantMessage, BackgroundQuestionSummary,
   ExtensionAPI, ExtensionContext, ExtensionUIContext, ExtensionUIDialogOptions, ExtensionWidgetOptions, ImageContent,
   ModelSelection, PermissionMode, PermissionRule, QuestionAnswer, QuestionRequest,
   SummarizationPrompts, TerminalCommandResult, TerminalInfo, Theme, ThinkingLevel,
   ToolUseAction, UserMessage,
-} from "@local/pi-runtime";
-export const runtimeEntry = new URL(import.meta.resolve("@local/pi-runtime"));
+} from "@aldebaran638/pi-runtime";
+export const runtimeEntry = new URL(import.meta.resolve("@aldebaran638/pi-runtime"));
