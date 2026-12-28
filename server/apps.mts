@@ -1,4 +1,5 @@
 // Optional host applications. Called only after Mobile's checkAuth.
+import { readingSettings, saveReading } from "./agent/web-reading.mts";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { statSync } from "node:fs";
@@ -85,6 +86,12 @@ export async function appResponse(req: http.IncomingMessage, url: URL, mode: Mod
 	const { origin, host } = req.headers;
 	if (!host || (origin !== undefined && origin !== `https://${host}` && origin !== `http://${host}`)
 		|| req.headers["sec-fetch-site"] === "cross-site") return { code: 403, body: { error: "来源不允许" } };
+	if (url.pathname === "/api/apps/web-reading") {
+		if (mode !== "authenticated") return {code:401,body:{error:"需要鉴权"}};
+		if (req.method === "GET") return {code:200,body:readingSettings()};
+		if (req.method === "POST") return saveReading(await readJson(req));
+		return {code:405,body:{error:"请求不支持"}};
+	}
 	if (url.pathname === "/api/apps/lab/report") {
 		if (mode !== "authenticated") return {code:401,body:{error:"需要鉴权"}};
 		if (req.method !== "GET") return {code:405,body:{error:"报告只支持读取"}};
