@@ -127,11 +127,13 @@ try {
 			const bar = getComputedStyle(item, "::before");
 			const icon = item.querySelector(".session-row svg.ic").getBoundingClientRect();
 			const box = item.getBoundingClientRect();
-			return { left: bar.left, width: bar.width, radius: bar.borderRadius, gap: icon.left - box.left - parseFloat(bar.left) - parseFloat(bar.width) };
+			const style = getComputedStyle(item);
+			return { left: bar.left, width: bar.width, radius: bar.borderRadius, gap: icon.left - box.left - parseFloat(bar.left) - parseFloat(bar.width), borderLeft: style.borderLeftColor, borderTop: style.borderTopColor };
 		});
 		assert.equal(active.left, "4px", `${width}: 选中竖条内缩 4px`);
 		assert.equal(active.width, "3px", `${width}: 选中竖条宽度`);
 		assert.ok(active.gap >= 4, `${width}: 竖条与图标呼吸间距 ${active.gap}`);
+		assert.match(active.borderLeft, /rgba?\([^)]*,\s*0\)|transparent/, `${width}: 左侧不再叠第二条边框`);
 		await page.evaluate(() => {
 			const item = document.querySelector(".sidebar-session");
 			item.classList.remove("active");
