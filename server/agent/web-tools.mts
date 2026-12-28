@@ -9,15 +9,50 @@ import {readingSettings} from './web-reading.mts';
 const page={url:Type.String({minLength:1,maxLength:4096}),prompt:Type.Optional(Type.String({maxLength:4000}))};
 const result=(text:string)=>({content:[{type:'text' as const,text}],details:{}});
 
-async function request(path:'search'|'fetch',body:Record<string,string>,signal?:AbortSignal){
- const {token}=JSON.parse(readFileSync(join(homedir(),'.config/search-gateway/config.json'),'utf8'));
+type RequestFailure={ok:false;status:number;code:string;message:string;retryable:boolean;retryAfterSeconds?:number};
+type RequestResult={ok:true;data:unknown}|RequestFailure;
+
+// Gateway responses are external wire input; validate before exposing any fields.
+function isRecord(value:unknown):value is Record<string,unknown>{
+ return typeof value==='object'&&value!==null&&!Array.isArray(value);
+}
+function failureFromResponse(parsed:unknown,status:number):RequestFailure{
+ const record=isRecord(parsed)?parsed:{};
+ const code=typeof record.code==='string'&&record.code?record.code
+  :status===400?'invalid_request':status===429?'rate_limited':status===504?'timeout':'http_error';
+ const message=typeof record.error==='string'&&record.error?record.error:`网关返回 HTTP ${status}`;
+ const retryable=typeof record.retryable==='boolean'?record.retryable:status===429||status===504||status>=500;
+ const retryAfterSeconds=typeof record.retryAfterSeconds==='number'&&Number.isFinite(record.retryAfterSeconds)
+  ?Math.max(0,Math.ceil(record.retryAfterSeconds)):undefined;
+ return {ok:false,status,code,message,retryable,...(retryAfterSeconds!==undefined?{retryAfterSeconds}:{})};
+}
+function errorText(failure:RequestFailure):string{
+ const parts=[failure.status>0?`HTTP ${failure.status}`:'HTTP 无响应',`code=${failure.code}`,`retryable=${failure.retryable?'是':'否'}`];
+ if(failure.retryAfterSeconds!==undefined)parts.push(`retryAfter=${failure.retryAfterSeconds}秒`);
+ return `${failure.message}（${parts.join('，')}）`;
+}
+async function request(path:'search'|'fetch',body:Record<string,string>,signal?:AbortSignal):Promise<RequestResult>{
+ const config:unknown=JSON.parse(readFileSync(join(homedir(),'.config/search-gateway/config.json'),'utf8'));
+ const token=isRecord(config)&&typeof config.token==='string'?config.token:'';
+ if(!token)return {ok:false,status:0,code:'not_configured',message:'本地搜索网关未配置',retryable:false};
  const timeout=AbortSignal.timeout(45000);
- const response=await fetch(`http://127.0.0.1:4785/v1/${path}`,{method:'POST',redirect:'error',
-  signal:signal?AbortSignal.any([timeout,signal]):timeout,
-  headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(response.status===400)return null;
- if(!response.ok)throw Error('暂时不可用');
- return response.json();
+ let response:Response;
+ try{
+  response=await fetch(`http://127.0.0.1:4785/v1/${path}`,{method:'POST',redirect:'error',
+   signal:signal?AbortSignal.any([timeout,signal]):timeout,
+   headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ }catch(error){
+  if(signal?.aborted)throw error;
+  const timedOut=error instanceof Error&&(error.name==='TimeoutError'||error.name==='AbortError');
+  return timedOut
+   ?{ok:false,status:0,code:'timeout',message:'本地搜索网关响应超时',retryable:true}
+   :{ok:false,status:0,code:'gateway_unreachable',message:'无法连接本地搜索网关',retryable:true};
+ }
+ const raw=await response.text().catch(()=> '');
+ let parsed:unknown=null;
+ if(raw){try{parsed=JSON.parse(raw);}catch{parsed=null;}}
+ if(response.ok)return {ok:true,data:parsed};
+ return failureFromResponse(parsed,response.status);
 }
 
 export async function readDocument(markdown:string,prompt:string|undefined,settings:ReturnType<typeof readingSettings>,registry:ExtensionContext['modelRegistry'],signal?:AbortSignal){
@@ -41,12 +76,18 @@ export function webTools(pi:ExtensionAPI){
   parameters:Type.Object({query:Type.String({minLength:1,maxLength:1000})},{additionalProperties:false}),
   async execute(_id,{query},signal){
    try{
-    const data=await request('search',{query},signal);
-    if(!data)return result('请检查搜索词');
+    const response=await request('search',{query},signal);
+    if(!response.ok)return result(`搜索失败：${errorText(response)}`);
+    if(!isRecord(response.data)||!Array.isArray(response.data.results))return result('搜索失败：网关返回内容格式异常（HTTP 200，code=invalid_response，retryable=否）');
     const rows:string[]=[];
-    for(const item of data.results)if(typeof item.url==='string' && /^https?:\/\//.test(item.url))rows.push(`${item.title||''}\n${item.url}\n${item.snippet||''}`);
+    for(const item of response.data.results){
+     if(!isRecord(item)||typeof item.url!=='string'||!/^https?:\/\//.test(item.url))continue;
+     const title=typeof item.title==='string'?item.title:'';
+     const snippet=typeof item.snippet==='string'?item.snippet:'';
+     rows.push(`${title}\n${item.url}\n${snippet}`);
+    }
     return result(rows.join('\n\n')||'未找到结果');
-   }catch{signal?.throwIfAborted();return result('搜索暂时不可用');}
+   }catch(error){signal?.throwIfAborted();return result(`搜索失败：${errorText({ok:false,status:0,code:'client_error',message:error instanceof Error&&error.message?error.message:'请求处理异常',retryable:false})}`);}
   }});
  pi.registerTool({name:'web_fetch',label:'读取网页',description:'Read public web pages as Markdown. Provide url or pages (up to 10), not both. Optional prompt focuses on a question. Never include credentials or private links.',
   parameters:Type.Object({url:Type.Optional(page.url),prompt:page.prompt,pages:Type.Optional(Type.Array(Type.Object(page,{additionalProperties:false}),{minItems:1,maxItems:10}))},{additionalProperties:false}),
@@ -58,12 +99,20 @@ export function webTools(pi:ExtensionAPI){
    for(const {url,prompt} of pages){
     signal?.throwIfAborted();
     try{
-     const data=await request('fetch',{url},signal);
-     if(!data){output.push('网址无法解析或不符合公开网页要求');continue;}
-     if(typeof data.markdown!=='string')throw Error();
-     const text=await readDocument(data.markdown,prompt,settings,ctx.modelRegistry,signal);
+     const response=await request('fetch',{url},signal);
+     if(!response.ok){
+      const text=`网页读取失败：${errorText(response)}`;
+      output.push(pages.length>1?`${url}\n${text}`:text);
+      continue;
+     }
+     if(!isRecord(response.data)||typeof response.data.markdown!=='string'){
+      const text='网页读取失败：网关返回内容格式异常（HTTP 200，code=invalid_response，retryable=否）';
+      output.push(pages.length>1?`${url}\n${text}`:text);
+      continue;
+     }
+     const text=await readDocument(response.data.markdown,prompt,settings,ctx.modelRegistry,signal);
      output.push(pages.length>1?`${url}\n${text}`:text);
-    }catch{signal?.throwIfAborted();output.push('网页暂时无法读取');}
+    }catch(error){signal?.throwIfAborted();const text=`网页读取失败：${errorText({ok:false,status:0,code:'client_error',message:error instanceof Error&&error.message?error.message:'请求处理异常',retryable:false})}`;output.push(pages.length>1?`${url}\n${text}`:text);}
    }
    return result(output.join('\n\n---\n\n'));
   }});

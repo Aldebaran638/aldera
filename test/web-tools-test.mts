@@ -26,8 +26,11 @@ if(!process.env.WEB_TEST_HOME){
  const search=tools.find(t=>t.name==='web_search')!;
  const original=structuredClone(web.parameters);
  let calls=0;
+ let mode='success';
  globalThis.fetch=async(url,init)=>{
   assert(!String(init?.body).includes('private question'));
+  if(mode==='search-rate')return Response.json({error:'搜索服务请求过于频繁',code:'rate_limited',retryable:true,retryAfterSeconds:30,attempts:[['secret-provider','secret-key',429]]},{status:429});
+  if(mode==='fetch-blocked')return Response.json({error:'不允许的查询参数：ref',code:'blocked_url',retryable:false,attempts:[]},{status:400});
   return Response.json({provider:'internal',attempts:['secret'],markdown:'raw',results:[{url:'https://example.org',title:'Example',snippet:'public'}]});
  };
  const ctx={modelRegistry:{find:()=>({}),complete:async()=>{calls++;return {stopReason:'stop',content:[{type:'text',text:'answer'}]};}}};
@@ -44,5 +47,22 @@ if(!process.env.WEB_TEST_HOME){
  assert.equal(loader.getExtensions().extensions,extensions);
  const data=await search.execute('id',{query:'example'},undefined,undefined,ctx);
  assert.equal(data.content[0].text,'Example\nhttps://example.org\npublic');
- console.log('PASS web tools: fixed loader/schema, off/on/off, batch, result filtering');
+ mode='search-rate';
+ const rate=await search.execute('id',{query:'example'},undefined,undefined,ctx);
+ const rateText=rate.content[0].text;
+ assert.match(rateText,/搜索失败：搜索服务请求过于频繁/);
+ assert.match(rateText,/HTTP 429/);
+ assert.match(rateText,/code=rate_limited/);
+ assert.match(rateText,/retryable=是/);
+ assert.match(rateText,/retryAfter=30秒/);
+ assert.equal(rateText.includes('secret-provider'),false);
+ assert.equal(rateText.includes('secret-key'),false);
+ mode='fetch-blocked';
+ const blocked=await run(input);
+ assert.match(blocked,/网页读取失败：不允许的查询参数：ref/);
+ assert.match(blocked,/HTTP 400/);
+ assert.match(blocked,/code=blocked_url/);
+ assert.match(blocked,/retryable=否/);
+ mode='success';
+ console.log('PASS web tools: fixed loader/schema, off/on/off, batch, result filtering, structured errors');
 }
