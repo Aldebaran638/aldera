@@ -14,7 +14,7 @@ export const Id = Type.String({ pattern: "^[A-Z][0-9]{2,}$" });
 const Proof = Type.String({ minLength: 1, maxLength: 2048, pattern: "^(https?://|/|uploads/)" });
 export const Notes = { result: Type.Optional(Text), next: Type.Optional(Text), proof: Type.Optional(Proof) };
 export const Links = { parent: Type.Optional(Id), depends: Type.Optional(Type.Array(Id, { maxItems: 32, uniqueItems: true })) };
-export const Checks = Type.Array(Type.Object({ passed: Type.Boolean(), result: Text, proof: Proof }, { additionalProperties: false }), { minItems: 1, maxItems: 20, description: "One verified result per acceptance criterion, in order. Required to complete approved goals; in tasks.update only valid when exactly one task id is targeted." });
+export const Checks = Type.Array(Type.Object({ passed: Type.Boolean(), result: Text, proof: Proof }, { additionalProperties: false }), { minItems: 0, maxItems: 20, description: "One verified result per acceptance criterion, in order. Required to complete approved goals; in tasks.update only valid when exactly one task id is targeted. Pass [] for a task with zero acceptance rows." });
 const GoalText = Type.String({ minLength: 1, maxLength: 2048, pattern: "\\S" });
 /** Ceiling on one board. One constant instead of four literals: the board grew past the old 296. */
 const MAX_TASKS = 600;
@@ -54,6 +54,32 @@ export const TaskEdit = Type.Object(
 	},
 	strict,
 );
+
+// The model-facing edit set: archiving is the user's decision, so archive/unarchive never reach the
+// model schema (the phone keeps them through TaskEdit). A rejected call costs a round trip; a missing
+// enum entry costs nothing.
+export const ModelChange = Type.Union([
+	Type.Object({ kind: Type.Literal("add"), text: Text, group: Type.Optional(Text), parent: Type.Optional(Id) }, strict),
+	Type.Object({ kind: Type.Literal("dependencies"), id: Id, depends: Type.Array(Id, { maxItems: 32, uniqueItems: true }) }, strict),
+	Type.Object({ kind: Type.Literal("rename"), id: Id, text: Text }, strict),
+	Type.Object({ kind: Type.Literal("status"), id: Id, status: Status, ...Notes, checks: Type.Optional(Checks) }, strict),
+	Type.Object({ kind: Type.Literal("delete"), id: Id }, strict),
+	Type.Object(
+		{ kind: Type.Literal("move"), id: Id, direction: Type.Union([Type.Literal("up"), Type.Literal("down")]) },
+		strict,
+	),
+	Type.Object(
+		{ kind: Type.Literal("book-approve"), id: Type.String({ pattern: "^B[A-Z0-9]{5}$" }),
+			mode: Type.Union([Type.Literal("plan"), Type.Literal("execute")]),
+			model: Type.Optional(Text), thinking: Type.Optional(Text) },
+		strict,
+	),
+	Type.Object(
+		{ kind: Type.Literal("split"), id: Id, parts: Type.Array(Text, { minItems: 2, maxItems: 12 }) },
+		strict,
+	),
+]);
+export const ModelTaskEdit = Type.Object({ list: Type.Literal("project"), change: ModelChange }, strict);
 
 export function protectedGroup(group: string) {
 	return group.includes("需用户明确授权");
@@ -226,30 +252,44 @@ export function applyStatusBatch(rows: Requirements, changes: StatusChange[], ac
 	return next;
 }
 
-export type Append = { text: string; status: Static<typeof Status>; group?: string; parent?: string; result?: string; next?: string };
+export type Append = { text: string; status: Static<typeof Status>; group?: string; parent?: string; result?: string; next?: string; key?: string; depends?: string[] };
 
 // Batch append validates once at the end: a done parent may get its children in the same call.
+// A temporary `key` names a row inside this batch so `depends` (and `parent`) can point at a row
+// that does not have a real id yet; keys resolve before anything is stored.
 export function appendTasks(rows: Requirements, items: Append[]) {
 	const next = rows.slice();
-	const create = (group: string) => {
-		let id: string;
-		do {
-			id = `U${randomInt(100000, 1000000)}`;
-		} while (next.some((row) => row.id === id));
+	const fresh = new Set<string>();
+	const byKey = new Map<string, string>();
+	for (const item of items) {
+		if (item.key !== undefined) {
+			if (byKey.has(item.key)) throw new Error(`临时键重复：${item.key}`);
+			let id: string;
+			do {
+				id = `U${randomInt(100000, 1000000)}`;
+			} while (next.some((row) => row.id === id) || fresh.has(id));
+			fresh.add(id);
+			byKey.set(item.key, id);
+		}
+	}
+	const resolve = (ref: string, what: string) => {
+		const id = byKey.get(ref) ?? ref;
+		if (!next.some((row) => row.id === id) && !fresh.has(id)) throw new Error(`未找到${what} ${ref}`);
 		return id;
 	};
 	for (const item of items) {
-		const parent = item.parent ? next.find(row => row.id === item.parent) : undefined;
-		if (item.parent && !parent) throw new Error(`未找到上级任务 ${item.parent}`);
+		const parentId = item.parent ? resolve(item.parent, "上级任务") : undefined;
+		const parent = parentId ? next.find(row => row.id === parentId) : undefined;
 		const group = parent?.group ?? item.group ?? "自定义";
 		if (protectedGroup(group)) throw new Error("请选择可编辑的已有分组");
 		const last = next.findLastIndex((row) => row.group === group);
 		next.splice(last < 0 ? next.length : last + 1, 0, {
-			id: create(group),
+			id: byKey.get(item.key ?? "") ?? (() => { let id: string; do { id = `U${randomInt(100000, 1000000)}`; } while (next.some((row) => row.id === id)); return id; })(),
 			group,
 			text: item.text.trim(),
 			status: item.status,
 			...(parent ? { parent: parent.id } : {}),
+			...(item.depends?.length ? { depends: item.depends.map(ref => resolve(ref, "依赖项")) } : {}),
 			...(item.result ? { result: item.result } : {}),
 			...(item.next ? { next: item.next } : {}),
 		});

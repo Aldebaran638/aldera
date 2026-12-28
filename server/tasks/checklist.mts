@@ -32,6 +32,7 @@ import {
 	editTasks,
 	Id,
 	Links,
+	ModelTaskEdit,
 	validateTree,
 	Notes,
 	Project,
@@ -44,7 +45,9 @@ import {
 
 const TASKS = "mobile-checklist";
 const StepItem = Type.Object(
-	{ text: Text, status: Status, group: Type.Optional(Text), parent: Type.Optional(Id), ...Notes },
+	{ text: Text, status: Status, group: Type.Optional(Text), parent: Type.Optional(Id), ...Notes,
+		key: Type.Optional(Type.String({ minLength: 1, maxLength: 32, pattern: "\\S", description: "Temporary name for this batch only; other items can point at it with depends or parent." })),
+		depends: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 32, pattern: "\\S" }), { maxItems: 32, uniqueItems: true, description: "Real task ids or keys of items in this same batch." })) },
 	{ additionalProperties: false },
 );
 const Steps = Type.Object({ items: Type.Array(StepItem, { maxItems: 40 }) }, { additionalProperties: false });
@@ -67,7 +70,8 @@ const Params = Type.Object(
 		checks: Type.Optional(Checks),
 		items: Type.Optional(Type.Array(StepItem, { maxItems: 40 })),
 		list: Type.Optional(Type.Literal("project")),
-		change: Type.Optional(TaskEdit.properties.change),
+		change: Type.Optional(ModelTaskEdit.properties.change),
+		changes: Type.Optional(Type.Array(ModelTaskEdit.properties.change, { minItems: 2, maxItems: 20, description: "Several structural edits in one call, applied atomically: any failure saves nothing. Prefer this over serial change calls." })),
 		fill: Type.Optional(Type.Literal(true)),
 		...Notes,
 	},
@@ -123,6 +127,16 @@ function projectSettings(workspace: string): unknown {
 	} catch {
 		return undefined;
 	}
+}
+
+// Ids a write touches: only these may be unlocked by a partial read.
+function writeTargets(arg: { ids?: string[]; id?: string; change?: { id?: string; ids?: string[] }; changes?: { id?: string; ids?: string[] }[]; items?: { parent?: string }[] }): string[] {
+	if (arg.ids) return arg.ids;
+	if (arg.id !== undefined) return [arg.id];
+	if (arg.changes) return [...new Set(arg.changes.flatMap(change => "ids" in change ? change.ids : change.id ? [change.id] : []))];
+	if (arg.change) return "ids" in arg.change ? arg.change.ids : arg.change.id ? [arg.change.id] : [];
+	if (arg.items) return [...new Set(arg.items.flatMap(item => item.parent ? [item.parent] : []))];
+	return [];
 }
 
 /** Task state lives in a hidden history block; set legacy to fall back to the old prompt path. */
@@ -199,6 +213,9 @@ export class Checklist {
 	private taskContext = false;
 	/** Visible-content digest the model is known to have seen; write protection compares against it. */
 	private knownDigest?: string;
+	/** Ids read through {read:{ids}} at the current digest: editing those targets needs no full read. */
+	private partialDigest?: string;
+	private partialIds = new Set<string>();
 	run?: TaskRun;
 	blocked: () => string | undefined = () => undefined;
 
@@ -323,7 +340,7 @@ export class Checklist {
 		}
 		return {
 			description:
-				"One call, one entry point: {read:true} for a compact board (id, state, short text), {read:{ids:[...]}} for full rows. {ids:[...],status?,result?,next?,proof?,checks?} records progress for one or many tasks; {id,status?,result?,next?,proof?,checks?} is the single-task shorthand and is equivalent to {ids:[id],...}. Do not pass id and ids together. Batch ids are progress-only: checks applies only when exactly one task is targeted (one check per acceptance row in order; finishing a requirement with acceptance rows needs checks, or it is refused with the expected count). {items:[...]} appends tasks. {list:'project',change:{...}} makes one structural edit. Recording result/next without status leaves the state alone. Ordering is computed here, so a parent and its children can finish in the same call. The reply is short: changed ids and counts, never the whole board. Split creates children. Never treat the backlog as authorization.",
+				"One call, one entry point: {read:true} for a compact board (id, state, acceptanceCount, short text), {read:{ids:[...]}} for full rows. A partial read also unlocks edits for exactly the ids it returned, so a rename after reading one row needs no full read. {ids:[...],status?,result?,next?,proof?,checks?} records progress for one or many tasks; {id,status?,result?,next?,proof?,checks?} is the single-task shorthand and is equivalent to {ids:[id],...}. Do not pass id and ids together. Batch ids are progress-only: checks applies only when exactly one task is targeted (one check per acceptance row in order; finishing a requirement with acceptance rows needs checks, or it is refused with the expected count; a task with acceptanceCount 0 completes with checks: [] or no checks). {items:[...]} appends tasks and may name rows with a temporary key and point depends at keys of the same batch. {list:'project',change:{...}} makes one structural edit; {list:'project',changes:[...]} applies several atomically. Archiving is phone-only. Recording result/next without status leaves the state alone. Ordering is computed here, so a parent and its children can finish in the same call. The reply is short: changed ids and counts, never the whole board. Split creates children. Never treat the backlog as authorization.",
 			parameters: Params,
 			execute: async (input) => {
 				const arg = input as Static<typeof Params>;
@@ -340,15 +357,24 @@ export class Checklist {
 							this.recordBaseline(session, this.knownDigest, this.revision);
 					}
 					if (arg.read === true) return this.summary();
-					if ("ids" in arg.read) return this.detail(arg.read.ids);
+					if ("ids" in arg.read) {
+						if (this.taskContext) {
+							this.partialDigest = taskContextDigest(this.taskState());
+							for (const id of arg.read.ids) this.partialIds.add(id);
+						}
+						return this.detail(arg.read.ids);
+					}
 					return this.summary(true);
 				}
 				if (arg.id !== undefined && arg.ids !== undefined)
 					throw new Error("id 和 ids 只能给一个：单个任务可写 {id,...} 或 {ids:[id],...}");
 				if (this.taskContext) {
 					const digest = taskContextDigest(this.taskState());
+					const targets = writeTargets(arg);
 					// A compaction removes what the model saw, so the baseline must still be valid too.
-					if (this.knownDigest !== digest || !this.observationValid(session, digest))
+					// A partial read unlocks edits for exactly the ids it returned at this digest.
+					const partial = this.partialDigest === digest && targets.length > 0 && targets.every(id => this.partialIds.has(id));
+					if ((!partial && (this.knownDigest !== digest || !this.observationValid(session, digest))))
 						throw new Error("任务表已变化（可能被手机改过或刚压缩过），先用 tasks.update {read:true} 读取最新清单再写");
 				} else if (this.modelRevision !== this.revision)
 					throw new Error("清单已被用户修改，先用 tasks.update {read:true} 读取最新清单");
@@ -377,6 +403,18 @@ export class Checklist {
 						{ triggerTurn: false },
 					);
 					return { ok: true, added, counts: this.counts(), revision: this.revision };
+				}
+				if (arg.changes) {
+					if (arg.list !== "project") throw new Error("批量结构编辑要带 list:'project' 和 changes");
+					// Apply every edit to a local copy first: any failure saves nothing.
+					let next = this.project;
+					const changed: string[] = [];
+					for (const change of arg.changes) {
+						next = editTasks(next, { list: "project", change } as Static<typeof TaskEdit>, "model");
+						if ("id" in change && !changed.includes(change.id)) changed.push(change.id);
+					}
+					this.saveProject(session, next, this.removed, "model");
+					return { ok: true, changed, counts: this.counts(), revision: this.revision };
 				}
 				if (arg.change) {
 					if (arg.list !== "project") throw new Error("结构编辑要带 list:'project' 和 change");
@@ -443,6 +481,7 @@ export class Checklist {
 					: {
 							id: row.id,
 							status: row.status,
+							acceptanceCount: row.acceptance?.length ?? 0,
 							text: row.text.length > 60 ? `${row.text.slice(0, 60)}…` : row.text,
 							...(row.parent ? { parent: row.parent } : {}),
 						},

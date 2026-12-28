@@ -205,6 +205,8 @@ node --experimental-strip-types test/prefix-runtime-state-test.mts
 PREFIXSTATE=$?
 node --experimental-strip-types test/task-context-test.mts
 TASKCONTEXT=$?
+node --experimental-strip-types test/task-update-contract-test.mts
+TASKUPDATE=$?
 node test/request-sources-e2e-test.mts
 REQSRC=$?
 node test/request-api-auth-test.mjs
@@ -595,6 +597,7 @@ SUITE_STAGES=(
 	"prefix-cache ${PREFIXCACHE:-0}"
 	"prefix-state ${PREFIXSTATE:-0}"
 	"task-context ${TASKCONTEXT:-0}"
+	"task-update-contract ${TASKUPDATE:-0}"
 	"req-sources ${REQSRC:-0}"
 	"req-api-auth ${REQAPIAUTH:-0}"
 	"lab-trace ${LABTRACE:-0}"
