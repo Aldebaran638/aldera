@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useState, type RefObject} from "react";
 import {completed} from "../../domain/taskBoard";
 import {closeSession,navigate,newSession,refreshSession,send} from "../../store/runtime";
 import {useChatStore,useOverlayStore} from "../../store/stores";
@@ -9,8 +9,8 @@ import {Popover} from "../overlays/Popover";
 import {useBackLayer} from "../overlays/useBackLayer";
 import {ThemeGrid} from "../menus/ThemeGrid";
 
-export function SessionMenu({close,rename,tasks,inbox,prompts,requests,skills}:{close:()=>void;rename?:()=>void;tasks?:()=>void;inbox?:()=>void;prompts?:()=>void;requests?:()=>void;skills?:()=>void}){return SessionMenuBody({close,rename,tasks,inbox,prompts,requests,skills});}
-function SessionMenuBody({close,rename,tasks,inbox,prompts,requests,skills}:{close:()=>void;rename?:()=>void;tasks?:()=>void;inbox?:()=>void;prompts?:()=>void;requests?:()=>void;skills?:()=>void}){
+export function SessionMenu({anchorRef,close,rename,tasks,inbox,prompts,requests,skills}:{anchorRef?:RefObject<HTMLButtonElement|null>;close:()=>void;rename?:()=>void;tasks?:()=>void;inbox?:()=>void;prompts?:()=>void;requests?:()=>void;skills?:()=>void}){return SessionMenuBody({anchorRef,close,rename,tasks,inbox,prompts,requests,skills});}
+function SessionMenuBody({anchorRef,close,rename,tasks,inbox,prompts,requests,skills}:{anchorRef?:RefObject<HTMLButtonElement|null>;close:()=>void;rename?:()=>void;tasks?:()=>void;inbox?:()=>void;prompts?:()=>void;requests?:()=>void;skills?:()=>void}){
   const session=useChatStore(s=>s.session),plan=useChatStore(s=>s.plan),pendingExec=useChatStore(s=>s.pendingExecution);
   const board=useChatStore(s=>s.board);
   const rows=board?.project.filter(row=>!row.parent);
@@ -25,7 +25,7 @@ function SessionMenuBody({close,rename,tasks,inbox,prompts,requests,skills}:{clo
     </button>;
   }
   const title=themes?"外观与主题":session?"会话选项":"主题与设置";
-  return <Popover open onClose={close} id="menu-pop" className="session-menu" label={title}>
+  return <Popover open onClose={close} id="menu-pop" className="session-menu" label={title} anchorRef={anchorRef}>
     <header className="modal-header">
       {themes&&<IconButton aria-label="返回菜单" onClick={()=>setThemes(false)}><Icon slot="ui.arrowLeft"/></IconButton>}
       <strong>{title}</strong><span className="spacer"/><IconButton aria-label="关闭菜单" onClick={close}><Icon slot="ui.x"/></IconButton>

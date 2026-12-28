@@ -1,4 +1,4 @@
-import {Fragment,useEffect,useState,type FormEvent} from "react";
+import {Fragment,useEffect,useRef,useState,type FormEvent} from "react";
 import {navigate,send} from "../store/runtime";
 import {useChatStore,useNavigationStore,useOverlayStore} from "../store/stores";
 import {QuestionBar,SessionInbox} from "../components/inbox/SessionInbox";
@@ -31,6 +31,7 @@ export function ChatScreen({sessionFile}:{sessionFile:string}){
   // Render from the request directly so the panel appears in the same commit as the click; the effect only clears it.
   const openPanel=panel??request?.panel;
   const [menu,setMenu]=useState(false),[title,setTitle]=useState<string>();
+  const menuAnchor=useRef<HTMLButtonElement|null>(null);
   useBackLayer({when: title !== undefined, onClose: () => setTitle(undefined)});
   const rename=(event:FormEvent)=>{event.preventDefault();if(title?.trim())send({type:"rename",name:title.trim()});setTitle(undefined);};
   const ctx=session?.contextUsage, usage=ctx?.percent;
@@ -43,13 +44,13 @@ export function ChatScreen({sessionFile}:{sessionFile:string}){
       {typeof usage==="number"&&<IconButton id="ctx-chip" className={`ctx-chip ${usage>=90?" danger":usage>=75?" warn":""}`} title={`点击压缩上下文${total?` · 上限 ${total}`:""}`} aria-label={`上下文占用 ${Math.round(usage)}%${total?`，上限 ${total}`:""}`} onClick={()=>send({type:"compact"})}>
         <span className="ctx-bar"><span className="ctx-fill" style={{width:`${Math.max(0,Math.min(100,usage))}%`}}/></span><span className="ctx-label">{Math.round(usage)}%</span>{total&&<span className="ctx-total">/ {total}</span>}
       </IconButton>}</Fragment>}
-      right={<Fragment><IconButton id="chat-menu" aria-label="会话选项" aria-expanded={menu} data-menu-anchor onClick={()=>setMenu(open=>!open)}><Icon slot="ui.moreV"/></IconButton><Appearance/></Fragment>}
+      right={<Fragment><IconButton ref={menuAnchor} id="chat-menu" aria-label="会话选项" aria-expanded={menu} data-menu-anchor onClick={()=>setMenu(open=>!open)}><Icon slot="ui.moreV"/></IconButton><Appearance/></Fragment>}
     />
     {/* key 让会话切换重建 ChatFlow：贴底状态、分页游标、滚动位置全部从干净状态开始 */}
     <ChatFlow key={sessionFile} sessionFile={sessionFile}/>
     {board&&<TaskModeBar board={board} sessionFile={sessionFile} reviewPending={reviewPending} open={()=>setPanel("tasks")}/>}
     <QuestionBar open={()=>setPanel("inbox")}/><PendingDialog/><Composer sessionFile={sessionFile}/>
-    {menu&&<SessionMenu close={()=>setMenu(false)} rename={()=>setTitle(session?.sessionTitle??"")} tasks={board?()=>setPanel("tasks"):undefined} inbox={()=>setPanel("inbox")} prompts={()=>navigate({screen:"prompts"})} skills={()=>navigate({screen:"skills"})} requests={()=>navigate({screen:"requests"})}/>}
+    {menu&&<SessionMenu anchorRef={menuAnchor} close={()=>setMenu(false)} rename={()=>setTitle(session?.sessionTitle??"")} tasks={board?()=>setPanel("tasks"):undefined} inbox={()=>setPanel("inbox")} prompts={()=>navigate({screen:"prompts"})} skills={()=>navigate({screen:"skills"})} requests={()=>navigate({screen:"requests"})}/>}
     {openPanel==="inbox"&&<SessionInbox sessionFile={sessionFile} close={closePanel} tasks={()=>setPanel("tasks")} terminal={id=>{
       useOverlayStore.setState({terminalId:id,terminalText:""});setPanel("terminal");
     }}/>}
