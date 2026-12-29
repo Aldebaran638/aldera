@@ -10,9 +10,9 @@ import { clock, fixture, release } from "./plugin-fixture.mts";
 const script = fs.readFileSync(new URL("./fixtures/plugin-clock/service.mjs", import.meta.url), "utf8");
 for (const transport of ["socket", "http"] as const) {
 	test(`managed ${transport}: explicit approval only, independent lifecycle and persistent data`, async t => {
-		const runtime = new PluginRuntime(fixture(t));
-		t.after(() => runtime.disable(clock.id));
 		const { pin, bytes } = release({ ...clock, service: { ...clock.service, transport, mode: "managed", runtime: "node22", entry: "service/start.mjs" } }, script);
+		const runtime = new PluginRuntime(fixture(t), [pin.sha256]);
+		t.after(() => runtime.disable(clock.id));
 		runtime.store.install(pin.source, bytes, pin);
 		assert.equal(runtime.status()[0].state, "disabled");
 		await assert.rejects(runtime.enable(clock.id, { mode: "managed", approvedSha256: "wrong" }), /approved/);
@@ -29,8 +29,21 @@ for (const transport of ["socket", "http"] as const) {
 	});
 }
 
+test("a valid release and user activation cannot authorize third-party host execution", async t => {
+	const manifest = { ...clock, service: { ...clock.service, mode: "managed", runtime: "node22", entry: "service/start.mjs" } } as const;
+	const approved = release(manifest, script);
+	const other = release(manifest, script + "\n// unreviewed release");
+	for (const policy of [[], [approved.pin.sha256]]) {
+		const runtime = new PluginRuntime(fixture(t), policy);
+		runtime.store.install(other.pin.source, other.bytes, other.pin);
+		await assert.rejects(runtime.enable(clock.id, { mode: "managed", approvedSha256: other.pin.sha256 }), /external service/);
+		assert.equal(runtime.status()[0].state, "disabled");
+	}
+});
+
 test("external stays running through failures, recovery and disable; managed crash remains local", async t => {
-	const runtime = new PluginRuntime(fixture(t));
+	const broken = release({ ...clock, id: "broken", name: "Broken", service: { ...clock.service, mode: "managed", runtime: "node22", entry: "service/start.mjs" } }, "process.exit(1)");
+	const runtime = new PluginRuntime(fixture(t), [broken.pin.sha256]);
 	let available = true;
 	const server = http.createServer((req, res) => res.writeHead(available ? 200 : 503).end());
 	server.listen(0, "127.0.0.1");
@@ -43,7 +56,6 @@ test("external stays running through failures, recovery and disable; managed cra
 	runtime.store.install(pin.source, bytes, pin);
 	await assert.rejects(runtime.enable("clock", { mode: "managed", approvedSha256: pin.sha256 }), /approved/);
 	await runtime.enable("clock", { mode: "external", approvedSha256: pin.sha256, endpoint: { transport: "http", origin }, token: "fixture-plugin-token" });
-	const broken = release({ ...clock, id: "broken", name: "Broken", service: { ...clock.service, mode: "managed", runtime: "node22", entry: "service/start.mjs" } }, "process.exit(1)");
 	runtime.store.install(broken.pin.source, broken.bytes, broken.pin);
 	await assert.rejects(runtime.enable("broken", { mode: "managed", approvedSha256: broken.pin.sha256 }), /failed/);
 	assert.equal(await runtime.probe("clock"), true);

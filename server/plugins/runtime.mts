@@ -24,8 +24,12 @@ export class PluginRuntime {
 		};
 	});
 
-	constructor(store: PluginStore) {
+	// Platform policy is supplied separately from the install pin and user's activation decision.
+	readonly #managedReleases: ReadonlySet<string>;
+
+	constructor(store: PluginStore, managedReleases: readonly string[] = []) {
 		this.store = store;
+		this.#managedReleases = new Set(managedReleases);
 	}
 
 	status() {
@@ -39,6 +43,9 @@ export class PluginRuntime {
 		const release = this.store.open(id);
 		const { service, dependencies } = release.manifest;
 		if (release.sha256 !== binding.approvedSha256 || service.mode !== binding.mode) throw new Error("Plugin binding not approved");
+		if (binding.mode === "managed" && !this.#managedReleases.has(release.sha256)) {
+			throw new Error("Third-party plugins require an external service");
+		}
 		if (dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) throw new Error("Plugin dependency offline");
 		const live: Live = { node, manifest: release.manifest, controller: new AbortController(), state: "starting" };
 		this.#live.set(id, live);
@@ -48,7 +55,7 @@ export class PluginRuntime {
 			live.controller.abort();
 		};
 		try {
-			const { endpoint, token } = binding.mode === "external" ? binding : await launchManaged(release, live.controller.signal, offline);
+			const { endpoint, token } = binding.mode === "external" ? binding : await launchManaged(release, this.#managedReleases, live.controller.signal, offline);
 			if (live.controller.signal.aborted || live.state === "offline") throw new Error("Plugin stopped");
 			live.channel = new PluginChannel(service, endpoint, token);
 			await live.channel.health();

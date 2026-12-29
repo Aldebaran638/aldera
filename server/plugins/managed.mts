@@ -7,7 +7,9 @@ import path from "node:path";
 import type { PluginStore } from "./store.mts";
 import type { Endpoint } from "./channel.mts";
 
-export function launchManaged(release: ReturnType<PluginStore["open"]>, signal: AbortSignal, onExit: () => void) {
+export function launchManaged(release: ReturnType<PluginStore["open"]>, managedReleases: ReadonlySet<string>, signal: AbortSignal, onExit: () => void) {
+	// Node permissions limit accidents, not hostile code. Never spawn an unreviewed artifact.
+	if (!managedReleases.has(release.sha256)) throw new Error("Untrusted managed release");
 	const { manifest, versionDir, data } = release;
 	const service = manifest.service;
 	if (service.mode !== "managed" || !service.entry) throw new Error("Not a managed plugin");
