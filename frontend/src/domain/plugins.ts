@@ -31,7 +31,7 @@ export type PluginActionPayload=
   | {action:"connect";id:string;transport:"http";origin:string;token:string}
   | {action:"connect";id:string;transport:"socket";socketPath:string;token:string}
   | {action:"disable"|"uninstall";id:string;mode?:"safe"|"cancel"}
-  | {action:"start"|"probe"|"clear-data";id:string}
+  | {action:"start"|"probe"|"reconnect"|"clear-data";id:string}
   | {action:"grant-entry";id:string;entry:string;approved:string[]}
   | {action:"revoke-entry";id:string;entry:string}
   | {action:"grant-tool";id:string;tool:string;approved:string[]}

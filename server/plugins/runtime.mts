@@ -32,6 +32,7 @@ export class PluginRuntime {
 	#stopping = new Map<string, Promise<StopReport>>();
 	#logs = new Map<string, PluginLog[]>();
 	#extraActivity = new Map<string, Map<string, PluginActivity>>();
+	#externalBindings = new Map<string, { endpoint: Endpoint; token: string }>();
 
 	constructor(store: PluginStore, managedReleases: readonly string[] = []) {
 		this.store = store;
@@ -79,7 +80,10 @@ export class PluginRuntime {
 				...(this.#extraActivity.get(id)?.values() ?? []),
 			];
 			const actions = [];
-			if (state === "disabled" && manifest.service.mode === "external") actions.push({ kind: "connect", label: "连接已有服务" });
+			if (state === "disabled" && manifest.service.mode === "external") {
+				if (this.#externalBindings.has(id)) actions.push({ kind: "reconnect", label: "重新连接" });
+				actions.push({ kind: "connect", label: "连接已有服务" });
+			}
 			if (state === "disabled" && manifest.service.mode === "managed" && approved) actions.push({ kind: "start", label: "启动托管服务" });
 			if (state === "ready" || state === "offline") actions.push({ kind: "probe", label: "重新检查连接" });
 			if (["ready", "offline", "starting", "stopping"].includes(state)) actions.push({ kind: "disable", label: "停用" });
@@ -103,11 +107,19 @@ export class PluginRuntime {
 		const release = this.store.open(id);
 		try {
 			await this.enable(id, { mode: "external", approvedSha256: release.sha256, endpoint, token });
+			this.#externalBindings.set(id, { endpoint, token });
 			this.note(id, "info", "已连接到已有服务");
 		} catch (error) {
 			this.note(id, "error", "连接已有服务失败");
 			throw error;
 		}
+	}
+
+	/** Reconnect the last explicitly approved external endpoint without asking for the secret again. */
+	async reconnect(id: string) {
+		const binding = this.#externalBindings.get(id);
+		if (!binding) throw new Error("No remembered external connection");
+		await this.connectExternal(id, binding.endpoint, binding.token);
 	}
 
 	async startManaged(id: string) {

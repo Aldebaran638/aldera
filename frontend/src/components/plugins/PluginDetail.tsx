@@ -82,7 +82,7 @@ export function PluginDetail({plugin,busy,onClose,onAction}:{plugin:Detail;busy:
             ?<span className="plugin-confirm" key={action.kind}><Button variant="danger" disabled={busy} onClick={()=>void run({action:"clear-data",id:plugin.id})}>确认清除数据</Button><Button onClick={()=>setConfirm(undefined)}>取消</Button></span>
             :<Button key={action.kind} variant="danger" disabled={busy} onClick={()=>setConfirm("clear")}>{action.label}</Button>;
           if(action.kind==="disable")return <Button key={action.kind} disabled={busy} onClick={()=>plugin.activity.length?setActivityAction("disable"):void run({action:"disable",id:plugin.id,mode:"safe"})}>{action.label}</Button>;
-          const kind=action.kind as "start"|"probe";
+          const kind=action.kind as "start"|"probe"|"reconnect";
           return <Button key={action.kind} disabled={busy} onClick={()=>void onAction({action:kind,id:plugin.id})}>{action.label}</Button>;
         })}
       </div>

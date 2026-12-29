@@ -66,4 +66,8 @@ test("external stays running through failures, recovery and disable; managed cra
 	assert.equal(await runtime.probe("clock"), true);
 	await runtime.disable("clock");
 	assert.equal((await fetch(origin)).status, 200);
+	assert.ok(runtime.details()[0].actions.some(action => action.kind === "reconnect"));
+	await runtime.reconnect("clock");
+	assert.equal(runtime.status()[0].state, "ready");
+	await runtime.disable("clock");
 });
