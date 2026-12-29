@@ -9,7 +9,7 @@ import { launchManaged } from "./managed.mts";
 
 type Binding = { mode: "managed"; approvedSha256: string } |
 	{ mode: "external"; approvedSha256: string; endpoint: Endpoint; token: string };
-type Live = { node: string; digest: string; pages: Set<string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; state: "starting" | "ready" | "offline" };
+type Live = { node: string; digest: string; pages: Set<string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; endpoint?: Endpoint; token?: string; state: "starting" | "ready" | "offline" };
 export type PluginLog = { at: string; level: "info" | "warning" | "error"; message: string };
 export type { PluginActivity };
 const logsLimit = 40;
@@ -150,6 +150,8 @@ export class PluginRuntime {
 		try {
 			const { endpoint, token } = binding.mode === "external" ? binding : await launchManaged(release, this.#managedReleases, live.controller.signal, offline);
 			if (live.controller.signal.aborted || live.state === "offline") throw new Error("Plugin stopped");
+			live.endpoint = endpoint;
+			live.token = token;
 			live.channel = new PluginChannel(service, endpoint, token);
 			await live.channel.health();
 			if (live.controller.signal.aborted) throw new Error("Plugin stopped");
@@ -242,6 +244,13 @@ export class PluginRuntime {
 		})();
 		this.#stopping.set(id, stopping);
 		return stopping.finally(() => { this.#stopping.delete(id); });
+	}
+
+	/** Internal host adapter access to an active plugin's service endpoint; never expose to clients/logs. */
+	connection(id: string): { endpoint: Endpoint; token: string } | undefined {
+		const live = this.#live.get(id);
+		if (!live || live.state !== "ready" || !live.endpoint || !live.token || live.controller.signal.aborted) return undefined;
+		return { endpoint: live.endpoint, token: live.token };
 	}
 
 	/** One explicit user decision allows a declared tool for AI in future sessions, independent of activation. */

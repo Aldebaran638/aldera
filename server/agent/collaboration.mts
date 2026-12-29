@@ -40,7 +40,7 @@ import { isToolFeedbackEnabled, submitToolFeedback, TOOL_FEEDBACK_KINDS } from "
 import type { Handoff } from "../sessions/handoff.mts";
 import { feedbackNotice, lastNoticeState, planNotice, type RuntimeNotice } from "./runtime-notice.mts";
 import { mobileQuestionAction } from "./question-action.mts";
-import { browserHost } from "../browser/browser.mts";
+import { browserHost } from "../browser/browser-service.mts";
 import { browserActions } from "../browser/browser-tools.mts";
 import { plugins } from "../plugins/runtime.mts";
 import { pluginActions } from "./plugin-actions.mts";
@@ -751,17 +751,17 @@ export class MobileCollaboration {
 	}
 
 	/** Human takeover from the phone: explicit per session; the browser enforces AI refusal while held. */
-	browserTakeover(clientId: string): { ok: boolean; error?: string } {
+	async browserTakeover(clientId: string): Promise<{ ok: boolean; error?: string }> {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No session open" };
-		try { browserHost.takeover(session.sessionId, clientId); return { ok: true }; }
+		try { await browserHost.takeover(session.sessionId, clientId); return { ok: true }; }
 		catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 	}
 
-	browserRelease(clientId: string): { ok: boolean; error?: string } {
+	async browserRelease(clientId: string): Promise<{ ok: boolean; error?: string }> {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No session open" };
-		try { browserHost.release(session.sessionId, clientId); return { ok: true }; }
+		try { await browserHost.release(session.sessionId, clientId); return { ok: true }; }
 		catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 	}
 
@@ -814,10 +814,10 @@ export class MobileCollaboration {
 		return browserHost.frame(session.sessionId);
 	}
 
-	browserActivate(clientId: string, pageId: string): { ok: boolean; error?: string } {
+	async browserActivate(clientId: string, pageId: string): Promise<{ ok: boolean; error?: string }> {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No session open" };
-		try { browserHost.activateSync(session.sessionId, pageId, clientId); return { ok: true }; }
+		try { await browserHost.activateSync(session.sessionId, pageId, clientId); return { ok: true }; }
 		catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 	}
 

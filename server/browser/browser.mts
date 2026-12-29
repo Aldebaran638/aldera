@@ -723,5 +723,5 @@ function validateUrl(url: string, human = false) {
 	if (!["http:", "https:", "about:"].includes(u.protocol)) throw new Error("只允许 http/https 网址");
 }
 
-/** Singleton for the host process; container sessions never register here. */
-export const browserHost = new BrowserHost();
+/** Local legacy implementation; only used as fallback while the browser plugin is absent. */
+export const localBrowserHost = new BrowserHost();

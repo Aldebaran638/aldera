@@ -2,7 +2,7 @@
 // manager; results are standard tool content blocks (text JSON, screenshot as image).
 import { Type } from "typebox";
 import type { ToolUseAction } from "../agent/pi.mts";
-import { browserHost, type BrowserHost } from "./browser.mts";
+import { browserHost, type BrowserBackend } from "./browser-service.mts";
 
 const URLS = Type.Object({ url: Type.String({ minLength: 1, maxLength: 4096 }), pageId: Type.Optional(Type.String()) }, { additionalProperties: false });
 const PAGE = Type.Object({ pageId: Type.Optional(Type.String()) }, { additionalProperties: false });
@@ -11,7 +11,7 @@ const REF = Type.Object({ ref: Type.String({ pattern: "^r\\d+$" }), pageId: Type
 const text = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 
 /** Build the six browser.* actions for one session (sessionId is captured, never from model input). */
-export function browserActions(sessionId: string, host: BrowserHost = browserHost): [string, ToolUseAction][] {
+export function browserActions(sessionId: string, host: BrowserBackend = browserHost): [string, ToolUseAction][] {
 	return [
 		["browser.open", {
 			description: "Open a URL in this session's tab of the shared host browser (logins are shared across sessions; tabs are not). Creates a tab if pageId is omitted, otherwise navigates that tab. Returns the page id and URL. Use browser.snapshot to read the page.",

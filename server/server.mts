@@ -1,7 +1,7 @@
 // pi mobile server — bridges a phone PWA to the local pi coding agent.
 // Compose platform services with the installed Agent SDK.
 import http from "node:http";
-import { browserHost } from "./browser/browser.mts";
+import { browserHost } from "./browser/browser-service.mts";
 import { appResponse } from "./apps.mts";
 import fs from "node:fs";
 import path from "node:path";
@@ -2490,7 +2490,7 @@ wss.on("connection", (ws, req) => {
 					const collab = viewedCollab();
 					if (!collab || vkContainer) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
 					const clientId = wsClientIds.get(ws) ?? wsClientIds.set(ws, crypto.randomUUID()).get(ws)!;
-					const r = msg.type === "browser-takeover" ? collab.browserTakeover(clientId) : collab.browserRelease(clientId);
+					const r = msg.type === "browser-takeover" ? await collab.browserTakeover(clientId) : await collab.browserRelease(clientId);
 					ws.send(JSON.stringify({ type: "browser-result", ok: r.ok, error: r.error }));
 					break;
 				}
@@ -2532,7 +2532,7 @@ wss.on("connection", (ws, req) => {
 				case "browser-activate": {
 					const collab = viewedCollab();
 					if (!collab || vkContainer) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
-					const r = collab.browserActivate(wsClientIds.get(ws) ?? "", String(msg.id ?? ""));
+					const r = await collab.browserActivate(wsClientIds.get(ws) ?? "", String(msg.id ?? ""));
 					if (!r.ok) ws.send(JSON.stringify({ type: "browser-result", ok: false, error: r.error }));
 					break;
 				}
