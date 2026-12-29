@@ -42,6 +42,15 @@ export const browserProfileDir = () =>
 
 // Edge account sign-in lives on a browser-internal page; only a human takeover may open it.
 const isEdgeSettings = (url: string) => url === "edge://settings/profiles";
+// Remote browsers have no local platform authenticator; Microsoft passkey prompts loop on Linux Edge.
+// Let the standard web login fall back to password, email code or an authenticator app instead.
+const LOGIN_HELP_SCRIPT = `(() => {
+  try {
+    if (!/(^|\\.)(login\\.live\\.com|login\\.microsoftonline\\.com|login\\.microsoft\\.com|account\\.live\\.com)$/.test(location.hostname)) return;
+    try { Object.defineProperty(window, "PublicKeyCredential", { value: undefined, configurable: true }); } catch {}
+    try { Object.defineProperty(navigator, "credentials", { get() { return undefined; }, configurable: true }); } catch {}
+  } catch {}
+})();`;
 const signInHosts = new Set(["odc.officeapps.live.com", "login.live.com", "login.microsoftonline.com", "login.microsoft.com", "account.live.com"]);
 function isEdgeSignInUrl(url: string) {
 	try { return signInHosts.has(new URL(url).hostname); } catch { return false; }
@@ -189,6 +198,7 @@ export class BrowserHost {
 
     private async applyMobile(cdp: string) {
         await this.send('Page.setInterceptFileChooserDialog',{enabled:true},cdp);
+        await this.send('Page.addScriptToEvaluateOnNewDocument',{source:LOGIN_HELP_SCRIPT},cdp).catch(()=>{});
 		await this.send("Emulation.setDeviceMetricsOverride", { width: VIEW_W, height: VIEW_H, deviceScaleFactor: 2, mobile: true }, cdp).catch(() => {});
 		await this.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36", platform: "Android" }, cdp).catch(() => {});
 	}
@@ -280,11 +290,11 @@ export class BrowserHost {
 		await this.connect(version.webSocketDebuggerUrl, "spawn");
 	}
 
-	private send(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<any> {
+	private send(method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs = 20000): Promise<any> {
 		if (!this.socket) return Promise.reject(new Error("浏览器未启动"));
 		const id = ++this.seq;
 		const promise = new Promise<any>((resolve, reject) => {
-			const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`浏览器命令超时：${method}`)); }, 20000);
+			const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`浏览器命令超时：${method}`)); }, timeoutMs);
 			this.pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
 			this.socket!.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
 		});
@@ -415,10 +425,18 @@ export class BrowserHost {
 
 	private async navigate(entry: PageEntry, url: string) {
 		if (this.fake) { entry.url = url; return; }
-		await this.send("Page.navigate", { url }, entry.cdp);
-		for (let i = 0; i < 100; i++) {
+		// Edge 159 drops the Page.navigate reply when a startup script is registered, though navigation still runs.
+		const before = String(await this.evaluate(entry, "location.href").catch(() => entry.url));
+		void this.send("Page.navigate", { url }, entry.cdp, 1000).catch(() => {});
+		let navigated = before === url;
+		for (let i = 0; i < 120; i++) {
 			await sleep(100);
-			try { if (await this.evaluate(entry, "document.readyState") === "complete") break; } catch { /* replacing */ }
+			try {
+				const state = JSON.parse(String(await this.evaluate(entry, `JSON.stringify({ href: location.href, ready: document.readyState })`)));
+				if (state.href !== before || state.ready !== "complete") navigated = true;
+				if (navigated && state.ready === "complete") break;
+				if (before === url && i >= 10) break;
+			} catch { /* document is being replaced */ }
 		}
 		entry.url = String(await this.evaluate(entry, "location.href").catch(() => url));
 		entry.title = String(await this.evaluate(entry, "document.title").catch(() => ""));
