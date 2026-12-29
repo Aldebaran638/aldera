@@ -1,6 +1,7 @@
 // pi mobile server — bridges a phone PWA to the local pi coding agent.
 // Compose platform services with the installed Agent SDK.
 import http from "node:http";
+import { browserHost } from "./browser/browser.mts";
 import { appResponse } from "./apps.mts";
 import fs from "node:fs";
 import path from "node:path";
@@ -988,7 +989,14 @@ async function openSession(targetCwd: string, sessionFile?: string, mode: "view"
 	// UI 调用经 MobileUIContext 桥到手机, 每条消息带 sessionFile 供前端区分会话。
 	try {
 		const collab = new MobileCollaboration(getAgentDir(), () => (type, payload) => {
-			sendToViewing(key, { ...payload, type, sessionFile: key });
+			if (type === "browser-state") {
+                for (const client of connsViewing(key)) {
+                    const controller = payload.controller === "ai" ? "ai" : payload.controller === wsClientIds.get(client) ? "self" : "other";
+                    client.send(JSON.stringify({ ...payload, type, sessionFile: key, controller }));
+                }
+                return;
+            }
+            sendToViewing(key, { ...payload, type, sessionFile: key });
 			// Dialogs and answers change "what is waiting on the user" — keep the session row honest.
 			if (/^(ui-(select|confirm|input|editor|question|batch|dismiss)|questions-state)$/.test(type)) broadcastStatus(key);
 		});
@@ -1719,7 +1727,11 @@ wss.on("connection", (ws, req) => {
 				if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "error", sessionFile: vk, message: "开发容器会话暂不支持这个操作" }));
 				return;
 			}
-			if (/^(terminal-|shell-|terminals$)/.test(msg.type) && !vkContainer &&
+			if (/^browser/.test(msg.type) && (!vk || !sessions.has(vk) || disconnected)) {
+                ws.send(JSON.stringify({type:"browser-result",ok:false,error:"请重新打开会话"}));
+                return;
+            }
+            if (/^(terminal-|shell-|terminals$)/.test(msg.type) && !vkContainer &&
 				(!vk || !sessions.has(vk) || (msg.sessionFile && msg.sessionFile !== vk))) throw new Error("终端会话不匹配，请重新打开");
 			switch (msg.type) {
 				case "hello": {
@@ -2392,7 +2404,9 @@ wss.on("connection", (ws, req) => {
 				}
 				case "browsers": {
 					if (vkContainer) { ws.send(JSON.stringify({ type: "error", message: "容器会话不使用宿主浏览器" })); break; }
-					viewedCollab()?.pushBrowser();
+					const current = sessions.get(vk!);
+                    if (current) await browserHost.restore(current.session.sessionId);
+                    current?.collab.pushBrowser();
 					break;
 				}
 				case "browser-subscribe": {
@@ -2407,17 +2421,22 @@ wss.on("connection", (ws, req) => {
 						if (sending || ws.readyState !== WebSocket.OPEN || !subs.has("frame")) return;
 						sending = true;
 						try {
-							const data = await collabAtSub.browserFrame();
-							if (data && ws.readyState === WebSocket.OPEN && subs.has("frame"))
-								ws.send(JSON.stringify({ type: "browser-frame", sessionFile: vk, data }));
+							const sid = sessions.get(vk!)?.session.sessionId;
+                            if (!sid || (ws as WebSocket & {viewedKey?:string}).viewedKey !== vk) return;
+                            const pageId = browserHost.state(sid).activeId;
+                            const data = await collabAtSub.browserFrame();
+							if (data && pageId === browserHost.state(sid).activeId && ws.readyState === WebSocket.OPEN && subs.has("frame"))
+								ws.send(JSON.stringify({ type: "browser-frame", sessionFile: vk, pageId, data }));
 						} finally { sending = false; }
 					};
-					const timer = setInterval(() => void tick(), 500);
+					const timer = setInterval(() => void tick(), 170);
 					subs.set("frame", timer);
 					void tick();
 					break;
 				}
 				case "browser-unsubscribe": {
+                    const owner = wsClientIds.get(ws);
+                    if (owner) browserHost.disconnect(owner);
 					const subs = wsBrowserStreams.get(ws);
 					if (subs?.has("frame")) { clearInterval(subs.get("frame")); subs.delete("frame"); }
 					break;
@@ -2447,9 +2466,6 @@ wss.on("connection", (ws, req) => {
 				case "browser-human-open":
 				case "browser-human-close":
 				case "browser-human-navigate":
-				case "browser-human-open":
-				case "browser-human-close":
-				case "browser-human-navigate":
 				case "browser-human-copy":
 				case "browser-human-reload":
 				case "browser-human-history": {
@@ -2469,7 +2485,7 @@ wss.on("connection", (ws, req) => {
 				case "browser-activate": {
 					const collab = viewedCollab();
 					if (!collab || vkContainer) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
-					const r = collab.browserActivate(String(msg.id ?? ""));
+					const r = collab.browserActivate(wsClientIds.get(ws) ?? "", String(msg.id ?? ""));
 					if (!r.ok) ws.send(JSON.stringify({ type: "browser-result", ok: false, error: r.error }));
 					break;
 				}

@@ -64,10 +64,19 @@ try {
 	host.release("sess-a", "client-1");
 	assert.ok(await host.snapshot("sess-a"), "AI resumes after release");
 	host.takeover("sess-a", "stale-client");
-	host.release("sess-a", "new-client");
-	assert.ok(await host.snapshot("sess-a"), "a current connection can clear a stale takeover");
+	assert.throws(()=>host.release("sess-a", "new-client"), /未接管/);
+    host.disconnect("stale-client");
+    assert.ok(await host.snapshot("sess-a"), "disconnect clears stale ownership");
 	host.takeover("sess-a", "new-client");
-	host.release("sess-a", "new-client");
+	const tmp = await host.humanOpen("sess-a", "new-client", "about:blank");
+    assert.throws(()=>host.activateSync("sess-a",a.id),/人工接管/);
+    assert.throws(()=>host.activateSync("sess-a",a.id,"other"),/未接管/);
+    host.activateSync("sess-a",a.id,"new-client");
+    host.activateSync("sess-a",tmp.id,"new-client");
+    await host.humanNavigate("sess-a","new-client",`${base}/login`,tmp.id);
+    await host.humanClose("sess-a","new-client",tmp.id);
+    assert.equal(host.state("sess-a").activeId,a.id);
+    host.release("sess-a", "new-client");
 
 	// Profile persisted on disk in the dedicated dir (shared login survives restarts).
 	assert.ok(fs.readdirSync(profile).length > 3, "dedicated profile persisted on disk");

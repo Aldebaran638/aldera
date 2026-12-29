@@ -48,7 +48,12 @@ export class BrowserHost {
 
 	constructor(fake = false) { this.fake = fake; }
 
-	private async ensure() {
+	async restore(sessionId: string) {
+        if (!this.fake && this.loadState()?.pages.some(p => p.sessionId === sessionId)) await this.ensure();
+    }
+
+    private async ensure() {
+		if (this.launching) return this.launching;
 		if (this.socket || this.fake) return;
 		this.launching ??= this.launch().finally(() => { this.launching = undefined; });
 		await this.launching;
@@ -262,7 +267,9 @@ export class BrowserHost {
 		this.push(sessionId);
 	}
 
-	activateSync(sessionId: string, pageId: string) {
+	activateSync(sessionId: string, pageId: string, clientId?: string) {
+        if (clientId === undefined) this.assertAi(sessionId);
+        else this.assertController(sessionId, clientId);
 		this.page(sessionId, pageId);
 		this.activeBySession.set(sessionId, pageId);
 		this.saveState();
@@ -315,7 +322,7 @@ export class BrowserHost {
 				out.push({
 					ref, tag: el.tagName.toLowerCase(),
 					type: el.getAttribute('type') || undefined,
-					label: (el.getAttribute('aria-label') || el.placeholder || el.name || el.value || '').slice(0, 80),
+					label: (el.getAttribute('aria-label') || el.placeholder || el.name || (el.type === 'password' ? '' : el.value) || '').slice(0, 80),
 					text: (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 120),
 					href: el.href && el.tagName === 'A' ? el.href.slice(0, 300) : undefined,
 					checked: 'checked' in el ? !!el.checked : undefined,
@@ -412,6 +419,7 @@ export class BrowserHost {
 
 	release(sessionId: string, _clientId: string) {
 		if (!this.controllers.has(sessionId)) return this.state(sessionId);
+		this.assertController(sessionId, _clientId);
 		this.controllers.delete(sessionId);
 		this.push(sessionId);
 		return this.state(sessionId);
@@ -431,10 +439,20 @@ export class BrowserHost {
 		this.push(sessionId);
 	}
 
-	async humanCopy(sessionId: string, clientId: string, pageId?: string) {
+	async humanClose(sessionId: string, clientId: string, pageId?: string) {
+        this.assertController(sessionId,clientId);
+        await this.closePage(sessionId,pageId);
+    }
+
+    async humanCopy(sessionId: string, clientId: string, pageId?: string) {
 		this.assertController(sessionId, clientId);
 		const entry = this.page(sessionId, pageId);
-		return String(await this.evaluate(entry, "window.getSelection()?.toString() ?? ''").catch(() => ""));
+		return String(await this.evaluate(entry, `(() => {
+            const el = document.activeElement;
+            if (el?.type === 'password') return '';
+            if (el?.selectionStart != null) return el.value.slice(el.selectionStart, el.selectionEnd).slice(0, 65536);
+            return (window.getSelection()?.toString() ?? '').slice(0,65536);
+        })()`).catch(() => ""));
 	}
 	async humanReload(sessionId: string, clientId: string, pageId?: string) {
 		this.assertController(sessionId, clientId);
@@ -486,7 +504,9 @@ export class BrowserHost {
 		if (this.controllers.get(sessionId) !== clientId) throw new Error("未接管或接管已失效");
 		const entry = this.page(sessionId);
 		if (this.fake) return;
-		if (input.kind === "mouseDown" || input.kind === "mouseUp" || input.kind === "mouseMove") {
+		if (input.kind === "selectAll") {
+            await this.evaluate(entry, `document.execCommand("selectAll")`);
+        } else if (input.kind === "mouseDown" || input.kind === "mouseUp" || input.kind === "mouseMove") {
 			const x = (input.x ?? 0) * VIEW_W, y = (input.y ?? 0) * VIEW_H;
 			await this.mouse(entry, input.kind === "mouseDown" ? "mousePressed" : input.kind === "mouseUp" ? "mouseReleased" : "mouseMoved", x, y, input.button ?? "left", 1);
 		} else if (input.kind === "click") {
@@ -499,16 +519,20 @@ export class BrowserHost {
 			await this.send("Input.insertText", { text: input.text ?? "" }, entry.cdp);
 		} else if (input.kind === "key") {
 			const key = input.key ?? "Enter";
-			await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, text: key.length === 1 ? key : undefined }, entry.cdp);
+            const codes:Record<string,number> = {Enter:13,Tab:9,Backspace:8,Delete:46,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,PageUp:33,PageDown:34,Home:36,End:35};
+			await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, windowsVirtualKeyCode: codes[key], text: key === "Enter" ? "\r" : key.length === 1 ? key : undefined }, entry.cdp);
 			await this.send("Input.dispatchKeyEvent", { type: "keyUp", key }, entry.cdp);
 		}
-		entry.url = String(await this.evaluate(entry, "location.href").catch(() => entry.url));
+		if (!["click","mouseUp","key"].includes(input.kind)) return;
+        const next = String(await this.evaluate(entry, "location.href").catch(() => entry.url));
+        if (next === entry.url) return;
+        entry.url = next;
 		this.saveState();
 		this.push(sessionId);
 	}
 
 	private async mouse(entry: PageEntry, type: string, x: number, y: number, button: string, clickCount: number) {
-		await this.send("Input.dispatchMouseEvent", { type, x, y, button, clickCount }, entry.cdp);
+		await this.send("Input.dispatchMouseEvent", { type, x, y, button, buttons: type === "mouseReleased" ? 0 : button === "right" ? 2 : 1, clickCount }, entry.cdp);
 	}
 
 	async shutdown() {
