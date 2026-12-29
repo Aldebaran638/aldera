@@ -28,6 +28,7 @@ export interface NativeRequestContext {
 	port: number;
 	lookup?: SessionLookup;
 	onFeedbackToggle?: (enabled: boolean) => void;
+	onPluginsChanged?: () => void;
 	/** Populated after the common method/query guard, as in the legacy appResponse path. */
 	apps?: string[];
 }

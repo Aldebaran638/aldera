@@ -7,3 +7,10 @@
 - 测试：`test/plugin-management-test.mts`、`test/plugin-status-test.mjs`、`frontend/test/pluginCenter.test.tsx`、`test/plugin-center-ui-test.mjs`（隔离构建 + 真实 Chromium 390/1440）。
 
 - 输入区、加号、应用列表、设置页、会话收件箱和完成通知共用同一份已授权入口登记（`/api/apps` 的 `entries`）；宿主按槽位渲染自己的按钮、图标、布局和沙箱浮层，原生入口保持不变。
+
+## 多端同步、活动操作与数据清除
+
+- WS 广播 `plugins-changed`：任一客户端的授权、连接、启停、卸载或清数据都会让其他客户端的入口登记和插件中心刷新；重新启用不会恢复已撤销的授权。
+- 详情显示进行中的操作（活动命令、等待审批、实时连接，以及接入方上报的人工接管/传输）。停用或卸载前要求选择「安全结束」（宽限期等已发出调用）或「取消进行中的操作」（立即中止），并说明结果未知不重放的影响；可暂不操作。
+- 卸载默认保留数据；插件停止后才出现「清除数据」，需要单独的二次确认，完成后数据占用归零，代码和 release 仍在。
+- 验证：`test/plugin-management-test.mts`（活动/清数据限制）、`frontend/test/pluginCenter.test.tsx`（警告与确认流程）、`test/plugin-sync-ui-test.mjs`（两个 Chromium 客户端同步授权与启停）。

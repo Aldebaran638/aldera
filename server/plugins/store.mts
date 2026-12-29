@@ -107,6 +107,19 @@ export class PluginStore {
 		return { bytes, files };
 	}
 
+	/** Drop one plugin's private data only; code and release records stay installed. */
+	clearData(id: string) {
+		if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) throw new Error("Invalid plugin id");
+		checkDirectory(this.root);
+		const data = path.join(this.root, ".data", id);
+		if (fs.lstatSync(data, { throwIfNoEntry: false })) {
+			checkDirectory(data);
+			fs.rmSync(data, { recursive: true });
+		}
+		this.ensureData(id);
+		return data;
+	}
+
 	/** Remove code and release records, deliberately retaining the private data directory. */
 	uninstall(id: string) {
 		if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) throw new Error("Invalid plugin id");

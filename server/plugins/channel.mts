@@ -46,6 +46,10 @@ export class PluginChannel {
 		await this.#request(this.#service.health);
 	}
 
+	activity() {
+		return this.#stream?.readyState === WebSocket.OPEN && !this.#closed ? [{ kind: "stream" as const, label: "实时连接" }] : [];
+	}
+
 	async invoke(payload: string, signal?: AbortSignal) {
 		if (Buffer.byteLength(payload) > limit) throw new Error("Plugin request too large");
 		return this.#request("/invoke", payload, signal);

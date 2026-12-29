@@ -1340,7 +1340,9 @@ const server = http.createServer(async (req, res) => {
 			return entry?.session ? { session: entry.session, trace: entry.collab?.trace } : undefined;
 		},
 				// 工具反馈开关一改，已打开的会话立刻重建 tool_use，不等重开。
-				() => { for (const entry of sessions.values()) entry.collab?.syncFeedbackAction(); });
+				() => { for (const entry of sessions.values()) entry.collab?.syncFeedbackAction(); },
+				// 插件启停、授权和入口变化同步给所有已连接的客户端。
+				() => broadcast({ type: "plugins-changed" }));
 			// A page for the sandboxed frame is served as itself, with its own headers; everything else is JSON.
 			const page = result as { code: number; body: unknown; type?: string; headers?: Record<string, string> };
 			if (page.type) {

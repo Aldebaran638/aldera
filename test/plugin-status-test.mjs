@@ -16,6 +16,8 @@ test("plugin list, catalog and actions require same-origin authenticated access"
 	const install = t.mock.method(plugins, "install", () => ({ id: "clock" }));
 	const connect = t.mock.method(plugins, "connectExternal", async () => undefined);
 	const uninstall = t.mock.method(plugins, "uninstall", async () => ({ interrupted: 0, uncertain: 0, data: "" }));
+	const disable = t.mock.method(plugins, "disable", async () => ({ interrupted: 0, uncertain: 0 }));
+	const clearData = t.mock.method(plugins, "clearData", () => undefined);
 	const server = http.createServer(async (req, res) => {
 		const result = await appResponse(req, new URL(req.url, "http://localhost"), "authenticated");
 		res.writeHead(result.code).end(JSON.stringify(result.body));
@@ -50,6 +52,12 @@ test("plugin list, catalog and actions require same-origin authenticated access"
 	assert.equal(token, "fixture-secret-token");
 	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ action: "uninstall", id: "clock" }) })).status, 200);
 	assert.equal(uninstall.mock.callCount(), 1);
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ action: "disable", id: "clock", mode: "cancel" }) })).status, 200);
+	assert.equal(disable.mock.calls[0].arguments[1], 0);
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ action: "disable", id: "clock" }) })).status, 200);
+	assert.equal(disable.mock.calls[1].arguments[1], 1500);
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ action: "clear-data", id: "clock" }) })).status, 200);
+	assert.equal(clearData.mock.callCount(), 1);
 	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "probe", id: "clock" }) })).status, 200);
 	const anonymous = http.createServer(async (req, res) => {
 		const result = await appResponse(req, new URL(req.url, "http://localhost"), "anonymous");

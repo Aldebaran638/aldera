@@ -66,9 +66,11 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 		} else if (action === "probe") {
 			await plugins.probe(id);
 		} else if (action === "disable") {
-			await plugins.disable(id);
+			await plugins.disable(id, body.mode === "cancel" ? 0 : 1500);
 		} else if (action === "uninstall") {
-			await plugins.uninstall(id);
+			await plugins.uninstall(id, body.mode === "cancel" ? 0 : 1500);
+		} else if (action === "clear-data") {
+			plugins.clearData(id);
 		} else if (action === "grant-entry") {
 			if (!/^[a-z][a-z0-9-]{0,47}$/.test(id) || typeof body.entry !== "string" || !Array.isArray(body.approved) || body.approved.length > 10 || !body.approved.every(item => typeof item === "string")) {
 				throw new Error("Invalid plugin entry grant");
@@ -80,6 +82,7 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 		} else {
 			return { code: 400, body: { error: "不支持的插件操作" } };
 		}
+		ctx.onPluginsChanged?.();
 		const details = plugins.details();
 		return { code: 200, body: { plugins: details, plugin: details.find(item => item.id === id) } };
 	} catch (error) {

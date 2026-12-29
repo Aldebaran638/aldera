@@ -13,13 +13,14 @@ export type { SessionLookup };
 
 export async function appResponse(req: http.IncomingMessage, url: URL, mode: AppMode,
 	grantPath = process.env.PI_MOBILE_COCKPIT_GRANT ?? DEFAULT_GRANT, port = 18474,
-	lookup?: SessionLookup, onFeedbackToggle?: (enabled: boolean) => void): Promise<AppResult> {
+	lookup?: SessionLookup, onFeedbackToggle?: (enabled: boolean) => void,
+	onPluginsChanged?: () => void): Promise<AppResult> {
 	const preview = await labPreview(req, url);
 	if (preview) return preview;
 	const { origin, host } = req.headers;
 	if (!host || (origin !== undefined && origin !== `https://${host}` && origin !== `http://${host}`)
 		|| req.headers["sec-fetch-site"] === "cross-site") return { code: 403, body: { error: "来源不允许" } };
-	const ctx: NativeRequestContext = { req, url, mode, grantPath, port, lookup, onFeedbackToggle };
+	const ctx: NativeRequestContext = { req, url, mode, grantPath, port, lookup, onFeedbackToggle, onPluginsChanged };
 	for (const handler of preGuardNativeRoutes) {
 		const result = await handler(ctx);
 		if (result) return result;

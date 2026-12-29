@@ -118,3 +118,37 @@ test("all declared slots share one granted entry registry; pages remain the apps
 	await runtime.disable("clock", 0);
 	assert.deepEqual(runtime.entries(), []);
 });
+
+test("activity names commands, approvals, takeover and transfer; clear data needs a stopped plugin", async t => {
+	const server = http.createServer((req, res) => res.writeHead(req.url === "/health" ? 200 : 404).end());
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	t.after(() => { server.close(); });
+	const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+	const runtime = new PluginRuntime(fixture(t));
+	runtime.install(pin.source, bytes, pin);
+	await runtime.connectExternal("clock", { transport: "http", origin }, "fixture-secret-token");
+	const owner = { principal: "p", workspace: "w", node: "host", actor: "ai" as const, sessionId: "s" };
+	runtime.access.grant({ ...owner, kind: "session" }, "clock", "set", ["data:write"]);
+	const tool = runtime.access.openSession(owner)[0]!;
+	const run = runtime.access.bind(owner, tool, () => ({ ...owner, current: true, planning: false }));
+	const approval = run({ mode: "ok" }, signal => new Promise<string | undefined>(resolve => {
+		signal.addEventListener("abort", () => resolve("cancelled"), { once: true });
+	}));
+	runtime.reportActivity("clock", "takeover", "takeover", "网页人工接管");
+	runtime.reportActivity("clock", "transfer", "transfer", "上传文件");
+	assert.throws(() => runtime.clearData("clock"), /disabled/);
+	assert.deepEqual(runtime.details()[0].activity.map(item => item.kind).sort(), ["approval", "takeover", "transfer"]);
+	const stopping = runtime.disable("clock", 0);
+	await assert.rejects(approval, /cancelled/);
+	assert.deepEqual(await stopping, { interrupted: 1, uncertain: 0 });
+	const data = runtime.store.open("clock").data;
+	fs.writeFileSync(path.join(data, "state"), "keep");
+	// Data clearing is allowed once stopped, including while still installed.
+	runtime.clearData("clock");
+	const detail = runtime.details()[0];
+	assert.deepEqual(detail.data, { bytes: 0, files: 0 });
+	assert.ok(!detail.actions.some(action => action.kind === "clear-data"));
+	assert.deepEqual(detail.activity, []);
+	assert.match(detail.logs.at(-1)!.message, /已清除/);
+});

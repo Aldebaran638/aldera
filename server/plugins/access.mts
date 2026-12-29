@@ -9,7 +9,8 @@ export type Declaration = { plugin: string; tool: string; description: string; g
 type Target = PluginScope & ({ kind: "session"; sessionId: string } | { kind: "new-sessions" });
 type Connection = { manifest: PluginManifest; channel: PluginChannel; node: string; signal: AbortSignal; ready: () => boolean };
 type Grant = { sessions: Set<string>; target: Target; declaration: Declaration; controller: AbortController; connection: Connection };
-type Call = { plugin: string; phase: "approve" | "invoked"; controller: AbortController; done: Promise<void>; finish: () => void };
+type Call = { plugin: string; label: string; phase: "approve" | "invoked"; controller: AbortController; done: Promise<void>; finish: () => void };
+export type PluginActivity = { kind: "command" | "approval" | "stream" | "takeover" | "transfer"; label: string };
 export type CallContext = PluginSession & { planning: boolean; current: boolean };
 export type StopReport = { interrupted: number; uncertain: number };
 
@@ -51,6 +52,13 @@ export class PluginAccess {
 		const grant = this.#grants.get(generation);
 		this.#grants.delete(generation);
 		grant?.controller.abort();
+	}
+
+	/** Active approvals and already-sent calls for a plugin, used to explain stop impact. */
+	activity(plugin: string): PluginActivity[] {
+		return [...this.#calls].filter(call => call.plugin === plugin).map(call => ({
+			kind: call.phase === "approve" ? "approval" : "command", label: call.label,
+		}));
 	}
 
 	/** Drop all live grants for one plugin, independent of any connection still being open. */
@@ -114,7 +122,7 @@ export class PluginAccess {
 		return async (input: Record<string, unknown>, approve: (signal: AbortSignal) => Promise<string | undefined>, cancel?: AbortSignal) => {
 			const grant = check(false);
 			const done = Promise.withResolvers<void>();
-			const call: Call = { plugin, phase: "approve", controller: new AbortController(), done: done.promise, finish: done.resolve };
+			const call: Call = { plugin, label: `${plugin}.${tool}`, phase: "approve", controller: new AbortController(), done: done.promise, finish: done.resolve };
 			this.#calls.add(call);
 			try {
 				const signal = AbortSignal.any([grant.controller.signal, call.controller.signal, ...(cancel ? [cancel] : [])]);

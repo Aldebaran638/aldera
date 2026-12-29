@@ -1,7 +1,7 @@
 // Platform-only lifecycle API. The phone can read status, not supply origins, grants or credentials.
 import os from "node:os";
 import path from "node:path";
-import { PluginAccess, type StopReport } from "./access.mts";
+import { PluginAccess, type PluginActivity, type StopReport } from "./access.mts";
 import type { PluginManifest } from "./manifest.mts";
 import { PluginStore } from "./store.mts";
 import { type Endpoint, PluginChannel } from "./channel.mts";
@@ -11,6 +11,7 @@ type Binding = { mode: "managed"; approvedSha256: string } |
 	{ mode: "external"; approvedSha256: string; endpoint: Endpoint; token: string };
 type Live = { node: string; digest: string; pages: Set<string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; state: "starting" | "ready" | "offline" };
 export type PluginLog = { at: string; level: "info" | "warning" | "error"; message: string };
+export type { PluginActivity };
 const logsLimit = 40;
 
 export class PluginRuntime {
@@ -30,6 +31,7 @@ export class PluginRuntime {
 	readonly #managedReleases: ReadonlySet<string>;
 	#stopping = new Map<string, Promise<StopReport>>();
 	#logs = new Map<string, PluginLog[]>();
+	#extraActivity = new Map<string, Map<string, PluginActivity>>();
 
 	constructor(store: PluginStore, managedReleases: readonly string[] = []) {
 		this.store = store;
@@ -70,11 +72,18 @@ export class PluginRuntime {
 				missingEnvironment.push({ code: "not-connected", message: "还没有连接到已有服务" });
 			}
 			if (state === "offline") missingEnvironment.push({ code: "offline", message: "服务连接中断，检查服务后重新检查连接" });
+			const usage = this.store.usage(id);
+			const activity = [
+				...this.access.activity(id),
+				...(this.#live.get(id)?.channel?.activity() ?? []),
+				...(this.#extraActivity.get(id)?.values() ?? []),
+			];
 			const actions = [];
 			if (state === "disabled" && manifest.service.mode === "external") actions.push({ kind: "connect", label: "连接已有服务" });
 			if (state === "disabled" && manifest.service.mode === "managed" && approved) actions.push({ kind: "start", label: "启动托管服务" });
 			if (state === "ready" || state === "offline") actions.push({ kind: "probe", label: "重新检查连接" });
 			if (["ready", "offline", "starting", "stopping"].includes(state)) actions.push({ kind: "disable", label: "停用" });
+			if (state === "disabled" && (usage.bytes > 0 || usage.files > 0)) actions.push({ kind: "clear-data", label: "清除数据" });
 			actions.push({ kind: "uninstall", label: "卸载并保留数据" });
 			return {
 				id, publisher: manifest.publisher, name: manifest.name, version: manifest.version,
@@ -84,7 +93,7 @@ export class PluginRuntime {
 					...(manifest.service.entry ? { entry: manifest.service.entry } : {}) },
 				tools: manifest.tools.map(tool => ({ ...tool })),
 				entries: manifest.entries.map(entry => ({ ...entry })),
-				state, missingEnvironment, data: this.store.usage(id), logs: [...(this.#logs.get(id) ?? [])], actions,
+				state, missingEnvironment, data: usage, activity, logs: [...(this.#logs.get(id) ?? [])], actions,
 			};
 		});
 	}
@@ -226,12 +235,32 @@ export class PluginRuntime {
 			this.#live.delete(id);
 			live.channel?.close();
 			live.controller.abort();
+			this.#extraActivity.delete(id);
 			this.note(id, report.uncertain ? "warning" : "info", report.uncertain
 				? `已停用；${report.uncertain} 个调用结果未知，不会自动重放` : "已停用");
 			return report;
 		})();
 		this.#stopping.set(id, stopping);
 		return stopping.finally(() => { this.#stopping.delete(id); });
+	}
+
+	/** A plugin integration can mark its own active work (for example takeover or transfer). */
+	reportActivity(id: string, key: string, kind: PluginActivity["kind"], label: string) {
+		const map = this.#extraActivity.get(id) ?? new Map<string, PluginActivity>();
+		map.set(key, { kind, label: label.slice(0, 120) });
+		this.#extraActivity.set(id, map);
+	}
+
+	clearActivity(id: string, key: string) {
+		this.#extraActivity.get(id)?.delete(key);
+	}
+
+	/** Data deletion is explicit and only allowed while the plugin is stopped. */
+	clearData(id: string) {
+		if (this.#live.has(id) || this.#stopping.has(id)) throw new Error("Plugin must be disabled before clearing data");
+		if (!this.store.list().some(item => item.id === id)) throw new Error("No plugin with this id");
+		this.store.clearData(id);
+		this.note(id, "info", "已清除插件数据");
 	}
 
 	/** Remove installed code and revoke access; retain private data, never stop an external service. */
