@@ -63,6 +63,8 @@ describe("浏览器面板", () => {
 
 		fireEvent.keyDown(window, {key: "PageDown"});
 		expect(sent).toContainEqual({ type: "browser-input", kind: "key", key: "PageDown" });
+		fireEvent.keyDown(window, {key: "c", ctrlKey: true});
+		expect(sent).toContainEqual({type: "browser-human-copy", id: "p1"});
 		const proxy = screen.getByLabelText("网页键盘输入");
 		fireEvent.input(proxy, {target: {value: "中文"}});
 		expect(sent).toContainEqual({ type: "browser-input", kind: "text", text: "中文" });
