@@ -422,11 +422,23 @@ export class MobileCollaboration {
 				"terminal.execute",
 				{
 					description:
-						"Run one command in an existing terminal and return its command ID immediately. Keeps cwd and environment. Automatically reports completion, exit code, and output once to this session. One command can run per terminal. REPLs and SSH finish only when exited; use terminal.read/write for their intermediate prompts. Do not poll for completion.",
+						"Run one command in an existing terminal and return its command ID immediately. Keeps cwd and environment. Automatically reports completion, exit code, and output once to this session. One command can run per terminal; if one is already running, call terminal.interrupt first. REPLs and SSH finish only when exited; use terminal.read/write for their intermediate prompts. Do not poll for completion.",
 					parameters: EXECUTE,
 					execute: (input) => {
 						const params = input as Static<typeof EXECUTE>;
 						return this.terminals.execute(sessionId, params.id, params.command);
+					},
+				},
+			],
+			[
+				"terminal.interrupt",
+				{
+					description:
+						"Send Ctrl-C to the command running in a terminal, leaving the shell open. The command still reports its own completion and exit code. Use this when a command hangs and terminal.execute is refused because a command is already running.",
+					parameters: ID,
+					execute: (input) => {
+						const params = input as Static<typeof ID>;
+						return this.interruptTerminal(params.id);
 					},
 				},
 			],
