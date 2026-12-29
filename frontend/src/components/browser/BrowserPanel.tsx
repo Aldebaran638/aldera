@@ -76,7 +76,10 @@ export function BrowserPanel({close, closing}: {close: () => void; closing?: boo
 			{taken ? <button className="ui-btn" type="button" onClick={() => send({type: "browser-release"})}>交还</button> : <button className="ui-btn" type="button" disabled={!online} onClick={() => send({type: "browser-takeover"})}>接管</button>}
 			<IconButton aria-label="关闭浏览器面板" title="关闭" onClick={close}><Icon slot="ui.x"/></IconButton>
 		</header>
-		{pages.length > 1 && <div className="browser-tabs" aria-label="标签页（由 AI 切换）">{pages.map(p => <span key={p.id} aria-current={p.id === (active?.id) || undefined} className={`browser-tab${p.id === active?.id ? " on" : ""}`} title={p.url}>{p.favicon ? <img className="browser-tab-icon" src={p.favicon} alt="" onError={e => { e.currentTarget.style.display = "none"; }}/> : <Icon slot="ui.globe" size={14}/>} {p.title || p.url}</span>)}</div>}
+		{pages.length > 1 && <div className="browser-tabs" aria-label={taken ? "标签页" : "标签页（由 AI 切换）"}>{pages.map(p => {
+			const tab = <>{p.favicon ? <img className="browser-tab-icon" src={p.favicon} alt="" onError={e => { e.currentTarget.style.display = "none"; }}/> : <Icon slot="ui.globe" size={14}/>} {p.title || p.url}</>;
+			return taken ? <button key={p.id} type="button" className={`browser-tab${p.id === active?.id ? " on" : ""}`} aria-current={p.id === active?.id || undefined} title={p.url} onClick={() => send({type: "browser-activate", id: p.id})}>{tab}</button> : <span key={p.id} aria-current={p.id === active?.id || undefined} className={`browser-tab${p.id === active?.id ? " on" : ""}`} title={p.url}>{tab}</span>;
+		})}</div>}
 		{active?.url && <div className="browser-url" title={active.url}>{active.url}</div>}
 		{error && <p className="browser-error" role="alert">{error}</p>}
 		<div className={`browser-stage${wide ? " wide" : ""}${taken ? " controlled" : ""}`}>

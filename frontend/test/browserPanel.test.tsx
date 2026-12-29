@@ -32,12 +32,13 @@ describe("浏览器面板", () => {
 		fireEvent.pointerDown(screen.getByAltText("浏览器实时画面"));
 		expect(sent.filter(m => (m as { type: string }).type === "browser-input")).toEqual([]);
 	});
-	test("标签只显示不切换（切换交给 AI），带 favicon", () => {
+	test("接管后标签可切换，旁观标签只读", () => {
+		setup("client-1");
+		fireEvent.click(screen.getByRole("button", {name: "Ex"}));
+		expect(sent).toContainEqual({type: "browser-activate", id: "p2"});
+		cleanup(); sent.length = 0;
 		setup("ai");
-		const tab = screen.getByText("Home");
-		expect(tab.querySelector("img.browser-tab-icon")).not.toBeNull();
-		fireEvent.click(tab);
-		expect(sent.filter(m => (m as { type: string }).type === "browser-activate")).toEqual([]);
+		expect(screen.queryByRole("button", {name: "Ex"})).toBeNull();
 	});
 	test("点接管发 takeover，接管后全屏且直接把画面点击交给浏览器", () => {
 		const view = setup("ai");
