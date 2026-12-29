@@ -56,6 +56,7 @@ export function receive(message:ServerMessage) {
       notify(`已导出 ${message.filename}`);
       break;
     }
+    case "plugins-changed":window.dispatchEvent(new Event("pi-plugins-changed"));break;
     case "shortcuts":applyRemoteBindings(message.bindings);break;
     case "aliases":applyRemoteAliases(message.aliases);break;
     case "models":useChatStore.setState({models:message.models});break;

@@ -1,5 +1,5 @@
 // Plugin center: installed management, official discovery and local bundle import.
-import {useCallback,useState} from "react";
+import {useCallback,useEffect,useState} from "react";
 import {api} from "../store/runtime";
 import {useRequest} from "../hooks/useRequest";
 import {useRouteState} from "../store/routeSnapshot";
@@ -25,10 +25,15 @@ export default function Plugins(){
     const [list,catalog]=await Promise.all([api.plugins(signal),api.pluginCatalog(signal)]);
     return {plugins:list.plugins,catalog:catalog.catalog};
   },[]);
-  const {data,error,loading}=useRequest(load,revision);
+  const {data,error,loading}=useRequest(load,revision,true);
   const [tab,setTab]=useRouteState<Tab>("plugins-tab","installed");
   const [busy,setBusy]=useState(false);
   const [selected,setSelected]=useState<string>();
+  useEffect(()=>{
+    const changed=()=>setRevision(value=>value+1);
+    window.addEventListener("pi-plugins-changed",changed);
+    return ()=>window.removeEventListener("pi-plugins-changed",changed);
+  },[]);
   const run=async(payload:PluginActionPayload)=>{
     setBusy(true);
     try{const result=await api.pluginAction(payload);setRevision(value=>value+1);notify(payload.action==="install"?"已安装插件":payload.action==="uninstall"?"已卸载插件":"已更新插件");return !!result.plugin||payload.action!=="install";}

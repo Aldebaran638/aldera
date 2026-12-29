@@ -44,6 +44,12 @@ export function useApplications():ApplicationsState{
     });
   },[token,online]);
   useEffect(()=>{ load(true); return ()=>inflight.current?.abort(); },[load,attempt]);
+  // Plugin grants and enable/disable changes arrive from other clients through WS.
+  useEffect(()=>{
+    const changed=()=>load(true);
+    window.addEventListener("pi-plugins-changed",changed);
+    return ()=>window.removeEventListener("pi-plugins-changed",changed);
+  },[load]);
   // Coming back from the background is exactly when the list used to be missing.
   useEffect(()=>{
     const onVisible=()=>{ if(document.visibilityState==="visible")load(false); };

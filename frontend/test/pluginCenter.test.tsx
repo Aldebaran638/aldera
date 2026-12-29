@@ -7,7 +7,7 @@ const detail:PluginDetail={id:"clock",publisher:"example",name:"Clock",version:"
   service:{kind:"service",mode:"external",transport:"http",runtime:"remote",realtime:false,health:"/health"},
   tools:[{id:"set",description:"Set clock",effect:"write",permissions:["data:write"]}],entries:[],
   state:"disabled",missingEnvironment:[{code:"not-connected",message:"还没有连接到已有服务"}],data:{bytes:2048,files:2},
-  logs:[{at:"2026-12-30T00:00:00.000Z",level:"info",message:"已安装版本 1.0.0"}],
+  logs:[{at:"2026-12-30T00:00:00.000Z",level:"info",message:"已安装版本 1.0.0"}],activity:[],
   actions:[{kind:"connect",label:"连接已有服务"},{kind:"uninstall",label:"卸载并保留数据"}]};
 let list:PluginDetail[]=[detail];
 const calls:unknown[]=[];
@@ -48,6 +48,27 @@ describe("插件中心",()=>{
     expect(screen.getByText(/尚未发布接入包/)).toBeTruthy();
   });
 
+  test("有活动操作时先说明影响并选择取消或安全结束；清除数据另行确认",async()=>{
+    list=[{...detail,activity:[{kind:"takeover",label:"网页接管"},{kind:"transfer",label:"文件传输"}],
+      actions:[{kind:"disable",label:"停用"},{kind:"clear-data",label:"清除数据"},{kind:"uninstall",label:"卸载并保留数据"}]}];
+    render(<Plugins/>);
+    fireEvent.click(await screen.findByRole("button",{name:/Clock/}));
+    const dialog=await screen.findByRole("dialog",{name:"插件 Clock"});
+    await screen.findByText(/有 2 个进行中的操作/);
+    expect(dialog.textContent).toContain("人工接管 · 网页接管");
+    expect(dialog.textContent).toContain("文件传输 · 文件传输");
+    fireEvent.click(screen.getByRole("button",{name:"停用"}));
+    expect(calls.some(call=>(call as {action?:string}).action==="disable")).toBe(false);
+    await screen.findByText(/结果未知且不重放/);
+    fireEvent.click(screen.getByRole("button",{name:"取消进行中的操作"}));
+    await waitFor(()=>expect(calls).toContainEqual({action:"disable",id:"clock",mode:"cancel"}));
+    fireEvent.click(screen.getByRole("button",{name:"清除数据"}));
+    expect(calls.some(call=>(call as {action?:string}).action==="clear-data")).toBe(false);
+    fireEvent.click(screen.getByRole("button",{name:"确认清除数据"}));
+    await waitFor(()=>expect(calls).toContainEqual({action:"clear-data",id:"clock"}));
+    fireEvent.click(screen.getByRole("button",{name:"关闭插件详情"}));
+  });
+
   test("导入本地接入包提交原始文件内容；卸载需确认",async()=>{
     render(<Plugins/>);
     await screen.findByRole("button",{name:/Clock/});
@@ -60,6 +81,6 @@ describe("插件中心",()=>{
     fireEvent.click(await screen.findByRole("button",{name:"卸载并保留数据"}));
     expect(calls.some(call=>(call as {action?:string}).action==="uninstall")).toBe(false);
     fireEvent.click(screen.getByRole("button",{name:"确认卸载"}));
-    await waitFor(()=>expect(calls).toContainEqual({action:"uninstall",id:"clock"}));
+    await waitFor(()=>expect(calls).toContainEqual({action:"uninstall",id:"clock",mode:"safe"}));
   });
 });

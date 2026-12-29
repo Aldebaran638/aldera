@@ -94,6 +94,7 @@ export const messageSchema = z.union([
   z.object({...dialog,type:z.literal("ui-dismiss"),keepDraft:bool.optional()}),
   stateSchema.extend({type:z.literal("state")}),
   z.object({type:z.literal("models"),models:z.array(modelSchema)}),
+  z.object({type:z.literal("plugins-changed")}),
   z.object({type:z.literal("event"),...scope,event:eventSchema}),
   z.object({type:z.literal("session_status"),sessionFile:str,running:bool,phase:phaseSchema.optional(),pending:pendingSchema.optional()}),
   z.object({type:z.enum(["closed","reload_done"]),...scope,requestId:str.optional()}),

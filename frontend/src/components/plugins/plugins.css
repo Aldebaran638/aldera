@@ -44,3 +44,5 @@
 
 /* Slot wrapper has no box; host flex/list layout sees the entry buttons directly. */
 .plugin-slot { display: contents; }
+.plugin-warning { display: grid; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--radius); background: var(--tone-warn-bg); color: var(--yellow); font-size: .82rem; overflow-wrap: anywhere; }
+.plugin-warning p { margin: 0; }

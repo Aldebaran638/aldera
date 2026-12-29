@@ -14,6 +14,7 @@ export const pluginDetailSchema=z.object({
   missingEnvironment:z.array(z.object({code:z.string(),message:z.string()})),
   data:z.object({bytes:z.number(),files:z.number()}),
   logs:z.array(logSchema),
+  activity:z.array(z.object({kind:z.enum(["command","approval","stream","takeover","transfer"]),label:z.string()})),
   actions:z.array(z.object({kind:z.string(),label:z.string()})),
 });
 export type PluginDetail=z.infer<typeof pluginDetailSchema>;
@@ -29,7 +30,8 @@ export type PluginActionPayload=
   | {action:"install";filename:string;data:string}
   | {action:"connect";id:string;transport:"http";origin:string;token:string}
   | {action:"connect";id:string;transport:"socket";socketPath:string;token:string}
-  | {action:"start"|"probe"|"disable"|"uninstall";id:string};
+  | {action:"disable"|"uninstall";id:string;mode?:"safe"|"cancel"}
+  | {action:"start"|"probe"|"clear-data";id:string};
 
 export function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
