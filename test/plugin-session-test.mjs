@@ -91,6 +91,13 @@ test("real Mobile sessions: frozen provider prefix, approvals, plan gate, revoke
 	assert.equal(requests.length, 4);
 	assert.deepEqual(requests[2], requests[3]);
 	assert.ok(requests[2].tools.some(tool => tool.function.description.includes("plugin.clock.set")));
+	// Chat and ordinary approval still work after the plugin has been stopped.
+	mobile.setPermissionMode("ask");
+	dialog = Promise.withResolvers();
+	const regular = hooks.approve("bash", { command: "printf ok" });
+	const regularQuestion = await dialog.promise;
+	assert.equal(mobile.ui.answer(regularQuestion.id, "Allow once"), true);
+	assert.equal(await regular, undefined);
 	const restored = await open(session.sessionFile);
 	assert.equal(restored.hooks.tool.description, hooks.tool.description);
 	await assert.rejects(restored.hooks.tool.execute("stale", call), /revoked/);
