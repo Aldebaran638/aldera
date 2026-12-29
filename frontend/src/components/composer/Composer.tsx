@@ -16,10 +16,9 @@ import {QueueDock} from "./QueueDock";
 import {Effort,ThinkPicker,clampLevel} from "./ThinkPicker";
 import {ModelMark} from "./ModelPicker";
 import {TerminalPanel} from "../terminal/TerminalPanel";
-import {BrowserPanel} from "../browser/BrowserPanel";
 import {TerminalPopup} from "./TerminalPopup";
 import {SkillPicker,type SkillChoice} from "./SkillPicker";
-import {PluginSlot,usePluginEntries} from "../plugins/PluginEntries";
+import {PluginSlot} from "../plugins/PluginEntries";
 import "./composer.css";
 
 type Popup="files"|"model"|"perm"|"think"|"terminal";
@@ -45,7 +44,6 @@ export function Composer({sessionFile}:{sessionFile:string}){
   const pending=useDelivery(s=>s[sessionFile]);
   const draft=useComposerStore(s=>s.drafts[sessionFile]);
   const session=useChatStore(s=>s.session),chat=useChatStore(s=>s.chat),plan=useChatStore(s=>s.plan);
-  const pluginBrowser=usePluginEntries("composer").some(entry=>entry.plugin==="browser");
   const bangRunning=useChatStore(s=>s.bashRunning),connection=useAuthStore(s=>s.connection),terminals=useOverlayStore(s=>s.terminals);
   const input=useRef<HTMLTextAreaElement>(null),root=useRef<HTMLElement>(null),imagePicker=useRef<HTMLInputElement>(null),filePicker=useRef<HTMLInputElement>(null);
   const busy=bangRunning||chat.streaming||!!session?.streaming||!!session?.compacting;
@@ -97,14 +95,6 @@ export function Composer({sessionFile}:{sessionFile:string}){
   const dragging=useDragDropFiles(add);
   // 终端面板自己管开关：从列表弹层选中终端后打开，关闭时先播退场再卸载
   const [terminalOpen,setTerminalOpen]=useState(false),[terminalClosing,setTerminalClosing]=useState(false);
-  const [browserOpen,setBrowserOpen]=useState(false),[browserClosing,setBrowserClosing]=useState(false);
-  const browserTimer=useRef<ReturnType<typeof setTimeout>>(undefined);
-  const closeBrowser=useCallback(()=>{
-    setBrowserClosing(true);
-    clearTimeout(browserTimer.current);
-    browserTimer.current=setTimeout(()=>{setBrowserOpen(false);setBrowserClosing(false);},motionTokens().exit);
-  },[]);
-  useEffect(()=>()=>clearTimeout(browserTimer.current),[]);
   const terminalTimer=useRef<ReturnType<typeof setTimeout>>(undefined);
   const closeTerminal=useCallback(()=>{
     setTerminalClosing(true);
@@ -245,7 +235,6 @@ export function Composer({sessionFile}:{sessionFile:string}){
         <button className={`ct-btn bang mode-${draft.bang}`} id="btn-bang" aria-label="切换指令模式" title="指令模式：! 输出喂模型 / !! 只记日志" onClick={()=>{update({bang:draft.bang===0?1:draft.bang===1?2:0});input.current?.focus();}}><Icon slot={`bang.m${draft.bang}`}/></button>
         <button className="ct-btn plan-btn" id="btn-plan" aria-label="计划模式" aria-pressed={plan} title="计划模式 (Alt+P)" onClick={()=>send({type:"plan-mode"})}><Icon slot={plan?"ui.planOn":"ui.planOff"}/></button>
         <div className="ct-cell"><button className="ct-btn" id="btn-terminals" aria-label="持久终端" aria-expanded={popup==="terminal"} onClick={()=>toggle("terminal")}><Icon slot="terminal"/>{terminals.length>0&&<small>{terminals.length}</small>}</button></div>
-        {!pluginBrowser&&<div className="ct-cell"><button className="ct-btn" id="btn-browser" aria-label="浏览器" aria-expanded={browserOpen} onClick={()=>setBrowserOpen(true)}><Icon slot="ui.globe"/></button></div>}
         <span className="plugin-wide-only"><PluginSlot slot="composer" iconOnly className="ct-btn plugin-slot-btn"/></span>
         <span className="spacer"/>
         <div className="ct-cell"><button className="ct-btn" id="btn-perm" aria-label="权限模式" aria-expanded={popup==="perm"} title="权限模式 (Shift+Tab 轮换)" onClick={()=>toggle("perm")}><span className="perm-ic"><Icon slot={`permModes.${permission}`} className="ic on"/></span></button></div>
@@ -267,6 +256,5 @@ export function Composer({sessionFile}:{sessionFile:string}){
     </div>
     {dragging&&<ScreenLayer className="drop-veil" role="status"><Icon slot="ui.attach"/>松开以添加文件</ScreenLayer>}
     {terminalOpen&&<TerminalPanel closing={terminalClosing} close={closeTerminal}/>}
-    {browserOpen&&<BrowserPanel closing={browserClosing} close={closeBrowser}/>}
   </footer>;
 }
