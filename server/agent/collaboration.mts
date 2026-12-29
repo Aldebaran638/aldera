@@ -42,6 +42,8 @@ import { feedbackNotice, lastNoticeState, planNotice, type RuntimeNotice } from 
 import { mobileQuestionAction } from "./question-action.mts";
 import { browserHost } from "../browser/browser.mts";
 import { browserActions } from "../browser/browser-tools.mts";
+import { plugins } from "../plugins/runtime.mts";
+import { pluginActions } from "./plugin-actions.mts";
 
 const NOTIFICATION = "terminal-command-finished";
 const PERMISSION_ENTRY = "mobile-permission-request";
@@ -338,7 +340,10 @@ export class MobileCollaboration {
 	onModelChanged?: () => Promise<void>;
 	private readonly agentDir: string;
 
-	constructor(agentDir: string, getSend: () => UiSend) {
+	private readonly pluginAccess: typeof plugins.access;
+
+	constructor(agentDir: string, getSend: () => UiSend, pluginAccess = plugins.access) {
+		this.pluginAccess = pluginAccess;
 		this.agentDir = agentDir;
 		this.getSend = getSend;
 		this.ui = new MobileUIContext(getSend);
@@ -488,6 +493,17 @@ export class MobileCollaboration {
 		// Existing plan records remain reviewable, but new Mobile proposals use the board.
 		const drafts = taskDraftAction(session, this.checklist, this.collaboration);
 		const editor = this.checklist.attach(session);
+		const queueApproval = (tool: string, input: Record<string, unknown>, signal?: AbortSignal) => {
+			const task = this.approvals.then(() => this.approve(session, projectRoot, tool, input, signal));
+			this.approvals = task.catch(() => undefined);
+			return task;
+		};
+		const extensions = pluginActions(session, {
+			principal: this.agentDir, access: this.pluginAccess,
+			current: () => this.session === session && !this.leaving && !handoff.frozen && !handoff.owns(session),
+			planning: () => this.collaboration.active,
+			approve: (action, input, signal) => queueApproval("tool_use", { action, input }, signal),
+		});
 		const actions = new Map<string, ToolUseAction>([
 			...terminalActions,
 			...browserToolActions,
@@ -519,6 +535,7 @@ export class MobileCollaboration {
 		// Keep feedback.submit declared for the whole session; the switch reaches the model as a tail notice
 		// and is enforced at execution time so the tool table never changes mid-session.
 		actions.set("feedback.submit", feedbackSubmitAction(session));
+		for (const [name, extension] of extensions) actions.set(name, extension);
 		const hooks = {
 			// The intro line comes from the prompt layers; an edit applies when the session is next opened.
 			tool: createToolUse(actions, promptText("tool-use-intro", promptTexts(projectRoot)) || undefined),
@@ -527,9 +544,12 @@ export class MobileCollaboration {
 				// tool_use would, instead of opening an approval dialog for a verb that cannot run anyway.
 				if (tool === "tool_use" && typeof input.action === "string" && !actions.has(input.action))
 					return Promise.resolve(`Unknown tool_use action: ${input.action}. Available actions: ${[...actions.keys()].join(", ")}`);
-				const task = this.approvals.then(() => this.approve(session, projectRoot, tool, input, signal));
-				this.approvals = task.catch(() => undefined);
-				return task;
+				// Plugin execution owns the approval wait so revocation cancels the dialog and
+				// direct invocations cannot bypass it. Never approve twice for the same call.
+				if (tool === "tool_use" && typeof input.action === "string" && extensions.has(input.action)) {
+					return Promise.resolve(this.collaboration.active ? "Plan mode blocks plugin actions" : undefined);
+				}
+				return queueApproval(tool, input, signal);
 			},
 			takeNotice: () => this.composeNotice(session),
 			// Resolved per request: an edit in the prompt manager applies to the next turn, no restart.
