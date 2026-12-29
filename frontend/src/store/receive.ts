@@ -99,13 +99,32 @@ export function receive(message:ServerMessage) {
       break;
     }
     case "browser-state":{
-      useOverlayStore.setState({browserPages:message.pages,browserActiveId:message.activeId,browserController:message.controller});break;
+      useOverlayStore.setState(s=>({browserFrame:s.browserActiveId===message.activeId?s.browserFrame:undefined,browserError:undefined,browserPages:message.pages,browserActiveId:message.activeId,browserController:message.controller}));break;
     }
     case "browser-frame":{
-      useOverlayStore.setState({browserFrame:message.data,browserError:undefined});break;
+      if(message.pageId===useOverlayStore.getState().browserActiveId){
+        useOverlayStore.setState({browserFrame:message.data});
+        window.dispatchEvent(new CustomEvent('pi-browser-fields',{detail:message.fields??[]}));
+      }break;
+    }
+    case "browser-transfer":{
+      const overlay=useOverlayStore.getState();
+      if(overlay.browserController!=="self")break;
+      const event=message.event;
+      if(event.kind==="error")useOverlayStore.setState({browserError:event.message});
+      else if(event.kind==="choose"&&message.id===overlay.browserActiveId)window.dispatchEvent(new CustomEvent("pi-browser-choose",{detail:event.ticket}));
+      else if(event.kind==="download"){
+        const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(event.data),c=>c.charCodeAt(0))],{type:"application/octet-stream"}));
+        const a=document.createElement("a");a.href=url;a.download=event.name;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+      }
+      break;
     }
     case "browser-result":{
-      if(message.text!==undefined) void navigator.clipboard?.writeText(message.text);
+      const overlay=useOverlayStore.getState();
+      if(message.text!==undefined&&overlay.browserController==="self"&&message.id===overlay.browserActiveId){
+        if(!message.text||!navigator.clipboard)useOverlayStore.setState({browserError:message.text?"剪贴板不可用":"请先选择文字"});
+        else void navigator.clipboard.writeText(message.text).catch(()=>useOverlayStore.setState({browserError:"请允许访问剪贴板"}));
+      }
       if(!message.ok)useOverlayStore.setState({browserError:message.error??"浏览器操作失败"});
       break;
     }

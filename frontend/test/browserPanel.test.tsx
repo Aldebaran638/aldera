@@ -33,19 +33,19 @@ describe("浏览器面板", () => {
 		expect(sent.filter(m => (m as { type: string }).type === "browser-input")).toEqual([]);
 	});
 	test("接管后标签可切换，旁观标签只读", () => {
-		setup("client-1");
+		setup("self");
 		fireEvent.click(screen.getByRole("button", {name: "Ex"}));
 		expect(sent).toContainEqual({type: "browser-activate", id: "p2"});
 		cleanup(); sent.length = 0;
 		setup("ai");
-		expect(screen.queryByRole("button", {name: "Ex"})).toBeNull();
+		expect(screen.getByRole("button", {name: "Ex"}).hasAttribute("disabled")).toBe(true);
 	});
 	test("点接管发 takeover，接管后全屏且直接把画面点击交给浏览器", () => {
 		const view = setup("ai");
 		fireEvent.click(screen.getByText("接管"));
 		expect(sent).toContainEqual({ type: "browser-takeover" });
 		view.unmount();
-		setup("client-1");
+		setup("self");
 		expect(screen.getByLabelText("你接管中")).not.toBeNull();
 		expect(screen.getByText("交还")).not.toBeNull();
 		const img = screen.getByAltText("浏览器实时画面");
@@ -61,12 +61,15 @@ describe("浏览器面板", () => {
 		fireEvent.click(screen.getByLabelText("关闭当前标签页"));
 		expect(sent).toContainEqual({type: "browser-human-close", id: "p1"});
 
-		fireEvent.keyDown(window, {key: "PageDown"});
-		expect(sent).toContainEqual({ type: "browser-input", kind: "key", key: "PageDown" });
-		fireEvent.keyDown(window, {key: "c", ctrlKey: true});
+		fireEvent.keyDown(screen.getByLabelText("网页键盘输入"), {key: "PageDown"});
+		expect(sent).toContainEqual({ type: "browser-input", id: "p1", kind: "key", key: "PageDown" });
+		fireEvent.keyDown(screen.getByLabelText("网页键盘输入"), {key: "c", ctrlKey: true});
 		expect(sent).toContainEqual({type: "browser-human-copy", id: "p1"});
+        expect(sent).not.toContainEqual(expect.objectContaining({kind:"key",key:"c"}));
+        fireEvent.paste(screen.getByLabelText("网页键盘输入"),{clipboardData:{getData:()=>"粘贴"}});
+        expect(sent).toContainEqual({type:"browser-input",id:"p1",kind:"text",text:"粘贴"});
 		const proxy = screen.getByLabelText("网页键盘输入");
 		fireEvent.input(proxy, {target: {value: "中文"}});
-		expect(sent).toContainEqual({ type: "browser-input", kind: "text", text: "中文" });
+		expect(sent).toContainEqual({ type: "browser-input", id: "p1", kind: "text", text: "中文" });
 	});
 });
