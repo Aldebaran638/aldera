@@ -60,7 +60,7 @@ export function useApplications():ApplicationsState{
   },[load]);
   const usable=catalog?.token===token?catalog:undefined;
   return {apps:usable?nativeApps.filter(app=>usable.apps.includes(app.screen)):undefined,
-    entries:online?usable?.entries:undefined,failed:usable?.failed===true,loaded:usable!==undefined,retry};
+    entries:usable?.entries,failed:usable?.failed===true,loaded:usable!==undefined,retry};
 }
 
 type Props={apps:ApplicationsState};

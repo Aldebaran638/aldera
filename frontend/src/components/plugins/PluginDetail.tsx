@@ -9,6 +9,7 @@ import {Icon} from "../common/Icon";
 import {IconButton} from "../common/IconButton";
 import {formatBytes,type PluginActionPayload,type PluginDetail as Detail} from "../../domain/plugins";
 import {PluginConnectForm} from "./PluginConnectForm";
+import {usePluginLayout} from "../../store/pluginLayout";
 
 const STATE_LABEL:Record<Detail["state"],string>={disabled:"未启动",starting:"启动中",ready:"运行中",offline:"离线",stopping:"正在停止"};
 const STATE_TONE:Record<Detail["state"],StatusTone>={disabled:"muted",starting:"warn",ready:"ok",offline:"err",stopping:"warn"};
@@ -18,6 +19,9 @@ export function PluginDetail({plugin,busy,onClose,onAction}:{plugin:Detail;busy:
   const [connect,setConnect]=useState(false);
   const [confirm,setConfirm]=useState<"uninstall"|"clear">();
   const [activityAction,setActivityAction]=useState<"disable"|"uninstall">();
+  const prefs=usePluginLayout(state=>state.prefs),order=usePluginLayout(state=>state.order),setPref=usePluginLayout(state=>state.setPref),move=usePluginLayout(state=>state.move);
+  const orderedEntries=plugin.entries.map((entry,index)=>({entry,index,key:`${plugin.id}.${entry.id}`}))
+    .sort((left,right)=>(order[left.key]??10000+left.index)-(order[right.key]??10000+right.index));
   useBackLayer({when:connect,onClose:()=>setConnect(false)});
   const run=async(payload:PluginActionPayload)=>{
     const ok=await onAction(payload);
@@ -38,10 +42,25 @@ export function PluginDetail({plugin,busy,onClose,onAction}:{plugin:Detail;busy:
       {plugin.missingEnvironment.length>0&&<ul className="plugin-issues" aria-label="缺失环境">{plugin.missingEnvironment.map(item=><li key={item.code}>{item.message}</li>)}</ul>}
       <p className="plugin-detail-meta">数据占用：{formatBytes(plugin.data.bytes)} · {plugin.data.files} 个文件</p>
       <section className="plugin-section"><h4>权限</h4>{plugin.permissions.length?<div className="plugin-chips">{plugin.permissions.map(item=><span className="plugin-chip" key={item}>{item}</span>)}</div>:<p className="muted">无额外权限</p>}</section>
-      <section className="plugin-section"><h4>提供的入口</h4>
-        {plugin.tools.length===0&&plugin.entries.length===0&&<p className="muted">没有声明工具或页面</p>}
-        {plugin.tools.map(tool=><p key={tool.id} className="plugin-decl"><strong>{tool.id}</strong><span>{tool.description}</span></p>)}
-        {plugin.entries.map(entry=><p key={entry.id} className="plugin-decl"><strong>{entry.title}</strong><span>{entry.slot} · {entry.id}</span></p>)}
+      <section className="plugin-section"><h4>AI 工具权限</h4>
+        {plugin.tools.length===0&&<p className="muted">没有声明 AI 工具</p>}
+        {plugin.tools.map(tool=><div key={tool.id} className="plugin-decl-row">
+          <div className="plugin-decl"><strong>{tool.id}</strong><span>{tool.description}{tool.permissions.length?` · 需要 ${tool.permissions.join("、")}`:""}</span></div>
+          <Button disabled={busy} onClick={()=>void onAction(tool.granted?{action:"revoke-tool",id:plugin.id,tool:tool.id}:{action:"grant-tool",id:plugin.id,tool:tool.id,approved:tool.permissions})}>{tool.granted?"撤销 AI 权限":"允许 AI 使用"}</Button>
+        </div>)}
+      </section>
+      <section className="plugin-section"><h4>页面与快捷入口</h4>
+        {plugin.entries.length===0&&<p className="muted">没有声明页面或快捷入口</p>}
+        {orderedEntries.map(({entry,index,key})=><div key={entry.id} className="plugin-decl-row">
+          <div className="plugin-decl"><strong>{entry.title}</strong><span>{entry.slot} · {entry.id}{entry.granted?" · 已授权":""}</span></div>
+          <div className="plugin-decl-controls">
+            <Button disabled={busy} onClick={()=>void onAction(entry.granted?{action:"revoke-entry",id:plugin.id,entry:entry.id}:{action:"grant-entry",id:plugin.id,entry:entry.id,approved:entry.permissions})}>{entry.granted?"撤下入口":"显示入口"}</Button>
+            <Button disabled={index===0} aria-label={`${entry.title} 上移`} onClick={()=>move(orderedEntries.map(item=>item.key),index,-1)}>上移</Button>
+            <Button disabled={index===orderedEntries.length-1} aria-label={`${entry.title} 下移`} onClick={()=>move(orderedEntries.map(item=>item.key),index,1)}>下移</Button>
+            <Button disabled={busy} onClick={()=>setPref(key,{hidden:!prefs[key]?.hidden})}>{prefs[key]?.hidden?"显示图标":"隐藏图标"}</Button>
+            {entry.slot==="composer"&&<Button disabled={busy} onClick={()=>setPref(key,{plus:!prefs[key]?.plus})}>{prefs[key]?.plus?"放回输入区":"收进加号"}</Button>}
+          </div>
+        </div>)}
       </section>
       {connect&&plugin.service.mode==="external"&&<PluginConnectForm id={plugin.id} disabled={busy} onSubmit={payload=>void onAction(payload).then(ok=>{if(ok)setConnect(false);})}/>}
       {plugin.activity.length>0&&<div className="plugin-warning" role="status">

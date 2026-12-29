@@ -8,8 +8,8 @@ export const pluginDetailSchema=z.object({
   id:z.string(),publisher:z.string(),name:z.string(),version:z.string(),digest:z.string(),
   permissions:z.array(permissionSchema),
   service:z.object({kind:z.string(),mode:z.enum(["managed","external"]),transport:z.enum(["socket","http"]),runtime:z.string(),realtime:z.boolean(),health:z.string(),entry:z.string().optional()}),
-  tools:z.array(z.object({id:z.string(),description:z.string(),effect:z.enum(["read","write"]),permissions:z.array(permissionSchema)})),
-  entries:z.array(z.object({id:z.string(),title:z.string(),slot:z.string(),page:z.string(),permissions:z.array(permissionSchema)})),
+  tools:z.array(z.object({id:z.string(),description:z.string(),effect:z.enum(["read","write"]),permissions:z.array(permissionSchema),granted:z.boolean()})),
+  entries:z.array(z.object({id:z.string(),title:z.string(),slot:z.string(),page:z.string(),permissions:z.array(permissionSchema),granted:z.boolean()})),
   state:pluginStateSchema,
   missingEnvironment:z.array(z.object({code:z.string(),message:z.string()})),
   data:z.object({bytes:z.number(),files:z.number()}),
@@ -31,7 +31,11 @@ export type PluginActionPayload=
   | {action:"connect";id:string;transport:"http";origin:string;token:string}
   | {action:"connect";id:string;transport:"socket";socketPath:string;token:string}
   | {action:"disable"|"uninstall";id:string;mode?:"safe"|"cancel"}
-  | {action:"start"|"probe"|"clear-data";id:string};
+  | {action:"start"|"probe"|"clear-data";id:string}
+  | {action:"grant-entry";id:string;entry:string;approved:string[]}
+  | {action:"revoke-entry";id:string;entry:string}
+  | {action:"grant-tool";id:string;tool:string;approved:string[]}
+  | {action:"revoke-tool";id:string;tool:string};
 
 export function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;

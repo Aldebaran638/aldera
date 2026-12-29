@@ -120,6 +120,20 @@ test("请求失败时保留上一次结果，并给出重试",async()=>{
   expect(calls).toBeGreaterThan(2);
 });
 
+test("短暂断线保留已加载的插件入口，不误报为未安装",async()=>{
+  vi.stubGlobal("fetch",async (url:string)=>{
+    if(url!=="/api/apps")throw Error("unexpected request");
+    return Response.json({apps:[],entries:[{plugin:"clock",entry:"page",title:"Clock 应用",slot:"apps"}]});
+  });
+  useAuthStore.setState({token:"fixture",connection:"online"});
+  navigate({screen:"home"});
+  render(<Fixture/>);
+  await screen.findByRole("button",{name:"Clock 应用"});
+  act(()=>{useAuthStore.setState({connection:"offline"});});
+  await Promise.resolve();
+  expect(screen.getByRole("button",{name:"Clock 应用"})).toBeTruthy();
+});
+
 test("首次就失败时给出可点的重试，而不是空白",async()=>{
   vi.stubGlobal("fetch",async (url:string)=>{ if(url!=="/api/apps")throw Error("unexpected");throw Error("network down"); });
   useAuthStore.setState({token:"fixture",connection:"online"});

@@ -7,7 +7,7 @@ export function useRequest<T>(load:(signal:AbortSignal)=>Promise<T>,revision=0,k
     // (that is what made every session change look like a whole-list refresh).
     setState(previous=>keepRows&&previous.data?{data:previous.data,loading:true}:{loading:true});
     void load(controller.signal).then(data=>{if(!controller.signal.aborted)setState({data,loading:false});},error=>{
-      if(!controller.signal.aborted)setState({error:error instanceof Error?error.message:String(error),loading:false});
+      if(!controller.signal.aborted)setState(previous=>({...(keepRows&&previous.data!==undefined?{data:previous.data}:{}),error:error instanceof Error?error.message:String(error),loading:false}));
     });
     return()=>controller.abort();
   },[load,revision,keepRows]);

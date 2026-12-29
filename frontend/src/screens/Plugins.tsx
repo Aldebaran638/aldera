@@ -30,9 +30,13 @@ export default function Plugins(){
   const [busy,setBusy]=useState(false);
   const [selected,setSelected]=useState<string>();
   useEffect(()=>{
+    if(selected&&data&&!data.plugins.some(plugin=>plugin.id===selected))setSelected(undefined);
+  },[selected,data]);
+  useEffect(()=>{
     const changed=()=>setRevision(value=>value+1);
     window.addEventListener("pi-plugins-changed",changed);
-    return ()=>window.removeEventListener("pi-plugins-changed",changed);
+    window.addEventListener("online",changed);
+    return ()=>{window.removeEventListener("pi-plugins-changed",changed);window.removeEventListener("online",changed);};
   },[]);
   const run=async(payload:PluginActionPayload)=>{
     setBusy(true);

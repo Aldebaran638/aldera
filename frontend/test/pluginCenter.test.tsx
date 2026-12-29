@@ -1,11 +1,12 @@
-import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import {afterEach,describe,expect,test,vi} from "vitest";
 import {resetRouteSnapshots} from "../src/store/routeSnapshot";
 import type {PluginDetail} from "../src/domain/plugins";
+import {usePluginLayout} from "../src/store/pluginLayout";
 
 const detail:PluginDetail={id:"clock",publisher:"example",name:"Clock",version:"1.0.0",digest:"a".repeat(64),permissions:["data:write"],
   service:{kind:"service",mode:"external",transport:"http",runtime:"remote",realtime:false,health:"/health"},
-  tools:[{id:"set",description:"Set clock",effect:"write",permissions:["data:write"]}],entries:[],
+  tools:[{id:"set",description:"Set clock",effect:"write",permissions:["data:write"],granted:false}],entries:[],
   state:"disabled",missingEnvironment:[{code:"not-connected",message:"还没有连接到已有服务"}],data:{bytes:2048,files:2},
   logs:[{at:"2026-12-30T00:00:00.000Z",level:"info",message:"已安装版本 1.0.0"}],activity:[],
   actions:[{kind:"connect",label:"连接已有服务"},{kind:"uninstall",label:"卸载并保留数据"}]};
@@ -18,7 +19,7 @@ vi.mock("../src/store/runtime",()=>({api:{
 }}));
 vi.mock("../src/store/stores",()=>({notify:vi.fn()}));
 const {default:Plugins}=await import("../src/screens/Plugins");
-afterEach(()=>{cleanup();resetRouteSnapshots();calls.length=0;list=[detail];vi.clearAllMocks();});
+afterEach(()=>{cleanup();resetRouteSnapshots();calls.length=0;list=[detail];usePluginLayout.setState({prefs:{},order:{}});vi.clearAllMocks();});
 
 describe("插件中心",()=>{
   test("已安装详情显示缺失环境、占用和日志，连接表单只提交一次",async()=>{
@@ -36,6 +37,32 @@ describe("插件中心",()=>{
     fireEvent.click(screen.getByRole("button",{name:"连接并检查"}));
     await waitFor(()=>expect(calls).toContainEqual({id:"clock",action:"connect",transport:"http",origin:"http://127.0.0.1:4321",token:"fixture-secret-token"}));
     expect(screen.getByRole("button",{name:"关闭插件详情"})).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"关闭插件详情"}));
+  });
+
+  test("AI 工具与页面入口分别授权/撤销，快捷图标可隐藏、收进加号与排序",async()=>{
+    const entries=[
+      {id:"compose",title:"输入入口",slot:"composer",page:"ui/clock.html",permissions:[],granted:false},
+      {id:"plus",title:"加号入口",slot:"composer",page:"ui/clock.html",permissions:[],granted:false},
+    ];
+    list=[{...detail,entries,actions:[...detail.actions]}];
+    render(<Plugins/>);
+    fireEvent.click(await screen.findByRole("button",{name:/Clock/}));
+    await screen.findByRole("dialog",{name:"插件 Clock"});
+    fireEvent.click(screen.getByRole("button",{name:"允许 AI 使用"}));
+    await waitFor(()=>expect(calls).toContainEqual({action:"grant-tool",id:"clock",tool:"set",approved:["data:write"]}));
+    const rowA=screen.getByText("输入入口").closest(".plugin-decl-row") as HTMLElement;
+    fireEvent.click(within(rowA).getByRole("button",{name:"显示入口"}));
+    await waitFor(()=>expect(calls).toContainEqual({action:"grant-entry",id:"clock",entry:"compose",approved:[]}));
+    fireEvent.click(within(rowA).getByRole("button",{name:"隐藏图标"}));
+    expect(usePluginLayout.getState().prefs["clock.compose"]).toEqual({hidden:true});
+    fireEvent.click(within(rowA).getByRole("button",{name:"显示图标"}));
+    fireEvent.click(within(rowA).getByRole("button",{name:"收进加号"}));
+    expect(usePluginLayout.getState().prefs["clock.compose"]).toEqual({plus:true});
+    fireEvent.click(within(rowA).getByRole("button",{name:"输入入口 下移"}));
+    expect(usePluginLayout.getState().order["clock.compose"]).toBe(1);
+    const rowB=screen.getByText("加号入口").closest(".plugin-decl-row") as HTMLElement;
+    expect(within(rowB).getByRole("button",{name:"加号入口 上移"})).toBeTruthy();
     fireEvent.click(screen.getByRole("button",{name:"关闭插件详情"}));
   });
 
