@@ -1,0 +1,96 @@
+// The host owns this private directory. A complete installation becomes visible in one rename.
+import fs from "node:fs";
+import path from "node:path";
+import { parseManifest } from "./manifest.mts";
+import { verifyPluginPackage } from "./package.mts";
+
+type Pin = Parameters<typeof verifyPluginPackage>[2];
+const directory = { mode: 0o700 };
+const exclusive = { mode: 0o600, flag: "wx" };
+
+export class PluginStore {
+	readonly root: string;
+
+	constructor(root: string) {
+		this.root = path.resolve(root);
+	}
+
+	install(source: string, bytes: Uint8Array, pin: Pin) {
+		const { manifest, files } = verifyPluginPackage(source, bytes, pin, this.list());
+		fs.mkdirSync(this.root, { ...directory, recursive: true });
+		checkDirectory(this.root);
+		const stage = fs.mkdtempSync(path.join(this.root, ".install-"));
+		try {
+			const version = path.join(stage, "versions", manifest.version);
+			fs.mkdirSync(version, { ...directory, recursive: true });
+			for (const [name, text] of files) {
+				const file = path.join(version, name);
+				fs.mkdirSync(path.dirname(file), { ...directory, recursive: true });
+				fs.writeFileSync(file, text, exclusive);
+			}
+			fs.mkdirSync(path.join(stage, "data"), directory);
+			fs.writeFileSync(path.join(stage, "bundle"), bytes, exclusive);
+			fs.writeFileSync(path.join(stage, "release.json"), JSON.stringify({
+				id: manifest.id, version: manifest.version, publisher: manifest.publisher, source, sha256: pin.sha256,
+			}), exclusive);
+			const destination = path.join(this.root, manifest.id);
+			if (fs.lstatSync(destination, { throwIfNoEntry: false })) throw new Error("Plugin destination occupied");
+			fs.renameSync(stage, destination);
+		} catch (error) {
+			fs.rmSync(stage, { recursive: true, force: true });
+			throw error;
+		}
+		return manifest;
+	}
+
+	list() {
+		if (!fs.lstatSync(this.root, { throwIfNoEntry: false })) return [];
+		checkDirectory(this.root);
+		return fs.readdirSync(this.root).filter(id => !id.startsWith(".")).map(id => {
+			const { versionDir } = this.location(id);
+			const manifest = parseManifest(JSON.parse(readPrivate(path.join(versionDir, "plugin.json")).toString()));
+			if (manifest.id !== id || manifest.version !== path.basename(versionDir)) throw new Error("Invalid installation");
+			return manifest;
+		});
+	}
+
+	open(id: string) {
+		const { base, pin, versionDir } = this.location(id);
+		const others = this.list().filter(m => m.id !== id);
+		const { manifest, files } = verifyPluginPackage(pin.source, readPrivate(path.join(base, "bundle")), pin, others);
+		for (const [name, text] of files) {
+			const file = path.join(versionDir, name);
+			checkDirectory(path.dirname(file));
+			if (!readPrivate(file).equals(Buffer.from(text))) throw new Error("Installed plugin changed");
+		}
+		const data = path.join(base, "data");
+		checkDirectory(data);
+		return { manifest, data, versionDir };
+	}
+
+	private location(id: string) {
+		if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) throw new Error("Invalid plugin id");
+		const base = path.join(this.root, id);
+		checkDirectory(this.root);
+		checkDirectory(base);
+		const pin: Pin = JSON.parse(readPrivate(path.join(base, "release.json")).toString());
+		if (pin.id !== id || typeof pin.version !== "string" || !/^\d+\.\d+\.\d+$/.test(pin.version) || typeof pin.source !== "string") {
+			throw new Error("Invalid release record");
+		}
+		checkDirectory(path.join(base, "versions"));
+		const versionDir = path.join(base, "versions", pin.version);
+		checkDirectory(versionDir);
+		return { base, pin, versionDir };
+	}
+}
+
+function checkDirectory(dir: string) {
+	const stat = fs.lstatSync(dir);
+	if (!stat.isDirectory() || (stat.mode & 0o077) || stat.uid !== process.getuid?.()) throw new Error("Unsafe plugin directory");
+}
+
+function readPrivate(file: string) {
+	const stat = fs.lstatSync(file);
+	if (!stat.isFile() || stat.size > 4194304 || (stat.mode & 0o077) || stat.uid !== process.getuid?.()) throw new Error("Unsafe plugin file");
+	return fs.readFileSync(file);
+}
