@@ -24,7 +24,7 @@ export function SidebarSessionRow({row, subtitle, fallbackCwd}: {row: SessionRow
     </button>
     <span className="sidebar-session-meta">
       <PendingDetails pending={pending} onOpen={open}/>
-      <SessionMarks hideBadge phase={phase}/>
+      <SessionMarks hideBadge phase={phase} pending={pending}/>
     </span>
   </div>;
 }

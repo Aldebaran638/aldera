@@ -59,18 +59,30 @@ describe("会话卡",()=>{
       row({path:"/repo/new.jsonl",name:"新空闲",modified:"2026-01-03T00:00:00.000Z"}),
       row({path:"/repo/run.jsonl",name:"旧运行",modified:"2025-01-01T00:00:00.000Z"}),
       row({path:"/repo/wait.jsonl",name:"旧待办",modified:"2025-01-02T00:00:00.000Z"}),
+      row({path:"/repo/block.jsonl",name:"旧阻塞",modified:"2024-01-02T00:00:00.000Z"}),
     ]});
     useNavigationStore.setState({statuses:{
       "/repo/run.jsonl":{phase:"running",running:true},
       "/repo/wait.jsonl":{phase:"ended",running:false,pending:{questions:1,dialogs:0,queue:0,blocked:0}},
+      "/repo/block.jsonl":{phase:"running",running:true,pending:{questions:0,dialogs:1,queue:0,blocked:0}},
     }});
     const {container}=render(<SessionList cwd="/repo"/>);
     await screen.findByText("旧运行");
-    expect([...container.querySelectorAll(".session-row strong")].map(node=>node.textContent)).toEqual(["旧运行","旧待办","新空闲"]);
+    expect([...container.querySelectorAll(".session-row strong")].map(node=>node.textContent)).toEqual(["旧运行","旧阻塞","旧待办","新空闲"]);
+    expect(container.querySelector('.session-row[data-path="/repo/block.jsonl"] .ui-dot')?.getAttribute("aria-label")).toBe("阻塞");
     container.querySelectorAll<HTMLButtonElement>(".segmented-item")[1]!.click();
     await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(1));
     expect(container.textContent).toContain("旧运行");
+    expect(container.textContent).not.toContain("旧阻塞");
     expect(container.textContent).not.toContain("新空闲");
+    container.querySelectorAll<HTMLButtonElement>(".segmented-item")[2]!.click();
+    await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(1));
+    expect(container.textContent).toContain("旧阻塞");
+    expect(container.textContent).not.toContain("旧运行");
+    container.querySelectorAll<HTMLButtonElement>(".segmented-item")[3]!.click();
+    await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(2));
+    expect(container.textContent).toContain("旧待办");
+    expect(container.textContent).toContain("新空闲");
   });
   test("点会话卡跳到该会话",async()=>{
     mocks.sessions.mockResolvedValue({sessions:[row({path:"/repo/e.jsonl",name:"可点"})]});

@@ -16,6 +16,10 @@ export function sessionRunning(row: SessionRow, statuses: Record<string, Session
   const live=statuses[row.path];
   return live ? live.running || live.phase === "running" : row.running || row.phase === "running";
 }
+export function sessionBlocked(row: SessionRow, statuses: Record<string, SessionStatus>): boolean {
+  const pending=statuses[row.path]?.pending ?? row.pending;
+  return (pending?.dialogs ?? 0) > 0;
+}
 function pendingActive(pending?: SessionPending): boolean {
   return (pending?.questions ?? 0)+(pending?.dialogs ?? 0)+(pending?.queue ?? 0)+(pending?.blocked ?? 0)+(pending?.reviews ?? 0)>0;
 }
@@ -51,7 +55,7 @@ export function SessionCard({row,fallback,compact=false}:{row:SessionRow;fallbac
 
 export function SessionList({cwd,compact=false}:{cwd?:string;compact?:boolean}){
   const revision=useNavigationStore(s=>s.listRevision),active=useChatStore(s=>s.session),statuses=useNavigationStore(s=>s.statuses);
-  const [filter,setFilter]=useState<"all"|"running"|"idle">("all");
+  const [filter,setFilter]=useState<"all"|"running"|"blocked"|"idle">("all");
   const loader=useCallback((signal:AbortSignal)=>api.sessions(cwd,signal),[cwd]);
   const {data,error,loading}=useRequest(loader,revision);
   const rows=data?.sessions??[];
@@ -65,13 +69,15 @@ export function SessionList({cwd,compact=false}:{cwd?:string;compact?:boolean}){
   const sorted=sortSessionRows(display,statuses);
   const groups=new Map<string,SessionRow[]>();
   if(!cwd)for(const row of sorted){const dir=row.cwd||"未知目录";const group=groups.get(dir)??[];group.push(row);groups.set(dir,group);}
-  const shown=compact||filter==="all"?sorted:sorted.filter(row=>filter==="running"?sessionRunning(row,statuses):!sessionRunning(row,statuses));
-  const countOf=(kind:"all"|"running"|"idle")=>kind==="all"?sorted.length:sorted.filter(row=>kind==="running"?sessionRunning(row,statuses):!sessionRunning(row,statuses)).length;
+  const groupOf=(row:SessionRow):"blocked"|"running"|"idle"=>sessionBlocked(row,statuses)?"blocked":sessionRunning(row,statuses)?"running":"idle";
+  const shown=compact||filter==="all"?sorted:sorted.filter(row=>groupOf(row)===filter);
+  const countOf=(kind:"all"|"running"|"blocked"|"idle")=>kind==="all"?sorted.length:sorted.filter(row=>groupOf(row)===kind).length;
   return <div className={compact?"sidebar-sessions":"sessions-body"}>
     {cwd&&<div className="page-actions"><button className="ui-btn primary" disabled={pending||connection!=="online"} onClick={()=>newSession(cwd)}>新会话</button></div>}
     {!compact&&<SegmentedControl label="会话筛选" value={filter} onChange={setFilter} options={[
       {value:"all",text:"全部",count:countOf("all")},
       {value:"running",text:"运行中",count:countOf("running")},
+      {value:"blocked",text:"阻塞",count:countOf("blocked")},
       {value:"idle",text:"空闲",count:countOf("idle")},
     ]}/>}
     <Status loading={loading} error={error}/>{data&&!display.length&&<p className="muted">这里还没有会话。</p>}{!compact&&display.length>0&&!shown.length&&<p className="muted">这一档暂时没有会话。</p>}

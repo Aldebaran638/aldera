@@ -32,6 +32,14 @@ beforeEach(()=>{
 afterEach(cleanup);
 
 describe("会话行标记",()=>{
+  test("前台审批/问题等待时色点显示阻塞态，仍保留待处理数量",()=>{
+    const {container}=render(<SessionMarks phase="running" pending={{questions:0,dialogs:1,queue:0,blocked:0}}/>);
+    const dot=container.querySelector('.ui-dot');
+    expect(dot?.getAttribute('aria-label')).toBe('阻塞');
+    expect(dot?.className).toContain('ui-tone-warn');
+    expect(container.querySelector('.row-pending')?.textContent).toBe('1');
+  });
+
   test("三种运行态只用色点表达（不重复文字标签），无障碍标签仍在",()=>{
     const {container}=render(<>
       <SessionMarks phase="running"/>

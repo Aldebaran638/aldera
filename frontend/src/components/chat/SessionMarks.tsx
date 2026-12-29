@@ -59,9 +59,12 @@ export function PendingDetails({pending, onOpen}: {pending?: SessionPending; onO
 /** Counts only say how many things wait on the user; the labels stay short so rows never grow. */
 export function SessionMarks({phase, pending, hideBadge = false}: {phase: SessionPhase; pending?: SessionPending; hideBadge?: boolean}) {
   const count = pendingTotal(pending);
-  // 运行态只用色点表达（颜色 + 呼吸）；不再并排再来一个「运行中/已结束」文字标签。
+  const blocked = (pending?.dialogs ?? 0) > 0;
+  // 前台审批/问题等待用户时，色点改为阻塞态；仍保留待处理数量徽标。
+  const tone: StatusTone = blocked ? "warn" : PHASE_TONE[phase];
+  const label = blocked ? "阻塞" : PHASE_LABEL[phase];
   return <span className="row-marks">
-    <StatusDot tone={PHASE_TONE[phase]} pulse={phase === "running"} label={PHASE_LABEL[phase]}/>
+    <StatusDot tone={tone} pulse={!blocked && phase === "running"} label={label}/>
     {!hideBadge && pending && count > 0 && <StatusBadge tone={urgentPending(pending) ? "warn" : "active"} className="row-pending" label={`待处理 ${count} 项`}>{count > 99 ? "99+" : count}</StatusBadge>}
   </span>;
 }
