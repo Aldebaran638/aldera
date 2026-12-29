@@ -25,7 +25,7 @@ for (const transport of ["socket", "http"] as const) {
 		assert.equal(await runtime.probe(clock.id), false);
 		assert.equal(fs.readFileSync(file, "utf8"), "saved");
 		await runtime.enable(clock.id, binding);
-		assert.equal(runtime.status()[0].state, "ready");
+		assert.equal(runtime.status().find(item => item.id === "clock")?.state, "ready");
 	});
 }
 
@@ -70,6 +70,6 @@ test("external stays running through failures, recovery and disable; managed cra
 	await runtime.disable("clock");
 	assert.ok(runtime.details().find(item => item.id === "clock")?.actions.some(action => action.kind === "reconnect"));
 	await runtime.reconnect("clock");
-	assert.equal(runtime.status()[0].state, "ready");
+	assert.equal(runtime.status().find(item => item.id === "clock")?.state, "ready");
 	await runtime.disable("clock");
 });
