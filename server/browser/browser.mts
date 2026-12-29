@@ -402,8 +402,8 @@ export class BrowserHost {
 		return this.state(sessionId);
 	}
 
-	release(sessionId: string, clientId: string) {
-		if (this.controllers.get(sessionId) !== clientId) throw new Error("不是当前接管者");
+	release(sessionId: string, _clientId: string) {
+		if (!this.controllers.has(sessionId)) return this.state(sessionId);
 		this.controllers.delete(sessionId);
 		this.push(sessionId);
 		return this.state(sessionId);
