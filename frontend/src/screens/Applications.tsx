@@ -1,33 +1,14 @@
-import {lazy,Suspense,useCallback,useEffect,useRef,useState,type ComponentType,type LazyExoticComponent} from "react";
+import {Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {api,navigate} from "../store/runtime";
 import {useAuthStore} from "../store/stores";
 import {SidebarSection} from "../components/navigation/SidebarLists";
-import {containerTarget} from "../domain/container";
 import {Button} from "../components/common/Controls";
-import {Icon, type IconSlot} from "../components/common/Icon";
+import {Icon} from "../components/common/Icon";
 import {PageStage} from "../components/layout/PageStage";
+import {GROUP_TITLES,nativeApps,type NativeApp,type NativeAppGroup} from "../native/registry";
 
-const modules=import.meta.glob<{default:ComponentType}>("./*.tsx");
-// 侧栏应用按三组分栏：工作台（每天要用的入口）/ 能力与观测（看状态与配置）/ 运维与系统（改环境）。
-type AppGroup="work"|"observe"|"ops";
-const GROUP_TITLES:Record<AppGroup,string>={work:"工作台",observe:"能力与观测",ops:"运维与系统"};
-type App=
-  | {screen:"cockpit"|"qwen"|"opencode-go"|"prompts"|"network"|"requests"|"skills"|"feedback"|"lab";name:string;icon:IconSlot;kind:"page";Page:LazyExoticComponent<ComponentType>;group:AppGroup}
-  | {screen:"container";name:string;icon:IconSlot;kind:"target";target:{cwd:string;sessionFile:string};group:AppGroup};
-const registry:App[]=[
-  {screen:"lab",name:"AI 实验室",icon:"ui.lab",kind:"page",Page:lazy(modules["./Lab.tsx"]!),group:"work"},
-  {screen:"cockpit",name:"Cockpit",icon:"ui.cockpit",kind:"page",Page:lazy(modules["./Cockpit.tsx"]!),group:"work"},
-  {screen:"qwen",name:"用量与观测",icon:"ui.usage",kind:"page",Page:lazy(modules["./AiUsage.tsx"]!),group:"observe"},
-  {screen:"prompts",name:"来源总览",icon:"ui.sources",kind:"page",Page:lazy(modules["./PromptSources.tsx"]!),group:"observe"},
-  {screen:"skills",name:"Skill 管理",icon:"ui.skills",kind:"page",Page:lazy(modules["./Skills.tsx"]!),group:"observe"},
-  {screen:"network",name:"网络规则",icon:"ui.network",kind:"page",Page:lazy(modules["./NetworkRules.tsx"]!),group:"ops"},
-  {screen:"requests",name:"请求检查",icon:"ui.requests",kind:"page",Page:lazy(modules["./RequestInspect.tsx"]!),group:"observe"},
-  {screen:"feedback",name:"工具反馈",icon:"ui.feedback",kind:"page",Page:lazy(modules["./Feedback.tsx"]!),group:"observe"},
-  // The dev container opens the normal chat screen on its own target; it never creates a host session.
-  {screen:"container",name:"开发容器",icon:"ui.container",kind:"target",target:containerTarget,group:"work"},
-];
 export interface ApplicationsState {
-  apps: App[] | undefined;
+  apps: NativeApp[] | undefined;
   /** True when the last attempt failed; the previous list stays visible instead of vanishing. */
   failed: boolean;
   /** True once a response (even an empty one) has arrived, so "nothing" can be told from "not yet". */
@@ -69,7 +50,7 @@ export function useApplications():ApplicationsState{
     return ()=>{document.removeEventListener("visibilitychange",onVisible);window.removeEventListener("online",onOnline);};
   },[load]);
   const usable=catalog?.token===token?catalog:undefined;
-  return {apps:usable?registry.filter(app=>usable.apps.includes(app.screen)):undefined,
+  return {apps:usable?nativeApps.filter(app=>usable.apps.includes(app.screen)):undefined,
     failed:usable?.failed===true,loaded:usable!==undefined,retry};
 }
 
@@ -81,7 +62,7 @@ export function AppLinks({apps}:Props){
       ? <Button type="button" onClick={apps.retry}>{apps.failed?"加载失败 · 重试":"没有可用应用 · 重试"}</Button>
       : null)
     : <>
-      {(Object.keys(GROUP_TITLES) as AppGroup[]).map(group=>{
+      {(Object.keys(GROUP_TITLES) as NativeAppGroup[]).map(group=>{
         const list=apps.apps!.filter(app=>app.group===group);
         if(!list.length)return null;
         return <div className="sidebar-group" key={group}>
