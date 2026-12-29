@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import {BrowserFiles,type Transfer} from "./files.mts";
 import { WebSocket } from "ws";
 
 export interface BrowserPageInfo { id: string; url: string; title: string; active: boolean; favicon?: string }
@@ -35,6 +36,30 @@ export const browserProfileDir = () =>
 
 export class BrowserHost {
 	private child?: ChildProcess;
+    onTransfer?: (session:string,client:string,id:string,event:Transfer)=>void;
+    private files=new BrowserFiles(p=>this.pages.get(p.id)===p?this.controllers.get(p.sessionId):undefined,
+        (p,client,event)=>this.onTransfer?.(p.sessionId,client,p.id,event));
+
+    async upload(session:string,client:string,id:string,ticket:string,name:string,data:string){
+        this.assertController(session,client);
+        const p=this.page(session,id);
+        if(this.activeBySession.get(session)!==id)throw Error('标签页已切换');
+        await this.files.upload(p,client,ticket,name,data,(backendNodeId,file)=>this.send('DOM.setFileInputFiles',{backendNodeId,files:[file]},p.cdp));
+    }
+
+    private async popup(parent:PageEntry,targetId:string){
+        const {sessionId:cdp}=await this.send('Target.attachToTarget',{targetId,flatten:true});
+        await this.applyMobile(cdp);
+        await this.send('Page.enable',{},cdp);
+        const url=String(await this.send('Page.getFrameTree',{},cdp).then(t=>t.frameTree.frame.url));
+        if(!this.pages.has(parent.id))return;
+        const sessionId=parent.sessionId;
+        const p:PageEntry={id:randomUUID(),sessionId,targetId,cdp,url,title:''};
+        p.title=String(await this.evaluate(p,'document.title').catch(()=>''));
+        this.pages.set(p.id,p);
+        this.activeBySession.set(sessionId,p.id);
+        this.saveState();this.push(sessionId);
+    }
 	private socket?: WebSocket;
 	private seq = 0;
 	private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
@@ -66,7 +91,28 @@ export class BrowserHost {
 		socket.on("message", (data) => {
 			let msg: any;
 			try { msg = JSON.parse(String(data)); } catch { return; }
-			if (msg.id && this.pending.has(msg.id)) {
+			if (msg.method) {
+                const info=msg.params?.targetInfo;
+                const p=[...this.pages.values()].find(p=>p.cdp===msg.sessionId||p.targetId===(info?.targetId??msg.params?.targetId));
+                if(msg.method==='Target.targetCreated'&&info?.type==='page'&&info.openerId){
+                    const parent=[...this.pages.values()].find(t=>t.targetId===info.openerId);
+                    if(parent)void this.popup(parent,info.targetId).catch(()=>{});
+                }else if(msg.method==='Target.targetDestroyed'&&p){
+                    setTimeout(()=>{if(socket.readyState===WebSocket.OPEN&&this.pages.get(p.id)===p){this.removePage(p);this.saveState();this.push(p.sessionId)}},1000).unref();
+                }else if(msg.method==='Target.targetInfoChanged'&&p&&info.url&&(p.url!==info.url||p.title!==info.title)){
+                    p.url=info.url;p.title=info.title;this.saveState();this.push(p.sessionId);
+                }else if(msg.method==='Page.fileChooserOpened'&&p)this.files.choose(p,msg.params.backendNodeId);
+                else if(msg.method==='Page.frameNavigated'&&p&&!msg.params.frame.parentId)this.files.clear(p);
+                else if(msg.method==='Browser.downloadWillBegin'){
+                    const page=[...this.pages.values()].find(t=>t.targetId===msg.params.frameId);
+                    if(page)this.files.begin(page,msg.params.guid,msg.params.suggestedFilename);
+                }else if(msg.method==='Browser.downloadProgress'){
+                    const {guid,state,receivedBytes}=msg.params;
+                    void this.files.progress(guid,state,receivedBytes,()=>this.send('Browser.cancelDownload',{guid})).catch(()=>{});
+                }
+                return;
+            }
+            if (msg.id && this.pending.has(msg.id)) {
 				const entry = this.pending.get(msg.id)!;
 				this.pending.delete(msg.id);
 				if (msg.error) entry.reject(new Error(msg.error.message ?? "CDP 命令失败"));
@@ -78,7 +124,8 @@ export class BrowserHost {
 			socket.once("open", resolve);
 			socket.once("error", () => reject(new Error("Chromium DevTools 连接失败")));
 		});
-		const saved = this.loadState();
+		await this.send('Browser.setDownloadBehavior',{behavior:'allowAndName',downloadPath:await this.files.start(),eventsEnabled:true});
+        const saved = this.loadState();
 		const savedByTarget = new Map((saved?.pages ?? []).map((p) => [p.targetId, p]));
 		if (mode === "adopt") {
 			const { targetInfos } = await this.send("Target.getTargets").catch(() => ({ targetInfos: [] as any[] }));
@@ -88,7 +135,8 @@ export class BrowserHost {
 				if (!prev) { await this.send("Target.closeTarget", { targetId: t.targetId }).catch(() => {}); continue; }
 				const attached = await this.send("Target.attachToTarget", { targetId: t.targetId, flatten: true }).catch(() => undefined);
 				if (!attached?.sessionId) continue;
-				await this.send("Page.enable", {}, attached.sessionId).catch(() => {});
+				await this.applyMobile(attached.sessionId);
+                await this.send("Page.enable", {}, attached.sessionId).catch(() => {});
 				await this.send("Runtime.enable", {}, attached.sessionId).catch(() => {});
 				this.pages.set(prev.id, {
 					id: prev.id, sessionId: prev.sessionId, targetId: t.targetId, cdp: attached.sessionId,
@@ -109,9 +157,12 @@ export class BrowserHost {
 				if (saved?.active?.[entry.sessionId] === entry.id) this.activeBySession.set(entry.sessionId, entry.id);
 			}
 		}
-	}
+        await this.send('Target.setDiscoverTargets',{discover:true});
+        this.saveState();
+    }
 
-	private async applyMobile(cdp: string) {
+    private async applyMobile(cdp: string) {
+        await this.send('Page.setInterceptFileChooserDialog',{enabled:true},cdp);
 		await this.send("Emulation.setDeviceMetricsOverride", { width: VIEW_W, height: VIEW_H, deviceScaleFactor: 2, mobile: true }, cdp).catch(() => {});
 		await this.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36", platform: "Android" }, cdp).catch(() => {});
 	}
@@ -257,14 +308,20 @@ export class BrowserHost {
 
 	private async closePage(sessionId: string, pageId?: string) {
 		const entry = this.page(sessionId, pageId);
-		this.pages.delete(entry.id);
+		this.removePage(entry);
+        if (!this.fake) await this.send("Target.closeTarget", { targetId: entry.targetId }).catch(() => {});
+        this.saveState();this.push(sessionId);
+    }
+
+    private removePage(entry:PageEntry){
+        this.files.clear(entry);
+        const sessionId=entry.sessionId;
+        this.pages.delete(entry.id);
 		if (this.activeBySession.get(sessionId) === entry.id) {
 			const rest = [...this.pages.values()].filter((p) => p.sessionId === sessionId).at(-1);
 			if (rest) this.activeBySession.set(sessionId, rest.id); else this.activeBySession.delete(sessionId);
 		}
-		if (!this.fake) await this.send("Target.closeTarget", { targetId: entry.targetId }).catch(() => {});
-		this.saveState();
-		this.push(sessionId);
+
 	}
 
 	activateSync(sessionId: string, pageId: string, clientId?: string) {
@@ -420,6 +477,7 @@ export class BrowserHost {
 	release(sessionId: string, _clientId: string) {
 		if (!this.controllers.has(sessionId)) return this.state(sessionId);
 		this.assertController(sessionId, _clientId);
+		for (const p of this.pages.values()) if(p.sessionId===sessionId)this.files.clear(p);
 		this.controllers.delete(sessionId);
 		this.push(sessionId);
 		return this.state(sessionId);
@@ -482,13 +540,21 @@ export class BrowserHost {
 	disconnect(clientId: string) {
 		for (const [sessionId, owner] of this.controllers) {
 			if (owner !== clientId) continue;
-			this.controllers.delete(sessionId);
-			this.push(sessionId);
+			this.release(sessionId,clientId);
 		}
 	}
 
 	/** One jpeg frame of the session's active page, or null if none. */
-	async frame(sessionId: string): Promise<string | null> {
+	// Return only normalized geometry so touch can synchronously summon the local IME.
+    async fields(sessionId:string,clientId:string,id:string){
+        if(this.controllers.get(sessionId)!==clientId||this.activeBySession.get(sessionId)!==id)return [];
+        const entry=this.page(sessionId,id);
+        return this.evaluate(entry,`Array.from(document.querySelectorAll('input,textarea,[contenteditable=true]')).filter(el=>
+            !el.disabled&&!el.readOnly&&(el.isContentEditable||el.tagName==='TEXTAREA'||['text','number','email','tel','password','url','search'].includes(el.type))
+        ).map(el=>el.getBoundingClientRect()).filter(r=>r.width&&r.height&&r.bottom>0&&r.top<innerHeight).slice(0,128).map(r=>[r.left/innerWidth,r.top/innerHeight,r.right/innerWidth,r.bottom/innerHeight])`).catch(()=>[]);
+    }
+
+    async frame(sessionId: string): Promise<string | null> {
 		const id = this.activeBySession.get(sessionId);
 		const entry = id ? this.pages.get(id) : undefined;
 		if (!entry || this.fake) return null;
@@ -514,7 +580,7 @@ export class BrowserHost {
 			await this.mouse(entry, "mousePressed", x, y, input.button ?? "left", 1);
 			await this.mouse(entry, "mouseReleased", x, y, input.button ?? "left", 1);
 		} else if (input.kind === "wheel") {
-			await this.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: VIEW_W / 2, y: VIEW_H / 2, deltaX: (input.dx ?? 0) * 600, deltaY: (input.dy ?? 0) * 600 }, entry.cdp);
+			await this.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: Number.isFinite(input.x) ? input.x! * VIEW_W : VIEW_W/2, y: Number.isFinite(input.y) ? input.y! * VIEW_H : VIEW_H/2, deltaX: (input.dx ?? 0) * 600, deltaY: (input.dy ?? 0) * 600 }, entry.cdp);
 		} else if (input.kind === "text") {
 			await this.send("Input.insertText", { text: input.text ?? "" }, entry.cdp);
 		} else if (input.kind === "key") {

@@ -384,8 +384,8 @@ export class MobileCollaboration {
 			});
 			this.terminals = link;
 			try { await link.attach(); } catch { this.ui.notify(interrupted, "error"); }
-			browserHost.setEmitter(session.sessionId, (state) => this.getSend()("browser-state", state));
 		}
+		browserHost.setEmitter(session.sessionId, (state) => this.getSend()("browser-state", { ...state }));
 		this.reconcileNotices();
 		const sessionId = session.sessionId;
 		const browserToolActions = browserActions(sessionId);

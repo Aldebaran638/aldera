@@ -445,6 +445,13 @@ const wsTermStreams = new WeakMap<WebSocket, Map<string, { previous: string; tim
 const wsBrowserStreams = new WeakMap<WebSocket, Map<string, ReturnType<typeof setInterval>>>();
 const wsClientIds = new WeakMap<WebSocket, string>();
 
+browserHost.onTransfer=(sid,clientId,id,event)=>{
+    for(const ws of clients){
+        const sessionFile=(ws as WebSocket & {viewedKey?:string}).viewedKey;
+        if(sessionFile && wsClientIds.get(ws)===clientId && ws.readyState===WebSocket.OPEN && sessions.get(sessionFile)?.session.sessionId===sid)
+            ws.send(JSON.stringify({type:"browser-transfer",sessionFile,id,event}));
+    }
+};
 function stopBrowserStreams(ws: WebSocket) {
 	const subs = wsBrowserStreams.get(ws);
 	if (!subs) return;
@@ -2405,8 +2412,10 @@ wss.on("connection", (ws, req) => {
 				case "browsers": {
 					if (vkContainer) { ws.send(JSON.stringify({ type: "error", message: "容器会话不使用宿主浏览器" })); break; }
 					const current = sessions.get(vk!);
-                    if (current) await browserHost.restore(current.session.sessionId);
-                    current?.collab.pushBrowser();
+                    if (current) {
+                        try {await browserHost.restore(current.session.sessionId)} catch {ws.send(JSON.stringify({type:"browser-result",ok:false,error:"浏览器恢复失败"}));break}
+                    }
+                    current?.collab?.pushBrowser();
 					break;
 				}
 				case "browser-subscribe": {
@@ -2424,9 +2433,9 @@ wss.on("connection", (ws, req) => {
 							const sid = sessions.get(vk!)?.session.sessionId;
                             if (!sid || (ws as WebSocket & {viewedKey?:string}).viewedKey !== vk) return;
                             const pageId = browserHost.state(sid).activeId;
-                            const data = await collabAtSub.browserFrame();
+                            const [data,fields] = await Promise.all([collabAtSub.browserFrame(),pageId?browserHost.fields(sid,wsClientIds.get(ws)??"",pageId):[]]);
 							if (data && pageId === browserHost.state(sid).activeId && ws.readyState === WebSocket.OPEN && subs.has("frame"))
-								ws.send(JSON.stringify({ type: "browser-frame", sessionFile: vk, pageId, data }));
+								ws.send(JSON.stringify({ type: "browser-frame", sessionFile: vk, pageId, data,fields }));
 						} finally { sending = false; }
 					};
 					const timer = setInterval(() => void tick(), 170);
@@ -2454,7 +2463,8 @@ wss.on("connection", (ws, req) => {
 					const collab = viewedCollab();
 					if (!collab || vkContainer) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
 					const clientId = wsClientIds.get(ws) ?? wsClientIds.set(ws, crypto.randomUUID()).get(ws)!;
-					const r = await collab.browserInput(clientId, {
+					if (msg.id && browserHost.state(sessions.get(vk!)!.session.sessionId).activeId!==msg.id) break;
+                    const r = await collab.browserInput(clientId, {
 						kind: String(msg.kind ?? ""), x: Number(msg.x), y: Number(msg.y),
 						dx: Number(msg.dx ?? 0), dy: Number(msg.dy ?? 0), button: msg.button === "right" ? "right" : "left",
 						text: msg.text !== undefined ? String(msg.text) : undefined,
@@ -2466,18 +2476,20 @@ wss.on("connection", (ws, req) => {
 				case "browser-human-open":
 				case "browser-human-close":
 				case "browser-human-navigate":
-				case "browser-human-copy":
+				case "browser-human-upload":
+                case "browser-human-copy":
 				case "browser-human-reload":
 				case "browser-human-history": {
 					const collab = viewedCollab();
 					if (!collab || vkContainer) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
 					const clientId = wsClientIds.get(ws) ?? wsClientIds.set(ws, crypto.randomUUID()).get(ws)!;
 					try {
-						if (msg.type === "browser-human-open") await collab.browserHumanOpen(clientId, String(msg.url ?? "about:blank"));
+						if(msg.type==="browser-human-upload")await browserHost.upload(sessions.get(vk!)!.session.sessionId,clientId,String(msg.id),String(msg.ticket),String(msg.name),String(msg.data));
+                        else if (msg.type === "browser-human-open") await collab.browserHumanOpen(clientId, String(msg.url ?? "about:blank"));
 						else if (msg.type === "browser-human-close") await collab.browserHumanClose(clientId, msg.id !== undefined ? String(msg.id) : undefined);
 						else if (msg.type === "browser-human-navigate") await collab.browserHumanNavigate(clientId, String(msg.url ?? ""), msg.id !== undefined ? String(msg.id) : undefined);
 						else if (msg.type === "browser-human-reload") await collab.browserHumanReload(clientId, msg.id !== undefined ? String(msg.id) : undefined);
-						else if (msg.type === "browser-human-copy") ws.send(JSON.stringify({ type: "browser-result", ok: true, text: await collab.browserHumanCopy(clientId, msg.id !== undefined ? String(msg.id) : undefined) }));
+						else if (msg.type === "browser-human-copy") ws.send(JSON.stringify({ type: "browser-result",sessionFile:vk,id:msg.id, ok: true, text: await collab.browserHumanCopy(clientId, msg.id !== undefined ? String(msg.id) : undefined) }));
 						else await collab.browserHumanHistory(clientId, msg.direction === "back" ? "back" : "forward", msg.id !== undefined ? String(msg.id) : undefined);
 					} catch (e) { ws.send(JSON.stringify({ type: "browser-result", ok: false, error: e instanceof Error ? e.message : String(e) })); }
 					break;
