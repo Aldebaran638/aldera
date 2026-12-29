@@ -2444,6 +2444,19 @@ wss.on("connection", (ws, req) => {
 					if (!r.ok) ws.send(JSON.stringify({ type: "browser-result", ok: false, error: r.error }));
 					break;
 				}
+				case "browser-human-open":
+				case "browser-human-close":
+				case "browser-human-navigate": {
+					const collab = viewedCollab();
+					if (!collab || vkContainer) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
+					const clientId = wsClientIds.get(ws) ?? wsClientIds.set(ws, crypto.randomUUID()).get(ws)!;
+					try {
+						if (msg.type === "browser-human-open") await collab.browserHumanOpen(clientId, String(msg.url ?? "about:blank"));
+						else if (msg.type === "browser-human-close") await collab.browserHumanClose(clientId, msg.id !== undefined ? String(msg.id) : undefined);
+						else await collab.browserHumanNavigate(clientId, String(msg.url ?? ""), msg.id !== undefined ? String(msg.id) : undefined);
+					} catch (e) { ws.send(JSON.stringify({ type: "browser-result", ok: false, error: e instanceof Error ? e.message : String(e) })); }
+					break;
+				}
 				case "browser-activate": {
 					const collab = viewedCollab();
 					if (!collab || vkContainer) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }

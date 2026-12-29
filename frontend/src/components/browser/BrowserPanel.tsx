@@ -15,6 +15,7 @@ export function BrowserPanel({close, closing}: {close: () => void; closing?: boo
 	const error = useOverlayStore(s => s.browserError);
 	const online = useAuthStore(s => s.connection === "online");
 	const [wide, setWide] = useState(false);
+	const [address, setAddress] = useState("");
 	const keyboard = useRef<HTMLInputElement>(null);
 	const lastWheel = useRef(0);
 	const taken = controller !== "ai";
@@ -69,13 +70,20 @@ export function BrowserPanel({close, closing}: {close: () => void; closing?: boo
 		}
 	};
 	const active = pages.find(p => p.id === activeId) ?? pages[0];
+	useEffect(() => { setAddress(active?.url ?? ""); }, [active?.id, active?.url]);
+	const navigate = (event: FormEvent) => {
+		event.preventDefault();
+		if (taken && online && address.trim()) send({type: "browser-human-navigate", id: active?.id, url: address.trim()});
+	};
 
 	return <ModalSheet portal open closing={closing} onClose={close} id="browser-modal" overlayClassName={`term-overlay browser-overlay${taken ? " browser-takeover" : ""}`} label="浏览器">
 		<header className="modal-header">
 			<Icon slot="ui.globe" size={18}/><span className={`browser-owner${taken ? " human" : ""}`} role="status" aria-label={taken ? "你接管中" : "AI 操作中"} title={taken ? "你接管中" : "AI 操作中"}/><span className="spacer"/>
+			{taken ? <><button className="ui-btn" type="button" aria-label="新建标签页" title="新建标签页" onClick={() => send({type: "browser-human-open", url: "about:blank"})}>＋</button>{active ? <IconButton aria-label="关闭当前标签页" title="关闭当前标签页" onClick={() => send({type: "browser-human-close", id: active.id })}><Icon slot="ui.x"/></IconButton> : null}</> : null}
 			{taken ? <button className="ui-btn" type="button" onClick={() => send({type: "browser-release"})}>交还</button> : <button className="ui-btn" type="button" disabled={!online} onClick={() => send({type: "browser-takeover"})}>接管</button>}
 			<IconButton aria-label="关闭浏览器面板" title="关闭" onClick={close}><Icon slot="ui.x"/></IconButton>
 		</header>
+		{taken && <form className="browser-address" onSubmit={navigate}><input className="ui-input" aria-label="当前标签网址" value={address} onChange={event => setAddress(event.target.value)} inputMode="url" autoCapitalize="none"/><button className="ui-btn primary" type="submit">打开</button></form>}
 		{pages.length > 1 && <div className="browser-tabs" aria-label={taken ? "标签页" : "标签页（由 AI 切换）"}>{pages.map(p => {
 			const tab = <>{p.favicon ? <img className="browser-tab-icon" src={p.favicon} alt="" onError={e => { e.currentTarget.style.display = "none"; }}/> : <Icon slot="ui.globe" size={14}/>} {p.title || p.url}</>;
 			return taken ? <button key={p.id} type="button" className={`browser-tab${p.id === active?.id ? " on" : ""}`} aria-current={p.id === active?.id || undefined} title={p.url} onClick={() => send({type: "browser-activate", id: p.id})}>{tab}</button> : <span key={p.id} aria-current={p.id === active?.id || undefined} className={`browser-tab${p.id === active?.id ? " on" : ""}`} title={p.url}>{tab}</span>;

@@ -734,6 +734,23 @@ export class MobileCollaboration {
 		catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 	}
 
+	async browserHumanOpen(clientId: string, url: string) {
+		const session = this.session;
+		if (!session) throw new Error("No session open");
+		await browserHost.humanOpen(session.sessionId, clientId, url);
+	}
+
+	async browserHumanNavigate(clientId: string, url: string, pageId?: string) {
+		const session = this.session;
+		if (!session) throw new Error("No session open");
+		await browserHost.humanNavigate(session.sessionId, clientId, url, pageId);
+	}
+
+	async browserHumanClose(clientId: string, pageId?: string) {
+		const session = this.session;
+		if (!session) throw new Error("No session open");
+		await browserHost.humanClose(session.sessionId, clientId, pageId);
+	}
 	async browserInput(clientId: string, input: { kind: string; x?: number; y?: number; dx?: number; dy?: number; text?: string; key?: string; button?: "left" | "right" }): Promise<{ ok: boolean; error?: string }> {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No session open" };

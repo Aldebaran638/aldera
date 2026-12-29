@@ -51,8 +51,16 @@ describe("浏览器面板", () => {
 		const img = screen.getByAltText("浏览器实时画面");
 		img.getBoundingClientRect = () => ({ x: 0, y: 0, width: 100, height: 50, left: 0, top: 0, right: 100, bottom: 50, toJSON: () => {} }) as never;
 		fireEvent.pointerDown(img, { clientX: 25, clientY: 10 });
-		expect(screen.queryByLabelText("向网页输入文字")).toBeNull();
-		expect(document.querySelector(".browser-takeover")).not.toBeNull();
+		expect(screen.getByLabelText("新建标签页")).not.toBeNull();
+		expect(screen.getByLabelText("关闭当前标签页")).not.toBeNull();
+		fireEvent.change(screen.getByLabelText("当前标签网址"), {target: {value: "https://example.org/"}});
+		fireEvent.submit(screen.getByLabelText("当前标签网址").closest("form")!);
+		expect(sent).toContainEqual({type: "browser-human-navigate", id: "p1", url: "https://example.org/"});
+		fireEvent.click(screen.getByLabelText("新建标签页"));
+		expect(sent).toContainEqual({type: "browser-human-open", url: "about:blank"});
+		fireEvent.click(screen.getByLabelText("关闭当前标签页"));
+		expect(sent).toContainEqual({type: "browser-human-close", id: "p1"});
+
 		fireEvent.keyDown(window, {key: "PageDown"});
 		expect(sent).toContainEqual({ type: "browser-input", kind: "key", key: "PageDown" });
 		const proxy = screen.getByLabelText("网页键盘输入");

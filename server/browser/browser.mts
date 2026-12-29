@@ -217,6 +217,10 @@ export class BrowserHost {
 
 	async open(sessionId: string, url: string, pageId?: string): Promise<PageEntry> {
 		this.assertAi(sessionId);
+		return this.openPage(sessionId, url, pageId);
+	}
+
+	private async openPage(sessionId: string, url: string, pageId?: string): Promise<PageEntry> {
 		validateUrl(url);
 		await this.ensure();
 		let entry = pageId ? this.page(sessionId, pageId) : undefined;
@@ -243,6 +247,10 @@ export class BrowserHost {
 
 	async close(sessionId: string, pageId?: string) {
 		this.assertAi(sessionId);
+		await this.closePage(sessionId, pageId);
+	}
+
+	private async closePage(sessionId: string, pageId?: string) {
 		const entry = this.page(sessionId, pageId);
 		this.pages.delete(entry.id);
 		if (this.activeBySession.get(sessionId) === entry.id) {
@@ -409,9 +417,30 @@ export class BrowserHost {
 		return this.state(sessionId);
 	}
 
-	controller(sessionId: string) { return this.controllers.get(sessionId) ?? "ai"; }
+	async humanOpen(sessionId: string, clientId: string, url: string) {
+		this.assertController(sessionId, clientId);
+		return this.openPage(sessionId, url);
+	}
 
-	/** Release every takeover held by a disconnected WebSocket client. */
+	async humanNavigate(sessionId: string, clientId: string, url: string, pageId?: string) {
+		this.assertController(sessionId, clientId);
+		validateUrl(url);
+		const entry = this.page(sessionId, pageId);
+		await this.navigate(entry, url);
+		this.saveState();
+		this.push(sessionId);
+	}
+
+	async humanClose(sessionId: string, clientId: string, pageId?: string) {
+		this.assertController(sessionId, clientId);
+		await this.closePage(sessionId, pageId);
+	}
+
+	private assertController(sessionId: string, clientId: string) {
+		if (this.controllers.get(sessionId) !== clientId) throw new Error("未接管或接管已失效");
+	}
+
+
 	disconnect(clientId: string) {
 		for (const [sessionId, owner] of this.controllers) {
 			if (owner !== clientId) continue;
