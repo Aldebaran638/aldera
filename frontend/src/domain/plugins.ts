@@ -17,6 +17,10 @@ export const pluginDetailSchema=z.object({
   actions:z.array(z.object({kind:z.string(),label:z.string()})),
 });
 export type PluginDetail=z.infer<typeof pluginDetailSchema>;
+export const pluginSlotSchema=z.enum(["apps","composer","plus","sidebar","session","message","settings","card","inbox","notification"]);
+export type PluginSlot=z.infer<typeof pluginSlotSchema>;
+export const pluginEntrySchema=z.object({plugin:z.string(),entry:z.string(),title:z.string(),slot:pluginSlotSchema});
+export type PluginEntry=z.infer<typeof pluginEntrySchema>;
 export const pluginListSchema=z.object({plugins:z.array(pluginDetailSchema)});
 export const pluginActionResultSchema=pluginListSchema.extend({plugin:pluginDetailSchema.optional()});
 export const pluginCatalogSchema=z.object({catalog:z.array(z.object({id:z.string(),name:z.string(),description:z.string(),status:z.literal("not-published"),publisher:z.string()}))});

@@ -11,6 +11,7 @@ import {Button} from "../components/common/Controls";
 import {PageInfo} from "../components/common/PageInfo";
 import {useBackLayer} from "../components/overlays/useBackLayer";
 import {BackButton} from "../components/overlays/BackButton";
+import {PluginSlot} from "../components/plugins/PluginEntries";
 
 // 快捷键录制：按下组合键即回写 shortcuts.json；Esc 取消，单独按修饰键不算。
 // 和别的动作撞了就不收，提示是谁占着。
@@ -84,6 +85,7 @@ export function SettingsScreen(){
       <header className="settings-head"><h2>插件</h2></header>
       <p className="settings-note">查看已安装插件、连接已有服务或导入本地接入包。</p>
       <div><Button onClick={()=>navigate({screen:"plugins"})}>管理插件</Button></div>
+      <div className="settings-plugin-entries"><PluginSlot slot="settings"/></div>
     </section>
     <section className="settings-section">
       <header className="settings-head">

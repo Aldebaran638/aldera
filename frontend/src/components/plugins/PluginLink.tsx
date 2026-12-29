@@ -1,5 +1,6 @@
 // A plugin page is fetched by declared id only, after an explicit open.
 import {useCallback,useState} from "react";
+import type {IconSlot} from "../common/Icon";
 import {useAnimatedClose} from "../../hooks/useAnimatedClose";
 import {useRequest} from "../../hooks/useRequest";
 import {api} from "../../store/runtime";
@@ -10,12 +11,16 @@ import {ModalSheet} from "../overlays/ModalSheet";
 import {PluginSandbox} from "./PluginSandbox";
 import "./plugins.css";
 
-export type PageLink={plugin:string;entry:string;title:string};
+export type PageLink={plugin:string;entry:string;title:string;slot?:string};
+const SLOT_ICON:Record<string,IconSlot>={apps:"ui.doc",composer:"ui.doc",plus:"ui.plus",settings:"ui.doc",inbox:"ui.chat",notification:"ui.info"};
 
-export function PluginLink({page}:{page:PageLink}){
+export function PluginLink({page,className,iconOnly}:{page:PageLink;className?:string;iconOnly?:boolean}){
   const [open,setOpen]=useState(false);
+  const icon=SLOT_ICON[page.slot??"apps"]??"ui.doc";
   return <>
-    <Button onClick={()=>setOpen(true)}><Icon slot="ui.doc" size={16}/><span>{page.title}</span></Button>
+    <Button className={className} aria-label={iconOnly?page.title:undefined} title={iconOnly?page.title:undefined} onClick={()=>setOpen(true)}>
+      <Icon slot={icon} size={iconOnly?20:16}/>{!iconOnly&&<span>{page.title}</span>}
+    </Button>
     {open&&<PluginPage page={page} onClose={()=>setOpen(false)}/>}
   </>;
 }

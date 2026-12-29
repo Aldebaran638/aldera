@@ -4,12 +4,13 @@ import {useAuthStore} from "../store/stores";
 import {SidebarSection} from "../components/navigation/SidebarLists";
 import {Button} from "../components/common/Controls";
 import {Icon} from "../components/common/Icon";
-import {PluginLink,type PageLink} from "../components/plugins/PluginLink";
+import {PluginSlot} from "../components/plugins/PluginEntries";
+import type {PluginEntry} from "../domain/plugins";
 import {PageStage} from "../components/layout/PageStage";
 import {GROUP_TITLES,nativeApps,type NativeApp,type NativeAppGroup} from "../native/registry";
 
 export interface ApplicationsState {
-  pages?: PageLink[];
+  entries?: PluginEntry[];
   apps: NativeApp[] | undefined;
   /** True when the last attempt failed; the previous list stays visible instead of vanishing. */
   failed: boolean;
@@ -20,7 +21,7 @@ export interface ApplicationsState {
 
 export function useApplications():ApplicationsState{
   const token=useAuthStore(s=>s.token),online=useAuthStore(s=>s.connection==="online");
-  const [catalog,setCatalog]=useState<{token:string;apps:string[];pages?:PageLink[];failed?:boolean}>();
+  const [catalog,setCatalog]=useState<{token:string;apps:string[];entries?:PluginEntry[];failed?:boolean}>();
   const [attempt,setAttempt]=useState(0);
   const inflight=useRef<AbortController|undefined>(undefined);
   const retry=useCallback(()=>setAttempt(value=>value+1),[]);
@@ -32,9 +33,9 @@ export function useApplications():ApplicationsState{
     const controller=new AbortController();
     inflight.current=controller;
     const settle=()=>{ if(inflight.current===controller)inflight.current=undefined; };
-    void api.apps(controller.signal).then(({apps,pages})=>{
+    void api.apps(controller.signal).then(({apps,entries})=>{
       settle();
-      if(!controller.signal.aborted)setCatalog({token,apps,pages});
+      if(!controller.signal.aborted)setCatalog({token,apps,entries});
     }).catch(()=>{
       settle();
       if(controller.signal.aborted)return;
@@ -53,13 +54,14 @@ export function useApplications():ApplicationsState{
   },[load]);
   const usable=catalog?.token===token?catalog:undefined;
   return {apps:usable?nativeApps.filter(app=>usable.apps.includes(app.screen)):undefined,
-    pages:online?usable?.pages:undefined,failed:usable?.failed===true,loaded:usable!==undefined,retry};
+    entries:online?usable?.entries:undefined,failed:usable?.failed===true,loaded:usable!==undefined,retry};
 }
 
 type Props={apps:ApplicationsState};
 export function AppLinks({apps}:Props){
   // 应用收进与最近会话、活跃目录同一套折叠里，默认收起，不再白占七行把目录挤下去。
-  const body=!apps.apps?.length&&!apps.pages?.length
+  const pluginEntries=(apps.entries??[]).filter(entry=>entry.slot==="apps");
+  const body=!apps.apps?.length&&!pluginEntries.length
     ? (apps.loaded
       ? <Button type="button" onClick={apps.retry}>{apps.failed?"加载失败 · 重试":"没有可用应用 · 重试"}</Button>
       : null)
@@ -72,8 +74,8 @@ export function AppLinks({apps}:Props){
           {list.map(app=><Button key={app.screen} onClick={()=>navigate(app.kind==="target"?{screen:"chat",target:app.target}:{screen:app.screen})}><Icon slot={app.icon} size={16}/><span>{app.name}</span></Button>)}
         </div>;
       })}
-      {!!apps.pages?.length&&<div className="sidebar-group"><span className="sidebar-group-title">插件</span>
-        {apps.pages.map(page=><PluginLink key={`${page.plugin}.${page.entry}`} page={page}/>)}
+      {!!pluginEntries.length&&<div className="sidebar-group"><span className="sidebar-group-title">插件</span>
+        <PluginSlot slot="apps" entries={pluginEntries}/>
       </div>}
       {apps.failed&&<Button type="button" className="sidebar-retry" onClick={apps.retry}>刷新失败 · 重试</Button>}
     </>;

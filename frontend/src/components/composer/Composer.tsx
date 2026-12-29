@@ -19,6 +19,7 @@ import {TerminalPanel} from "../terminal/TerminalPanel";
 import {BrowserPanel} from "../browser/BrowserPanel";
 import {TerminalPopup} from "./TerminalPopup";
 import {SkillPicker,type SkillChoice} from "./SkillPicker";
+import {PluginSlot} from "../plugins/PluginEntries";
 import "./composer.css";
 
 type Popup="files"|"model"|"perm"|"think"|"terminal";
@@ -244,6 +245,7 @@ export function Composer({sessionFile}:{sessionFile:string}){
         <button className="ct-btn plan-btn" id="btn-plan" aria-label="计划模式" aria-pressed={plan} title="计划模式 (Alt+P)" onClick={()=>send({type:"plan-mode"})}><Icon slot={plan?"ui.planOn":"ui.planOff"}/></button>
         <div className="ct-cell"><button className="ct-btn" id="btn-terminals" aria-label="持久终端" aria-expanded={popup==="terminal"} onClick={()=>toggle("terminal")}><Icon slot="terminal"/>{terminals.length>0&&<small>{terminals.length}</small>}</button></div>
         <div className="ct-cell"><button className="ct-btn" id="btn-browser" aria-label="浏览器" aria-expanded={browserOpen} onClick={()=>setBrowserOpen(true)}><Icon slot="ui.globe"/></button></div>
+        <PluginSlot slot="composer" iconOnly className="ct-btn plugin-slot-btn"/>
         <span className="spacer"/>
         <div className="ct-cell"><button className="ct-btn" id="btn-perm" aria-label="权限模式" aria-expanded={popup==="perm"} title="权限模式 (Shift+Tab 轮换)" onClick={()=>toggle("perm")}><span className="perm-ic"><Icon slot={`permModes.${permission}`} className="ic on"/></span></button></div>
         <div className="ct-cell model-cell"><button className="ct-btn" id="btn-model" aria-label="模型" aria-expanded={popup==="model"} onClick={()=>toggle("model")}><ModelMark model={session?.model}/><span className="ct-caption" id="model-btn-label">{session?.model?.name??"模型"}</span></button></div>
@@ -252,7 +254,7 @@ export function Composer({sessionFile}:{sessionFile:string}){
     </div>
     {/* 弹层统一挂在这一层：containing block 固定为输入区宽度，不与按钮格子的定位纠缠 */}
     <div className="composer-popups">
-      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} onClose={close} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button></div></PullUpTray>}
+      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} onClose={close} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button><PluginSlot slot="plus" className="popover-row plugin-slot-plus"/></div></PullUpTray>}
       {popup==="terminal"&&<TerminalPopup closing={closing} onClose={close} onSelect={id=>{
         useOverlayStore.setState({terminalId:id,terminalText:""});
         close();

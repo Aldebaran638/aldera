@@ -33,3 +33,14 @@
 .plugin-log li[data-level="error"] span { color: var(--red); }
 .plugin-log li[data-level="warning"] span { color: var(--yellow); }
 @media (hover: hover) { .plugin-list .list-row.as-button:hover { background: var(--surface-2); } }
+
+/* Unified plugin entry slots: host controls icon size, rows and spacing. */
+.composer-tools .plugin-slot-btn.ui-btn { padding: var(--sp-1); min-width: var(--touch-target); min-height: var(--touch-target); color: var(--muted); }
+.composer-tools .plugin-slot-btn.ui-btn > span { display: none; }
+.popover-row.plugin-slot-plus.ui-btn { min-height: 36px; width: 100%; justify-content: flex-start; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); text-align: left; border-radius: var(--radius-sm); }
+.session-inbox .plugin-slot-inbox.ui-btn { width: 100%; min-height: var(--touch-target); justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; border-radius: 0; border-bottom: 1px solid var(--border); font-size: .94rem; text-align: start; }
+.session-inbox .plugin-slot-inbox.ui-btn > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.settings-plugin-entries { display: grid; gap: var(--sp-1); }
+
+/* Slot wrapper has no box; host flex/list layout sees the entry buttons directly. */
+.plugin-slot { display: contents; }

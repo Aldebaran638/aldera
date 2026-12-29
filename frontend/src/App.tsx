@@ -10,6 +10,7 @@ import {ChatScreen} from "./screens/ChatScreen";
 import {SettingsScreen} from "./screens/SettingsScreen";
 import SessionSkills from "./screens/SessionSkills";
 import Plugins from "./screens/Plugins";
+import {PluginEntriesProvider} from "./components/plugins/PluginEntries";
 import LabReview from "./screens/LabReview";
 import LabReport from "./screens/LabReport";
 import Ideas from "./screens/Ideas";
@@ -29,12 +30,12 @@ export function App() {
   if(!auth)return <AppChrome><TokenScreen/></AppChrome>;
   const cwd=route.screen==="chat"?route.target.cwd:route.screen==="sessions"?route.cwd:undefined;
   const chatVisible=route.screen==="chat"&&session?.sessionFile===route.target.sessionFile&&!pending;
-  return <MarkdownSession><AppChrome sidebar={<ShellNav cwd={cwd} apps={<AppLinks apps={apps}/>}/>}>
+  return <MarkdownSession><PluginEntriesProvider entries={apps.entries??[]}><AppChrome sidebar={<ShellNav cwd={cwd} apps={<AppLinks apps={apps}/>}/>}>
     {!chatVisible&&<header className="topbar"><NavToggle/>{route.screen!=="home"&&<BackButton label="返回主页" fallback={()=>navigate({screen:"home"})}/>}<strong>π Mobile</strong><span className="spacer"/><IconButton aria-label="主题与设置" onClick={()=>setSettings(true)}><Icon slot="ui.moreV"/></IconButton><Appearance/></header>}
     {"screen" in route && isNativePageScreen(route.screen)?<AppPage apps={apps} screen={route.screen}/>:route.screen==="chat"?chatVisible?<ChatScreen key={route.target.sessionFile} sessionFile={route.target.sessionFile}/>:<main className="page read-width" role="status">{problem??"正在同步会话…"}{problem&&<p><button className="ui-btn" onClick={()=>navigate(route)}>重试</button></p>}</main>:
       route.screen==="plugins"?<Plugins/>:route.screen==="session-skills"?<SessionSkills sessionFile={route.sessionFile}/>:route.screen==="lab-review"?<LabReview batchId={route.batchId}/>:route.screen==="lab-report"?<LabReport batchId={route.batchId}/>:route.screen==="ideas"?<Ideas cwd={route.cwd} sessionFile={route.sessionFile}/>:route.screen==="browse"?<BrowseScreen cwd={route.cwd}/>:route.screen==="sessions"?<SessionsScreen cwd={route.cwd}/>:route.screen==="ports"?<PortsScreen/>:route.screen==="settings"?<SettingsScreen/>:<HomeScreen/>}
     {settings&&<SessionMenu close={()=>setSettings(false)}/>}
     <ImageLightbox/>{overlay&&<div id="toast" role="status" className="toast">{overlay}</div>}
     {uiStatus&&<div className="ui-status" role="status">{uiStatus}</div>}
-  </AppChrome></MarkdownSession>;
+  </AppChrome></PluginEntriesProvider></MarkdownSession>;
 }

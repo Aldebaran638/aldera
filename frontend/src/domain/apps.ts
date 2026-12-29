@@ -1,6 +1,6 @@
 import {z} from "zod";
 
-export const appsSchema=z.object({apps:z.array(z.string())});
+export const appsSchema=z.object({apps:z.array(z.string()),entries:z.array(z.object({plugin:z.string(),entry:z.string(),title:z.string(),slot:z.enum(["apps","composer","plus","sidebar","session","message","settings","card","inbox","notification"])})).optional()});
 const percent=z.number().min(0).max(100).nullable();
 export const cockpitSchema=z.object({
   running:z.boolean(),

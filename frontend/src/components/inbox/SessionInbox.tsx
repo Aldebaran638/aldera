@@ -5,6 +5,7 @@ import {send} from "../../store/runtime";
 import {useChatStore,useOverlayStore} from "../../store/stores";
 import {Icon} from "../common/Icon";
 import {ModalSheet} from "../overlays/ModalSheet";
+import {PluginSlot,usePluginEntries} from "../plugins/PluginEntries";
 import {IconButton} from "../../components/common/IconButton";
 import "./inbox.css";
 
@@ -32,6 +33,7 @@ export function SessionInbox({sessionFile,close,tasks,terminal}:{sessionFile:str
   const work=board?[...board.steps,...board.project].filter(item=>item.status==="blocked"||item.status==="active"):[];
   const run=board?.run;
   const showTasks=work.length>0||run?.state==="running"||run?.state==="paused";
+  const inboxEntries=usePluginEntries("inbox"),noticeEntries=usePluginEntries("notification");
   const panel=useRef<HTMLElement>(null);
   useEffect(()=>{panel.current?.focus();},[]);
   const batches=new Set(questions.flatMap(item=>item.batch?[item.batch]:[])).size;
@@ -54,6 +56,8 @@ export function SessionInbox({sessionFile,close,tasks,terminal}:{sessionFile:str
             {group.rows.map(item=><button key={item.id} className="inbox-item" onClick={tasks}><span>{item.id} · {item.text}</span><small>{item.status==="active"?"进行中":"阻塞"}</small></button>)}
           </>)}
         </>}
+        {inboxEntries.length>0&&<><h3>插件</h3><PluginSlot slot="inbox" entries={inboxEntries} className="inbox-item plugin-slot-inbox"/></>}
+        {noticeEntries.length>0&&<><h3>完成通知</h3><PluginSlot slot="notification" entries={noticeEntries} className="inbox-item plugin-slot-inbox"/></>}
         {terminals.length>0&&<><h3>后台终端</h3>{terminals.map(item=><button key={item.id} className="inbox-item" onClick={()=>terminal(item.id)}>
           <span>{item.name}</span><small>运行中</small></button>)}</>}
       </div>
