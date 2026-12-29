@@ -2,7 +2,7 @@
 import * as pathMod from "node:path";
 import type { AppResult, NativeRequestContext } from "../types.mts";
 import { readJson } from "../http.mts";
-import { saveIdeaFile } from "../../ideas/ideas-store.mts";
+import { saveIdeaFile } from "../../ideas/ideas-api.mts";
 
 export async function handleIdeasRoute(ctx: NativeRequestContext): Promise<AppResult | undefined> {
 	const { req, url, mode, lookup } = ctx;

@@ -24,3 +24,46 @@ for (const file of files) {
 }
 assert.ok(fileURLToPath(import.meta.resolve("@aldebaran638/pi-runtime")).startsWith(root + "/node_modules/"));
 console.log("PASS platform imports and installed SDK boundary");
+
+// Native module boundaries: routes may not touch private stores directly, and migrated service
+// implementations must be entered through their fixed package/protocol boundary.
+const serverFiles = fs.readdirSync(path.join(root, "server"), { recursive: true })
+  .filter(name => /\.(mts|mjs)$/.test(name))
+  .map(name => path.join("server", name));
+const internalStores = new Set([
+  "ideas-store.mts", "tool-feedback-store.mts", "skill-store.mts", "delivery-store.mts",
+  "lab-trace-store.mts", "prompt-history.mts", "prompt-layers.mts", "prompt-source-history.mts",
+]);
+const usagePackageAdapters = new Set(["server/usage/local-ledger.mts", "server/usage/channel-quota.mts"]);
+const importRefs = source => [...source.matchAll(/(?:from\s+|import\s*\(|require\s*\()\s*["']([^"']+)["']/g)].map(match => match[1]);
+
+const facade = fs.readFileSync(path.join(root, "server/apps.mts"), "utf8");
+for (const ref of importRefs(facade)) {
+  if (!ref.startsWith(".")) continue;
+  assert.match(ref, /^\.\/native\/|^\.\/usage\/local-ledger\.mts$/, `server/apps.mts must stay a thin native facade, found ${ref}`);
+}
+
+for (const file of serverFiles) {
+  const source = fs.readFileSync(path.join(root, file), "utf8");
+  const refs = importRefs(source);
+  for (const ref of refs) {
+    if (!ref.startsWith(".")) {
+      if (ref.startsWith("@aldebaran638/usage-hub")) {
+        assert.ok(usagePackageAdapters.has(file), `usage-hub package only through platform adapters: ${file} -> ${ref}`);
+      }
+      continue;
+    }
+    const target = path.resolve(root, path.dirname(file), ref);
+    const targetRel = path.relative(root, target);
+    assert.ok(!/(?:^|\/)apps\/(?:usage-hub|search-gateway|browser-gateway)\//.test(targetRel), `${file} must not import a migrated service implementation: ${ref}`);
+    if (internalStores.has(path.basename(targetRel))) {
+      assert.equal(path.dirname(path.resolve(root, file)), path.dirname(target), `${file} must not cross module boundary into ${ref}`);
+    }
+  }
+  if (file.startsWith("server/native/routes/")) {
+    assert.doesNotMatch(source, /\b(?:writeFile|writeFileSync|appendFile|appendFileSync|rename|renameSync|rmSync|unlink|unlinkSync|mkdir|mkdirSync|copyFile|copyFileSync|createWriteStream|truncateSync|ftruncateSync)\s*\(/,
+      `${file} must mutate storage through a feature API, not directly`);
+    assert.doesNotMatch(source, /from\s+["']node:(?:child_process|worker_threads)["']/, `${file} must not spawn processes directly`);
+  }
+}
+console.log("PASS native module boundaries, private-store imports, and migrated plugin guards");

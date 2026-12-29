@@ -1,7 +1,7 @@
 // Tool feedback management routes.
 import type { AppResult, NativeRequestContext } from "../types.mts";
 import { readJson } from "../http.mts";
-import { deleteToolFeedback, readToolFeedback, setToolFeedbackEnabled, setToolFeedbackStatus } from "../../feedback/tool-feedback-store.mts";
+import { deleteToolFeedback, readToolFeedback, setToolFeedbackEnabled, setToolFeedbackStatus } from "../../feedback/feedback-api.mts";
 
 export async function handleFeedbackRoute(ctx: NativeRequestContext): Promise<AppResult | undefined> {
 	const { req, url, mode, apps, onFeedbackToggle } = ctx;

@@ -34,9 +34,9 @@ import { createTrace, type Trace } from "../sessions/session-events.mts";
 import { wireTrace } from "./trace-wiring.mts";
 import { wireRequestInspection } from "./request-wiring.mts";
 import { Checklist } from "../tasks/checklist.mts";
-import { skillRoots, writeSkill } from "../skills/skill-store.mts";
+import { writeSkillAction } from "../skills/skill-write-api.mts";
 import { writeChatApp, writeTaskApp } from "../tasks/task-app.mts";
-import { isToolFeedbackEnabled, submitToolFeedback, TOOL_FEEDBACK_KINDS } from "../feedback/tool-feedback-store.mts";
+import { isToolFeedbackEnabled, submitToolFeedback, TOOL_FEEDBACK_KINDS } from "../feedback/feedback-api.mts";
 import type { Handoff } from "../sessions/handoff.mts";
 import { feedbackNotice, lastNoticeState, planNotice, type RuntimeNotice } from "./runtime-notice.mts";
 import { mobileQuestionAction } from "./question-action.mts";
@@ -139,8 +139,7 @@ export function skillWriteAction(projectRoot: string, agentDir: string, collabor
 		execute: (input) => {
 			const params = input as Static<typeof SKILL_WRITE>;
 			if (collaboration.active) throw new Error("计划模式不能直接改 Skill，先用 tasks.draft 提出并审阅。");
-			const roots = skillRoots(projectRoot, agentDir);
-			const { file } = writeSkill(roots[params.scope], params.name, { description: params.description, body: params.body, hidden: params.hidden }, { agentDir, scope: params.scope, actor: "ai" });
+			const { file } = writeSkillAction(projectRoot, agentDir, params.scope, params.name, { description: params.description, body: params.body, hidden: params.hidden });
 			return `已写入 Skill ${params.name}（${params.scope}）并记录版本：${file}`;
 		},
 	};

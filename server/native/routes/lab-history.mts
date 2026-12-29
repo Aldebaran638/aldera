@@ -2,7 +2,7 @@
 import type { AppResult, NativeRequestContext } from "../types.mts";
 import { readJson } from "../http.mts";
 import { defaultLabRoot, labBatchAction, labBatchesState } from "../../lab/lab-batches-app.mts";
-import { readTrialTrace } from "../../lab/lab-trace-store.mts";
+import { readTrialTrace } from "../../lab/lab-trace-api.mts";
 import { issueLabPreviewTicket, PreviewError } from "../../lab/lab-preview.mts";
 import { assertTraceReadable, getPublicReview, issueReviewPreviewTicket, ReviewError, revealBatchReview, saveReviewEvaluation, sealBatchReview } from "../../lab/lab-review.mts";
 import { buildLabReport, ReportError } from "../../lab/lab-report.mts";

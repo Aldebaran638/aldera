@@ -170,3 +170,18 @@ function writeAt(dir: string, html: string): StoredApp {
 	fs.writeFileSync(path.join(dir, "app.json"), JSON.stringify(meta, null, 1));
 	return { path: file, ...meta };
 }
+
+/** Public path of a task application page; the task module owns the directory rule. */
+export function taskAppPath(cwd: string, taskId: string): string {
+	return path.join(taskDir(cwd, taskId), "app.html");
+}
+
+/** Public path of a chat application page. */
+export function chatAppPath(cwd: string, appId: string): string {
+	return path.join(chatAppDir(cwd, appId), "app.html");
+}
+
+/** Read one stored app page through the task module. */
+export function readAppHtml(file: string): string {
+	return fs.readFileSync(file, "utf8");
+}
