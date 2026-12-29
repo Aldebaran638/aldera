@@ -18,3 +18,9 @@ v1 载荷为不超过 4 MiB 的 UTF-8 JSON 数组，每项 `[相对路径, 文�
 - permissions 可声明 workspace:read、workspace:write、data:write、network:request、process:pty、node:manage（仅节点）。动作权限不能超出总声明。只读工具不接受写入、终端或节点管理权限。声明不保证服务行为安全，也不代替运行时隔离和逐次授权。
 
 验证：`node --experimental-strip-types --test test/plugin-manifest-test.mts test/plugin-package-test.mts`。
+
+## 执行与页面隔离
+
+- 平台只启动独立审核白名单中的确切摘要；安装摘要、来源和启用决定不能把未审核第三方脚本变成托管进程。第三方服务连接用户已部署的外部实例。
+- 入口页面仅由已授权且当前启用的插件提供。页面按声明编号读取，不接收任意路径或网址；停用、撤权或连接掉线后立即停止提供。页面 HTML 不含凭据。
+- 手机以不透明来源的沙箱 iframe 显示页面：只允许脚本，不允许顶层导航、弹窗、表单、外部资源、网络请求和各浏览器权限。页面只能收到一个向宿主发送关闭信号的私有端口；全局窗口消息不控制宿主。Android 原生注入桥存在时不显示插件页面，改用系统浏览器。

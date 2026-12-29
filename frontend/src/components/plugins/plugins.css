@@ -1,0 +1,4 @@
+/* Plugin page frame: shared header and a borderless sandbox filling the modal body. */
+.plugin-page-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--panel); flex: none; }
+.plugin-page-head strong { flex: 1; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-page-view { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--panel); display: block; }

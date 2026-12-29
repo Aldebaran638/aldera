@@ -39,7 +39,8 @@ export function createApi(getToken: () => string, request: typeof fetch = (...ar
   return {
     labRead:(signal:AbortSignal)=>json("/api/apps/lab",labConfig,{signal}),
     labWrite:(action:"save"|"check",body:LabConfig)=>json(action==="save"?"/api/apps/lab":"/api/apps/lab/check",labConfig,{body}),
-    apps: (signal?:AbortSignal)=>json("/api/apps",appsSchema,{signal}),
+    apps: (signal?:AbortSignal)=>json("/api/apps",appsSchema.extend({pages:z.array(z.object({plugin:z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),entry:z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),title:z.string().max(80)})).optional()}),{signal}),
+    pluginPage:(plugin:string,entry:string,signal:AbortSignal)=>json(`/api/apps/plugins/${encodeURIComponent(plugin)}/pages/${encodeURIComponent(entry)}`,z.object({title:z.string().max(80),html:z.string().max(4194304)}),{signal}),
     openConsole:(signal:AbortSignal)=>json('/api/apps/cockpit/console',z.object({lease:z.string(),script:z.string().base64(),style:z.string().base64()}),{body:{kind:'open'},signal}),
     consoleRequest:(lease:string,body:{path:string;method:string;payload?:string},signal:AbortSignal)=>json('/api/apps/cockpit/console',z.object({status:z.number(),body:z.unknown()}),{body:{...body,kind:'api',lease},signal,timeout:60000}),
     qwenUsage:(signal?:AbortSignal)=>json("/api/apps/qwen",qwenUsageSchema,{signal}),

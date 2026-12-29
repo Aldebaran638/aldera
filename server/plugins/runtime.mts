@@ -9,7 +9,7 @@ import { launchManaged } from "./managed.mts";
 
 type Binding = { mode: "managed"; approvedSha256: string } |
 	{ mode: "external"; approvedSha256: string; endpoint: Endpoint; token: string };
-type Live = { node: string; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; state: "starting" | "ready" | "offline" };
+type Live = { node: string; digest: string; pages: Set<string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; state: "starting" | "ready" | "offline" };
 
 export class PluginRuntime {
 	readonly store: PluginStore;
@@ -47,7 +47,7 @@ export class PluginRuntime {
 			throw new Error("Third-party plugins require an external service");
 		}
 		if (dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) throw new Error("Plugin dependency offline");
-		const live: Live = { node, manifest: release.manifest, controller: new AbortController(), state: "starting" };
+		const live: Live = { node, digest: release.sha256, pages: new Set(), manifest: release.manifest, controller: new AbortController(), state: "starting" };
 		this.#live.set(id, live);
 		const offline = () => {
 			live.state = "offline";
@@ -82,6 +82,40 @@ export class PluginRuntime {
 			live.state = "offline";
 			return false;
 		}
+	}
+
+	/** Human access is independent of activation and AI grants, and expires with this connection. */
+	grantPage(id: string, entry: string, approved: readonly string[]) {
+		const live = this.#live.get(id);
+		const page = live?.manifest.entries.find(item => item.id === entry);
+		if (live?.state !== "ready" || !page || page.permissions.some(permission => !approved.includes(permission))) {
+			throw new Error("Page grant denied");
+		}
+		live.pages.add(entry);
+	}
+
+	revokePage(id: string, entry: string) {
+		this.#live.get(id)?.pages.delete(entry);
+	}
+
+	pages() {
+		const pages = [];
+		for (const [plugin, live] of this.#live) {
+			if (live.state !== "ready" || live.manifest.dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) continue;
+			for (const { id, title, slot } of live.manifest.entries) {
+				if (slot === "apps" && live.pages.has(id)) pages.push({ plugin, entry: id, title });
+			}
+		}
+		return pages;
+	}
+
+	openPage(id: string, entry: string) {
+		const live = this.#live.get(id);
+		if (!live || !this.pages().some(item => item.plugin === id && item.entry === entry)) return undefined;
+		const release = this.store.open(id);
+		if (release.sha256 !== live.digest) return undefined;
+		const page = release.manifest.entries.find(item => item.id === entry);
+		if (page) return { html: release.files.get(page.page), title: page.title };
 	}
 
 	disable(id: string) {

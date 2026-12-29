@@ -76,7 +76,7 @@ export class PluginStore {
 		}
 		const data = path.join(base, "data");
 		checkDirectory(data);
-		return { manifest, data, versionDir, sha256: pin.sha256 };
+		return { manifest, data, versionDir, sha256: pin.sha256, files };
 	}
 
 	private location(id: string) {
