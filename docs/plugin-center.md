@@ -5,3 +5,5 @@
 - 安装/卸载/停用沿用 04 的校验、授权、数据保留和优雅停止规则；错误响应不包含任意文件系统详情。
 - 手机端在设置里进入插件中心：已安装/发现分页，详情浮层展示缺失环境、占用、权限、入口、最近日志和修复操作（连接表单、重新检查、停用、卸载确认）；导入本地提接入包后刷新列表。外部服务始终独立运行。
 - 测试：`test/plugin-management-test.mts`、`test/plugin-status-test.mjs`、`frontend/test/pluginCenter.test.tsx`、`test/plugin-center-ui-test.mjs`（隔离构建 + 真实 Chromium 390/1440）。
+
+- 输入区、加号、应用列表、设置页、会话收件箱和完成通知共用同一份已授权入口登记（`/api/apps` 的 `entries`）；宿主按槽位渲染自己的按钮、图标、布局和沙箱浮层，原生入口保持不变。

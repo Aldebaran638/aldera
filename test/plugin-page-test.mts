@@ -49,7 +49,7 @@ test("unavailable pages are not advertised and HTML responses carry a sandbox po
 		sha256: createHash("sha256").update(bytes).digest("hex") };
 	store.install(pin.source, bytes, pin);
 	t.mock.method(plugins.store, "list", () => store.list());
-	const pages = t.mock.method(plugins, "pages", () => []);
+	const pages = t.mock.method(plugins, "entries", () => [] as { plugin: string; entry: string; title: string; slot: string }[]);
 	const open = t.mock.method(plugins, "openPage", () => undefined as { title: string; html: string } | undefined);
 	t.mock.method(plugins, "status", () => []);
 	const server = http.createServer(async (req, res) => {
@@ -64,9 +64,10 @@ test("unavailable pages are not advertised and HTML responses carry a sandbox po
 	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated", DEFAULT_GRANT + ".missing") });
 	assert.equal((await fetch(`${base}/api/apps/plugins/clock/pages/view`)).status, 403);
 	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated", DEFAULT_GRANT + ".missing") });
-	pages.mock.mockImplementation(() => [{ plugin: "clock", entry: "view", title: "Clock page" }]);
+	const entry = { plugin: "clock", entry: "view", title: "Clock page", slot: "apps" };
+	pages.mock.mockImplementation(() => [entry]);
 	open.mock.mockImplementation(() => ({ title: "Clock page", html: "<p>page</p>" }));
-	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated", DEFAULT_GRANT + ".missing"), pages: [{ plugin: "clock", entry: "view", title: "Clock page" }] });
+	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated", DEFAULT_GRANT + ".missing"), pages: [{ plugin: "clock", entry: "view", title: "Clock page" }], entries: [entry] });
 	const frame = await fetch(`${base}/api/apps/plugins/clock/pages/view`);
 	assert.equal(frame.status, 200);
 	assert.match(frame.headers.get("content-security-policy") ?? "", /sandbox/);

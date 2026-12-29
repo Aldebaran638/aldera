@@ -14,7 +14,7 @@ v1 载荷为不超过 4 MiB 的 UTF-8 JSON 数组，每项 `[相对路径, 文�
 
 - publisher 与 id 使用最多 48 位小写英文、数字和分隔连字符，字母开头。version 固定三段数字。protocol.min/max 必须包含 1。dependencies 精确指定 publisher、id、version，不自动拉取，拒绝循环。安装时 id 和经 NFKC、小写处理的 name 分别唯一，不能借安装覆盖旧版本。
 - service.kind 为 service 或 node-agent；mode 为 external（runtime=remote，无 entry）或 managed（runtime=node22，必须给 entry）。transport 为 socket 或 http；realtime 声明实时连接需求。health 是相对服务根的路径；credentialRef 是插件内凭据别名。地址、密钥、数据根均不由包指定。data.version 为正整数。
-- entries 含 id、title、slot、page、permissions；slot 为 apps、composer、plus、sidebar、session、message、settings、card。tools 含 id、description、effect（read/write）、permissions。两类不能同时为空，各自 id 唯一，分发时须按插件和类别区分。
+- entries 含 id、title、slot、page、permissions；slot 为 apps、composer、plus、sidebar、session、message、settings、card、inbox、notification。tools 含 id、description、effect（read/write）、permissions。两类不能同时为空，各自 id 唯一，分发时须按插件和类别区分。
 - permissions 可声明 workspace:read、workspace:write、data:write、network:request、process:pty、node:manage（仅节点）。动作权限不能超出总声明。只读工具不接受写入、终端或节点管理权限。声明不保证服务行为安全，也不代替运行时隔离和逐次授权。
 
 验证：`node --experimental-strip-types --test test/plugin-manifest-test.mts test/plugin-package-test.mts`。

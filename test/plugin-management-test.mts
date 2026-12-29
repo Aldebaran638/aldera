@@ -13,7 +13,14 @@ import { clock, fixture } from "./plugin-fixture.mts";
 const manifest = {
 	...clock,
 	permissions: ["data:write" as const],
-	entries: [{ id: "view", title: "Clock page", slot: "apps" as const, page: "ui/clock.html", permissions: [] }],
+	entries: [
+		{ id: "view", title: "Clock page", slot: "apps" as const, page: "ui/clock.html", permissions: [] },
+		{ id: "compose", title: "Clock compose", slot: "composer" as const, page: "ui/clock.html", permissions: [] },
+		{ id: "plus", title: "Clock plus", slot: "plus" as const, page: "ui/clock.html", permissions: [] },
+		{ id: "settings", title: "Clock settings", slot: "settings" as const, page: "ui/clock.html", permissions: [] },
+		{ id: "inbox", title: "Clock inbox", slot: "inbox" as const, page: "ui/clock.html", permissions: [] },
+		{ id: "notice", title: "Clock notice", slot: "notification" as const, page: "ui/clock.html", permissions: [] },
+	],
 	tools: [{ id: "set", description: "Set clock", effect: "write" as const, permissions: ["data:write" as const] }],
 };
 const bytes = Buffer.from(JSON.stringify([["plugin.json", JSON.stringify(manifest)], ["ui/clock.html", "<p>clock</p>"]]));
@@ -87,4 +94,27 @@ test("managed package without platform approval shows the missing review and onl
 	const approved = new PluginRuntime(fixture(t), [sha]);
 	approved.install("local:x", bundle, { id: managed.id, publisher: managed.publisher, version: managed.version, source: "local:x", sha256: sha });
 	assert.ok(approved.details()[0].actions.some(item => item.kind === "start"));
+});
+
+test("all declared slots share one granted entry registry; pages remain the apps subset", async t => {
+	const server = http.createServer((req, res) => res.writeHead(req.url === "/health" ? 200 : 404).end());
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	t.after(() => { server.close(); });
+	const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+	const runtime = new PluginRuntime(fixture(t));
+	runtime.install(pin.source, bytes, pin);
+	await runtime.connectExternal("clock", { transport: "http", origin }, "fixture-secret-token");
+	runtime.grantPage("clock", "compose", []);
+	runtime.grantPage("clock", "settings", []);
+	assert.deepEqual(runtime.entries(), [
+		{ plugin: "clock", entry: "compose", title: "Clock compose", slot: "composer" },
+		{ plugin: "clock", entry: "settings", title: "Clock settings", slot: "settings" },
+	]);
+	assert.deepEqual(runtime.pages(), []);
+	assert.deepEqual(runtime.openPage("clock", "settings"), { title: "Clock settings", html: "<p>clock</p>" });
+	runtime.revokePage("clock", "compose");
+	assert.deepEqual(runtime.entries().map(item => item.entry), ["settings"]);
+	await runtime.disable("clock", 0);
+	assert.deepEqual(runtime.entries(), []);
 });

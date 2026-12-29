@@ -31,7 +31,8 @@ const manifest = Type.Object({
 	entries: Type.Array(Type.Object({
 		id, title: label,
 		slot: Type.Union([Type.Literal("apps"), Type.Literal("composer"), Type.Literal("plus"), Type.Literal("sidebar"),
-			Type.Literal("session"), Type.Literal("message"), Type.Literal("settings"), Type.Literal("card")]),
+			Type.Literal("session"), Type.Literal("message"), Type.Literal("settings"), Type.Literal("card"),
+			Type.Literal("inbox"), Type.Literal("notification")]),
 		page: Type.String({ maxLength: 160, pattern: "^ui/[a-z0-9_-]+\\.html$" }),
 		permissions,
 	}, strict), { maxItems: 32 }),

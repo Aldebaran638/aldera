@@ -187,20 +187,25 @@ export class PluginRuntime {
 		this.#live.get(id)?.pages.delete(entry);
 	}
 
-	pages() {
-		const pages = [];
+	/** Every approved UI entry, in a single slot-tagged registration shared by all hosts. */
+	entries() {
+		const entries = [];
 		for (const [plugin, live] of this.#live) {
 			if (this.#stopping.has(plugin) || live.state !== "ready" || live.manifest.dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) continue;
 			for (const { id, title, slot } of live.manifest.entries) {
-				if (slot === "apps" && live.pages.has(id)) pages.push({ plugin, entry: id, title });
+				if (live.pages.has(id)) entries.push({ plugin, entry: id, title, slot });
 			}
 		}
-		return pages;
+		return entries;
+	}
+
+	pages() {
+		return this.entries().filter(item => item.slot === "apps").map(({ plugin, entry, title }) => ({ plugin, entry, title }));
 	}
 
 	openPage(id: string, entry: string) {
 		const live = this.#live.get(id);
-		if (!live || !this.pages().some(item => item.plugin === id && item.entry === entry)) return undefined;
+		if (!live || !this.entries().some(item => item.plugin === id && item.entry === entry)) return undefined;
 		const release = this.store.open(id);
 		if (release.sha256 !== live.digest) return undefined;
 		const page = release.manifest.entries.find(item => item.id === entry);
