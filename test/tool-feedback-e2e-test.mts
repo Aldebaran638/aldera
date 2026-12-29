@@ -12,7 +12,7 @@ import { MobileCollaboration } from "../server/agent/collaboration.mts";
 import { Handoff } from "../server/sessions/handoff.mts";
 import { appResponse } from "../server/apps.mts";
 import { TOOL_FEEDBACK } from "../server/prompts/prompt-defaults.mts";
-import { readToolFeedback } from "../server/agent/tool-feedback-store.mts";
+import { readToolFeedback } from "../server/feedback/tool-feedback-store.mts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "tool-feedback-e2e-"));
 process.env.PI_OFFLINE = "1";

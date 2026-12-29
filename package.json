@@ -16,6 +16,7 @@
   "dependencies": {
     "@aldebaran638/pi-runtime": "https://github.com/Aldebaran638/pi/releases/download/pi-runtime-v1.7.0-aldebaran.7d40c8d9e275/aldebaran638-pi-runtime-1.7.0-aldebaran.7d40c8d9e275.tgz",
     "typebox": "1.4.7",
-    "ws": "8.23.0"
+    "ws": "8.23.0",
+    "@aldebaran638/usage-hub": "https://github.com/Aldebaran638/usage-hub/releases/download/usage-hub-v0.1.0/aldebaran638-usage-hub-0.1.0.tgz"
   }
 }

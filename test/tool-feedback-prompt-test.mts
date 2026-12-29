@@ -8,7 +8,7 @@ import { planPromptWith } from "../server/agent/plan-draft.mts";
 import { TOOL_FEEDBACK } from "../server/prompts/prompt-defaults.mts";
 import { promptSettingText } from "../server/prompts/prompt-config.mts";
 import { listPromptSources } from "../server/prompts/prompt-sources.mts";
-import { setToolFeedbackEnabled } from "../server/agent/tool-feedback-store.mts";
+import { setToolFeedbackEnabled } from "../server/feedback/tool-feedback-store.mts";
 import { feedbackNotice } from "../server/agent/runtime-notice.mts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "pm-tool-feedback-prompt-"));

@@ -6,8 +6,8 @@ import path from "node:path";
 const dir = await fs.mkdtemp(path.join(tmpdir(), "pi-meter-"));
 process.env.PI_CODING_AGENT_DIR = dir;
 process.env.PI_MOBILE_USAGE_FILE = path.join(dir, "worker");
-const { records, estimate, migrateSamples } = await import("../apps/usage-hub/src/codex.ts");
-const { fitWeights, perPointHistory } = await import("../apps/usage-hub/src/codex-weights.ts");
+const { records, estimate, migrateSamples } = await import("@aldebaran638/usage-hub/ledger");
+const { fitWeights, perPointHistory } = await import("@aldebaran638/usage-hub/ledger");
 test("Pi and Mobile overlap counted once, distinct calls added incrementally, token categories kept", async () => {
 	try {
 		const file = path.join(dir, "sessions", "project", "test.jsonl");

@@ -9,7 +9,7 @@ import { cockpitConsole } from "../../cockpit-console.mts";
 import { changeSchema, cockpitSchema, loginRequest, loginResult } from "../../../frontend/src/domain/apps.ts";
 import {
 	beginCockpitRefresh, finishCockpitRefresh, recordCockpitSnapshot,
-} from "../../../apps/usage-hub/src/index.ts";
+} from "../../usage/channel-quota.mts";
 
 export function cockpitRequestRole(req: http.IncomingMessage, url: URL) {
 	const login = req.method === "POST" && url.pathname === "/api/apps/cockpit/login";

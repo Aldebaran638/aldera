@@ -1,11 +1,11 @@
-// Prompt sources and layered prompt settings routes.
+// Source overview routes: prompt-source catalog and layered setting persistence.
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AppResult, NativeRequestContext } from "../types.mts";
 import { readJson } from "../http.mts";
 import { promptStatus, writePromptSetting } from "../../prompts/prompt-api.mts";
 
-export async function handlePromptsRoute(ctx: NativeRequestContext): Promise<AppResult | undefined> {
+export async function handleSourcesRoute(ctx: NativeRequestContext): Promise<AppResult | undefined> {
 	const { req, url } = ctx;
 	if (url.pathname !== "/api/apps/prompts") return undefined;
 	const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");

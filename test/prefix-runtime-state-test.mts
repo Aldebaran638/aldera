@@ -10,7 +10,7 @@ import { MobileCollaboration } from "../server/agent/collaboration.mts";
 import { Handoff } from "../server/sessions/handoff.mts";
 import { wireRequestInspection } from "../server/agent/request-wiring.mts";
 import { createPrefixDiagnostics } from "../server/agent/prefix-cache.mts";
-import { readToolFeedback, setToolFeedbackEnabled } from "../server/agent/tool-feedback-store.mts";
+import { readToolFeedback, setToolFeedbackEnabled } from "../server/feedback/tool-feedback-store.mts";
 import { TASK_MODE_OFF, TASK_MODE_ON_RUNNING, TOOL_FEEDBACK } from "../server/prompts/prompt-defaults.mts";
 
 process.env.PI_OFFLINE = "1";

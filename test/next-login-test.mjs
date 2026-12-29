@@ -19,7 +19,7 @@ const guardian = path.join(home,".local/share/pi-mobile/guardian");
 const store = releaseStore(home, workspace, core, "4781");
 const command = (...args) => execFileSync(process.execPath,["tools/next-login.mjs",...args],{cwd:workspace,env,stdio:"pipe",timeout:150000});
 try {
-	for (const name of ["run.sh","tools","server","apps/terminal-gateway/src","apps/terminal-gateway/plugin.json","apps/usage-hub/src","apps/usage-hub/plugin.json","themes","docs/requirements.md","test/ui-bridge-test.mts","test/checklist-test.mts","frontend/src","frontend/public","frontend/tools","frontend/test","frontend/tsconfig.json","frontend/vite.config.ts","frontend/index.html","frontend/package.json"]) {
+	for (const name of ["run.sh","tools","server","apps/terminal-gateway/src","apps/terminal-gateway/plugin.json","themes","docs/requirements.md","test/ui-bridge-test.mts","test/checklist-test.mts","frontend/src","frontend/public","frontend/tools","frontend/test","frontend/tsconfig.json","frontend/vite.config.ts","frontend/index.html","frontend/package.json"]) {
 		fs.cpSync(path.join(root,name),path.join(workspace,name),{recursive:true});
 	}
 	for (const name of ["node_modules","frontend/node_modules"]) fs.symlinkSync(path.join(root,name),path.join(workspace,name));

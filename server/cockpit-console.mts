@@ -8,7 +8,7 @@ import {
 	beginCockpitRefresh,
 	finishCockpitRefresh,
 	recordCockpitSnapshot,
-} from "../apps/usage-hub/src/index.ts";
+} from "./usage/channel-quota.mts";
 
 type Session = { port: number; grant: string; token: string; lease: string };
 let session: Session | undefined;

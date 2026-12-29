@@ -17,8 +17,6 @@ const sources = [
 	"server",
 	"apps/terminal-gateway/src",
 	"apps/terminal-gateway/plugin.json",
-	"apps/usage-hub/src",
-	"apps/usage-hub/plugin.json",
 	"themes",
 	"docs/requirements.md",
 	"frontend/src",

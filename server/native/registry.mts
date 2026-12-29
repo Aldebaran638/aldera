@@ -9,12 +9,13 @@ import { handleCockpitConsole, handleCockpitLegacy } from "./routes/cockpit.mts"
 import { handleAppListRoute } from "./routes/app-list.mts";
 import { handleNetworkRoute } from "./routes/network.mts";
 import { handleSessionToolsRoute } from "./routes/session-tools.mts";
-import { handlePromptsRoute } from "./routes/prompts.mts";
+import { handleSourcesRoute } from "./routes/sources.mts";
 import { handleTaskAppsRoute } from "./routes/task-apps.mts";
 import { handleIdeasRoute } from "./routes/ideas.mts";
 import { handleFeedbackRoute } from "./routes/feedback.mts";
 import { handleSkillsRoute } from "./routes/skills.mts";
-import { handleUsageRoute } from "./routes/usage.mts";
+import { handleUsageLedgerRoute } from "./routes/usage-ledger.mts";
+import { handleUsageQuotaRoute } from "./routes/usage-quota.mts";
 
 export type NativeRouteHandler = (ctx: NativeRequestContext) => Promise<AppResult | undefined>;
 
@@ -32,12 +33,13 @@ export const postGuardNativeRoutes: readonly NativeRouteHandler[] = [
 	handleAppListRoute,
 	handleNetworkRoute,
 	handleSessionToolsRoute,
-	handlePromptsRoute,
+	handleSourcesRoute,
 	handleTaskAppsRoute,
 	handleIdeasRoute,
 	handleFeedbackRoute,
 	handleSkillsRoute,
-	handleUsageRoute,
+	handleUsageLedgerRoute,
+	handleUsageQuotaRoute,
 	handleCockpitLegacy,
 ];
 

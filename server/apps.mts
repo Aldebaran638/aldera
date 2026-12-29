@@ -8,7 +8,7 @@ import { cockpitRequestRole } from "./native/routes/cockpit.mts";
 import { appRequestAllowed, postGuardNativeRoutes, preGuardNativeRoutes } from "./native/registry.mts";
 
 export { DEFAULT_GRANT, enabledApps };
-export { startBackfill } from "./native/routes/usage.mts";
+export { startBackfill } from "./usage/local-ledger.mts";
 export type { SessionLookup };
 
 export async function appResponse(req: http.IncomingMessage, url: URL, mode: AppMode,

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { qwenUsage } from "../apps/usage-hub/src/qwen-usage.ts";
+import { qwenUsage } from "@aldebaran638/usage-hub/ledger";
 
 const now = Date.parse("2026-12-16T12:00:00.000Z");
 const line = (provider: string, model: string, at: string, input: number, output: number) =>

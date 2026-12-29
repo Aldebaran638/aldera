@@ -36,7 +36,7 @@ import { wireRequestInspection } from "./request-wiring.mts";
 import { Checklist } from "../tasks/checklist.mts";
 import { skillRoots, writeSkill } from "../skills/skill-store.mts";
 import { writeChatApp, writeTaskApp } from "../tasks/task-app.mts";
-import { isToolFeedbackEnabled, submitToolFeedback, TOOL_FEEDBACK_KINDS } from "./tool-feedback-store.mts";
+import { isToolFeedbackEnabled, submitToolFeedback, TOOL_FEEDBACK_KINDS } from "../feedback/tool-feedback-store.mts";
 import type { Handoff } from "../sessions/handoff.mts";
 import { feedbackNotice, lastNoticeState, planNotice, type RuntimeNotice } from "./runtime-notice.mts";
 import { mobileQuestionAction } from "./question-action.mts";

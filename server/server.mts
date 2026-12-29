@@ -46,7 +46,7 @@ import { CONTAINER_TITLE, ContainerChat, containerFileSize, containerHistory, co
 import { ContainerTerminal } from "./containers/container-terminal.mts";
 import { bindSkillFilter, disabledSkills } from "./skills/skill-session.mts";
 import { historyPage } from "./sessions/history-page.mts";
-import { startCodex, startOpenCodeAutoRefresh } from "../apps/usage-hub/src/index.ts";
+import { startCodex, startOpenCodeAutoRefresh } from "./usage/channel-quota.mts";
 
 configureModelNetwork();
 

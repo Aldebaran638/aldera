@@ -16,7 +16,7 @@ import { Checklist } from "../server/tasks/checklist.mts";
 import { createBatch, claimNextAttempt, setAttemptPhase, finishAttempt, setAttemptRating, readBatch } from "../server/lab/lab-batch.mts";
 import { labBatchesState } from "../server/lab/lab-batches-app.mts";
 import { UsageRecorder } from "../server/usage/ai-usage.mts";
-import { aiUsageQuery } from "../apps/usage-hub/src/ai-usage-query.ts";
+import { aiUsageQuery } from "@aldebaran638/usage-hub/ledger";
 import { NetworkRules, decide } from "../server/network/network-rules.mts";
 import { readNetworkState } from "../server/network/network-api.mts";
 import { BrowserHost } from "../server/browser/browser.mts";

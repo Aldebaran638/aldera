@@ -6,7 +6,7 @@ import path from "node:path";
 import { createAgentSession, SessionManager } from "../server/agent/pi.mts";
 import { MobileCollaboration } from "../server/agent/collaboration.mts";
 import { Handoff } from "../server/sessions/handoff.mts";
-import { readToolFeedback, setToolFeedbackEnabled } from "../server/agent/tool-feedback-store.mts";
+import { readToolFeedback, setToolFeedbackEnabled } from "../server/feedback/tool-feedback-store.mts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "mobile-tool-feedback-"));
 process.env.PI_OFFLINE = "1";
