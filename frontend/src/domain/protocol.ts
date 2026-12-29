@@ -89,7 +89,7 @@ export const messageSchema = z.union([
   helloSchema, dialogSchema,
   z.object({type:z.literal("questions-state"),sessionFile:str,questions:questionsSchema}),
   z.object({type:z.literal("task-state"),sessionFile:str,board:boardSchema}),
-  z.object({type:z.literal("task-result"),sessionFile:str,board:boardSchema,requestId:str,error:str.optional()}),
+  z.object({type:z.literal("task-result"),sessionFile:str,board:boardSchema,requestId:str,error:str.optional(),ideaTaskIds:z.array(str).optional()}),
   z.object({type:z.literal("task-export-result"),sessionFile:str,requestId:str,filename:str,content:str}),
   z.object({...dialog,type:z.literal("ui-dismiss"),keepDraft:bool.optional()}),
   stateSchema.extend({type:z.literal("state")}),
@@ -133,6 +133,7 @@ export type ClientMessage =
   | {type:"task-edit";sessionFile:string;requestId:string;revision:string;edit:{list:TaskList;change:TaskChange}}
   | {type:"task-import";sessionFile:string;requestId:string;revision:string}
   | {type:"task-export";sessionFile:string;requestId:string}
+  | {type:"task-from-ideas";sessionFile:string;requestId:string;ideaIds:string[]}
   | {type:"hello"; historyVersion?:z.infer<typeof versionSchema>}
   | {type:"open";cwd:string;sessionFile?:string;requestId?:string}
   | {type:"new-session";cwd?:string;requestId?:string}

@@ -290,3 +290,12 @@ test("状态胶囊点按切换仍发状态变更，标题栏更多菜单也走 P
     expect(document.querySelector(".menu-pop.task-menu")).toBeNull();
   } finally { vi.useRealTimers(); }
 });
+
+test("idea attachments stay visible and openable on the converted task row",()=>{
+  const file="/work/.pi/ideas/files/abc-spec.png";
+  const withFile={...board,project:[{...row,attachments:[{name:"spec.png",path:file,mime:"image/png",size:3}]}]};
+  render(<TaskPanel {...props} board={withFile}/>);
+  fireEvent.click(button("展开 T04"));
+  const link=screen.getByRole("link",{name:/spec.png/});
+  expect(link.getAttribute("href")).toBe(file);
+});

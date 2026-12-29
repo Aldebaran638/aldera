@@ -3,7 +3,7 @@
 import type http from "node:http";
 import type { AppMode, AppResult, NativeRequestContext, SessionLookup } from "./native/types.mts";
 import { DEFAULT_GRANT, enabledApps } from "./native/catalog.mts";
-import { labPreview } from "./native/routes/lab.mts";
+import { labPreview } from "./native/routes/lab-preview.mts";
 import { cockpitRequestRole } from "./native/routes/cockpit.mts";
 import { appRequestAllowed, postGuardNativeRoutes, preGuardNativeRoutes } from "./native/registry.mts";
 

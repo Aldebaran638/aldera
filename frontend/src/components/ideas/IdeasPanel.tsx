@@ -2,7 +2,7 @@
 // the key, so two sessions in one project share it, and the sessionFile only routes the reply back.
 import {useEffect,useRef,useState} from "react";
 import {openIdeas,storeIdeas,syncIdeas,useIdeas} from "../../store/ideas";
-import {useAuthStore} from "../../store/stores";
+import {useAuthStore,useChatStore} from "../../store/stores";
 import {deliver,useDelivery} from "../../store/delivery";
 import {api,send} from "../../store/runtime";
 import {notify} from "../../store/stores";
@@ -29,6 +29,14 @@ export function IdeasPanel({cwd,sessionFile,close}:{cwd:string;sessionFile:strin
   // Attachments for the idea being written; they travel with it into the pool.
   const [pendingFiles,setPendingFiles]=useState<{name:string;path:string;size:number;mime:string}[]>([]);
   const [uploading,setUploading]=useState(false);
+  const [taskPending,setTaskPending]=useState<string>();
+  const taskResult=useChatStore(s=>s.taskResult);
+  useEffect(()=>{
+    if(!taskPending||taskResult?.requestId!==taskPending)return;
+    setTaskPending(undefined);
+    if(taskResult.error)notify(taskResult.error);
+    else{notify(`已转为任务 · ${taskResult.ideaTaskIds?.length??0} 条`);setSelected([]);}
+  },[taskPending,taskResult]);
   useEffect(()=>{
     openIdeas(cwd,sessionFile,send);
     // 卸载时只清会话绑定，保留目录与数据：清空 cwd 会让正好到达的回执被当成别人的。
@@ -89,6 +97,11 @@ export function IdeasPanel({cwd,sessionFile,close}:{cwd:string;sessionFile:strin
     window.setTimeout(commit,260);
     return commit;
   }
+  function promote(){
+    if(!selected.length||taskPending)return;
+    const requestId=`idea-task-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+    if(send({type:"task-from-ideas",sessionFile,requestId,ideaIds:selected}))setTaskPending(requestId);
+  }
   async function discuss(){
     const body=chosen.map((item,i)=>{
       const files=(item.files??[]).map(file=>`\n   附件：${file.path}`).join("");
@@ -122,7 +135,10 @@ export function IdeasPanel({cwd,sessionFile,close}:{cwd:string;sessionFile:strin
         <button className="ui-btn danger" onClick={()=>storeIdeas(remote,false)}>放弃本机改动，使用服务器版本</button>
       </div>
     </Disclosure>}
-    {!!chosen.length&&<button className="ui-btn primary" disabled={!!pending||!!remote||!!request||!!error||dirty||connection!=="online"} onClick={discuss}>{pending?"请先核对待发消息":`交给 AI 讨论 · ${chosen.length} 条`}</button>}
+    {!!chosen.length&&<div className="task-filter">
+      <button className="ui-btn" disabled={!!remote||!!request||!!error||dirty||connection!=="online"||!!taskPending} onClick={promote}>{taskPending?"正在转为任务…":`转为任务 · ${chosen.length} 条`}</button>
+      <button className="ui-btn primary" disabled={!!pending||!!remote||!!request||!!error||dirty||connection!=="online"||!!taskPending} onClick={discuss}>{pending?"请先核对待发消息":`交给 AI 讨论 · ${chosen.length} 条`}</button>
+    </div>}
     {/* 输入区固定在顶部，只有下面的条目滚：滚到第 18 条时也还能直接记新的 */}
     <div className="idea-list">
     {!active.length&&!archived.length&&<p className="muted">这里还没有灵感。保存后可以再编辑、勾选和讨论。</p>}

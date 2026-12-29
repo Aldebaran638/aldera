@@ -2,7 +2,9 @@
 import type http from "node:http";
 import type { AppResult, NativeRequestContext } from "./types.mts";
 import { handleWebReadingRoute } from "./routes/web-reading.mts";
-import { handleLabRoutes } from "./routes/lab.mts";
+import { handleLabEditorRoutes } from "./routes/lab-editor.mts";
+import { handleLabHistoryRoutes } from "./routes/lab-history.mts";
+import { handleLabTrialRoutes } from "./routes/lab-trial.mts";
 import { handleCockpitConsole, handleCockpitLegacy } from "./routes/cockpit.mts";
 import { handleAppListRoute } from "./routes/app-list.mts";
 import { handleNetworkRoute } from "./routes/network.mts";
@@ -19,7 +21,9 @@ export type NativeRouteHandler = (ctx: NativeRequestContext) => Promise<AppResul
 /** These routes predate the common method/query guard and keep their original response semantics. */
 export const preGuardNativeRoutes: readonly NativeRouteHandler[] = [
 	handleWebReadingRoute,
-	handleLabRoutes,
+	handleLabEditorRoutes,
+	handleLabHistoryRoutes,
+	handleLabTrialRoutes,
 	handleCockpitConsole,
 ];
 

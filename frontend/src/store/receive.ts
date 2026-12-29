@@ -46,7 +46,7 @@ export function receive(message:ServerMessage) {
   switch(message.type){
     case "ideas-result":case "ideas-changed":receiveIdeas(message,send);break;
     case "task-state":useChatStore.setState({board:message.board});break;
-    case "task-result":useChatStore.setState({board:message.board,taskResult:{requestId:message.requestId,error:message.error}});break;
+    case "task-result":useChatStore.setState({board:message.board,taskResult:{requestId:message.requestId,error:message.error,ideaTaskIds:message.ideaTaskIds}});break;
     case "task-export-result":{
       // The export is a local download: no server copy, no second source of the same data.
       const url=URL.createObjectURL(new Blob([message.content],{type:"text/markdown;charset=utf-8"}));

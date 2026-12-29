@@ -1883,6 +1883,28 @@ wss.on("connection", (ws, req) => {
 					ws.send(JSON.stringify({ type: "task-result", sessionFile: vk, requestId, error, board: board.phoneSnapshot() }));
 					break;
 				}
+				case "task-from-ideas": {
+					const key = typeof msg.sessionFile === "string" ? msg.sessionFile : vk;
+					if (vk && key !== vk) throw new Error("任务会话不匹配，请重新打开");
+					const entry = key ? sessions.get(key) : undefined;
+					if (!entry?.collab || !key || !requestId) throw new Error("任务会话不匹配，请重新打开");
+					let error: string | undefined;
+					let added: { id: string; text: string }[] | undefined;
+					try {
+						if (handoff.owns(entry.session) || entry.session.isCompacting) throw new Error("会话正在切换或压缩，请稍后重试");
+						if (!Array.isArray(msg.ideaIds) || !msg.ideaIds.length || msg.ideaIds.some((id) => typeof id !== "string") || new Set(msg.ideaIds).size !== msg.ideaIds.length)
+							throw new Error("请选择要转为任务的灵感");
+						const pool = readIdeas(entry.session.sessionManager.getCwd());
+						const selected = msg.ideaIds.map((id) => pool.items.find((item) => item.id === id));
+						if (selected.some((item) => !item)) throw new Error("找不到所选灵感，请刷新灵感池");
+						if (selected.some((item) => item?.archived)) throw new Error("请先还原归档的灵感再转为任务");
+						added = entry.collab.checklist.addFromIdeas(entry.session, selected.map((item) => item!)).map((row) => ({ id: row.id, text: row.text }));
+					} catch (e) {
+						error = e instanceof Error ? e.message : String(e);
+					}
+					ws.send(JSON.stringify({ type: "task-result", sessionFile: key, requestId, error, board: entry.collab.checklist.phoneSnapshot(), ...(added ? { ideaTaskIds: added.map((row) => row.id) } : {}) }));
+					break;
+				}
 				case "prompt-status":
 				case "prompt": {
 					const promptContainer = vkContainer ?? (typeof msg.sessionFile === "string" ? containerNameOf(msg.sessionFile) : undefined);

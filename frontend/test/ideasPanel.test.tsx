@@ -1,5 +1,5 @@
 // 灵感池已完成状态：旧灵感默认未完成，点击翻转并随整组保存，同步中禁用，不影响讨论勾选。
-import {act,cleanup,fireEvent,render,waitFor} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,describe,expect,test,vi} from "vitest";
 
 const sent:unknown[]=[];
@@ -22,7 +22,7 @@ vi.mock("../src/store/delivery",()=>({
 }));
 const {IdeasPanel}=await import("../src/components/ideas/IdeasPanel");
 const {useIdeas,receiveIdeas}=await import("../src/store/ideas");
-const {useAuthStore}=await import("../src/store/stores");
+const {useAuthStore,useChatStore}=await import("../src/store/stores");
 const {useDelivery}=await import("../src/store/delivery");
 
 const file="/tmp/session.jsonl";
@@ -144,6 +144,19 @@ describe("灵感池已完成状态", () => {
     await waitFor(()=>expect(delivered.length).toBe(1));
     expect(delivered[0]).toContain("附件：/work/.pi/ideas/files/a.png");
     expect(delivered[0]).toContain("带图的灵感");
+  });
+
+  test("勾选灵感可转为任务，走 task-from-ideas 且不改灵感池", async () => {
+    const {getAllByText}=mount();
+    fireEvent.click(document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")[0]!);
+    fireEvent.click(getAllByText("转为任务 · 1 条")[0]!);
+    const message=sent.find((item): item is {type:string;requestId:string;ideaIds:string[];sessionFile:string}=>
+      !!item&&typeof item==="object"&&(item as {type?:string}).type==="task-from-ideas");
+    expect(message?.sessionFile).toBe(file);
+    expect(message?.ideaIds).toEqual([fresh.id]);
+    act(()=>useChatStore.setState({taskResult:{requestId:message!.requestId,ideaTaskIds:["U123456"]}}));
+    await waitFor(()=>expect(screen.queryByText(/转为任务 · 1 条/)).toBeNull());
+    expect(useIdeas.getState().data?.items).toEqual(data.items);
   });
 
   test("确认删除先收起再移除，不同步消失", async () => {

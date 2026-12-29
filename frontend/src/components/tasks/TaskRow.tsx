@@ -81,6 +81,9 @@ export function TaskRow({sessionFile,item,children,rows,history,expanded,toggle,
       const href=/^https?:\/\//.test(proof)?proof:api.fileUrl(proof,sessionFile);
       return <a key={row.id} className="task-proof" href={href} target="_blank" rel="noreferrer"><Icon slot="ui.attach" size={14}/>{" "}{proof.split("/").at(-1)}</a>;
     })}
+    {item.attachments?.length?<div>
+      {item.attachments.map(file=><a key={file.path} className="task-proof" href={api.fileUrl(file.path,sessionFile)} target="_blank" rel="noreferrer"><Icon slot="ui.attach" size={14}/>{" "}{file.name}</a>)}
+    </div>:null}
     {history?.length?<SectionChangeLog count={history.length}>
       {history.map((event,i)=><p key={i}><small>{new Date(event.at).toLocaleString()}</small> {event.summary}</p>)}
     </SectionChangeLog>:null}

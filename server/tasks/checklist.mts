@@ -41,7 +41,14 @@ import {
 	Status,
 	TaskEdit,
 	Text,
+	type TaskAttachment,
 } from "./task-edit.mts";
+
+export interface TaskIdeaInput {
+	id?: string;
+	text: string;
+	files?: readonly { name: string; path: string; mime: string; size: number }[];
+}
 
 const TASKS = "mobile-checklist";
 const StepItem = Type.Object(
@@ -527,6 +534,36 @@ export class Checklist {
 		if (!this.project.some(row => row.id === taskId)) throw new Error(`没有这个任务：${taskId}`);
 		const next = this.project.map(row => (row.id === taskId ? { ...row, app } : row));
 		this.saveProject(session, next, this.removed, "model");
+	}
+
+	/** Public task-service entry: promote selected ideas into pending tasks without writing the idea store. */
+	addFromIdeas(session: AgentSession, ideas: readonly TaskIdeaInput[], group = "自定义") {
+		this.requireConversation(session);
+		if (!ideas.length) throw new Error("请选择要转为任务的灵感");
+		if (protectedGroup(group)) throw new Error("请选择可编辑的已有分组");
+		const converted = new Set(this.project.map((row) => row.sourceIdeaId).filter((id): id is string => !!id));
+		const fresh = ideas.filter((idea) => !idea.id || !converted.has(idea.id));
+		if (!fresh.length) throw new Error("所选灵感已经转为任务");
+		const before = new Set(this.project.map((row) => row.id));
+		const rows = appendTasks(this.project, fresh.map((idea) => {
+			const text = idea.text.trim();
+			if (!text) throw new Error("灵感内容为空，不能转为任务");
+			const title = text.length <= 512 ? text : `${text.slice(0, 511)}…`;
+			const attachments: TaskAttachment[] = (idea.files ?? [])
+				.filter((file) => !!file?.path)
+				.map((file) => ({ name: file.name, path: file.path, mime: file.mime, size: file.size }));
+			return {
+				text: title,
+				status: "pending" as const,
+				group,
+				...(text.length > title.length ? { outcome: text.slice(0, 2048) } : {}),
+				...(attachments.length ? { attachments } : {}),
+				...(idea.id ? { sourceIdeaId: idea.id } : {}),
+			};
+		}));
+		this.saveProject(session, rows, this.removed, "phone");
+		this.run?.stepsUpdated();
+		return rows.filter((row) => !before.has(row.id));
 	}
 
 	/** Task mode is the only switch that lets the backend ask for another turn by itself. */
