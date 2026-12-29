@@ -9,19 +9,22 @@ import {Icon} from "../common/Icon";
 import {IconButton} from "../common/IconButton";
 import {ModalSheet} from "../overlays/ModalSheet";
 import {PluginSandbox} from "./PluginSandbox";
+import {BrowserPluginPage} from "./BrowserPluginPage";
 import "./plugins.css";
 
-export type PageLink={plugin:string;entry:string;title:string;slot?:string};
+export type PageLink={plugin:string;entry:string;title:string;slot?:string;bridge?: "browser-session"};
 const SLOT_ICON:Record<string,IconSlot>={apps:"ui.doc",composer:"ui.doc",plus:"ui.plus",settings:"ui.doc",inbox:"ui.chat",notification:"ui.info"};
 
 export function PluginLink({page,className,iconOnly}:{page:PageLink;className?:string;iconOnly?:boolean}){
   const [open,setOpen]=useState(false);
-  const icon=SLOT_ICON[page.slot??"apps"]??"ui.doc";
+  const icon=page.plugin==="browser"?"ui.globe":SLOT_ICON[page.slot??"apps"]??"ui.doc";
   return <>
     <Button className={className} aria-label={iconOnly?page.title:undefined} title={iconOnly?page.title:undefined} onClick={()=>setOpen(true)}>
       <Icon slot={icon} size={iconOnly?20:16}/>{!iconOnly&&<span>{page.title}</span>}
     </Button>
-    {open&&<PluginPage page={page} onClose={()=>setOpen(false)}/>}
+    {open&&(page.bridge==="browser-session"
+      ? <BrowserPluginPage page={page} onClose={()=>setOpen(false)}/>
+      : <PluginPage page={page} onClose={()=>setOpen(false)}/>)}
   </>;
 }
 

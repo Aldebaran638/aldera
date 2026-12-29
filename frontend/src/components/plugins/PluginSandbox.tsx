@@ -3,13 +3,15 @@ import {useLayoutEffect,useMemo,useRef} from "react";
 
 const policy="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'none'; worker-src 'none'; connect-src 'none'";
 
+export function pluginSrc(html:string){
+  // Unlike srcdoc, a data document does not inherit the host page's base URL.
+  const prefix=`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer">`;
+  const safeText=new TextDecoder().decode(new TextEncoder().encode(html));
+  return `data:text/html;charset=utf-8,${encodeURIComponent(prefix+safeText)}`;
+}
+
 export function PluginSandbox({html,title,onClose}:{html:string;title:string;onClose:()=>void}){
-  const src=useMemo(()=>{
-    // Unlike srcdoc, a data document does not inherit the host page's base URL.
-    const prefix=`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer">`;
-    const safeText=new TextDecoder().decode(new TextEncoder().encode(html));
-    return `data:text/html;charset=utf-8,${encodeURIComponent(prefix+safeText)}`;
-  },[html]);
+  const src=useMemo(()=>pluginSrc(html),[html]);
   // Android addJavascriptInterface is visible in subframes despite opaque DOM origins.
   if("PiSessionSocket" in window||"PiMobileAndroid" in window)return <p role="alert" style={{fontVariantNumeric:"tabular-nums"}}>此客户端无法安全隔离插件，请在系统浏览器中打开。</p>;
   return <IsolatedFrame key={src} src={src} title={title} onClose={onClose}/>;

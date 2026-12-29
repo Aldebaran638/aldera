@@ -9,7 +9,7 @@ export const pluginDetailSchema=z.object({
   permissions:z.array(permissionSchema),
   service:z.object({kind:z.string(),mode:z.enum(["managed","external"]),transport:z.enum(["socket","http"]),runtime:z.string(),realtime:z.boolean(),health:z.string(),entry:z.string().optional()}),
   tools:z.array(z.object({id:z.string(),description:z.string(),effect:z.enum(["read","write"]),permissions:z.array(permissionSchema),granted:z.boolean()})),
-  entries:z.array(z.object({id:z.string(),title:z.string(),slot:z.string(),page:z.string(),permissions:z.array(permissionSchema),granted:z.boolean()})),
+  entries:z.array(z.object({id:z.string(),title:z.string(),slot:z.string(),page:z.string(),bridge:z.enum(["browser-session"]).optional(),permissions:z.array(permissionSchema),granted:z.boolean()})),
   state:pluginStateSchema,
   missingEnvironment:z.array(z.object({code:z.string(),message:z.string()})),
   data:z.object({bytes:z.number(),files:z.number()}),
@@ -20,7 +20,7 @@ export const pluginDetailSchema=z.object({
 export type PluginDetail=z.infer<typeof pluginDetailSchema>;
 export const pluginSlotSchema=z.enum(["apps","composer","plus","sidebar","session","message","settings","card","inbox","notification"]);
 export type PluginSlot=z.infer<typeof pluginSlotSchema>;
-export const pluginEntrySchema=z.object({plugin:z.string(),entry:z.string(),title:z.string(),slot:pluginSlotSchema});
+export const pluginEntrySchema=z.object({plugin:z.string(),entry:z.string(),title:z.string(),slot:pluginSlotSchema,bridge:z.enum(["browser-session"]).optional()});
 export type PluginEntry=z.infer<typeof pluginEntrySchema>;
 export const pluginListSchema=z.object({plugins:z.array(pluginDetailSchema)});
 export const pluginActionResultSchema=pluginListSchema.extend({plugin:pluginDetailSchema.optional()});

@@ -201,8 +201,8 @@ export class PluginRuntime {
 		const entries = [];
 		for (const [plugin, live] of this.#live) {
 			if (this.#stopping.has(plugin) || live.state !== "ready" || live.manifest.dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) continue;
-			for (const { id, title, slot } of live.manifest.entries) {
-				if (live.pages.has(id)) entries.push({ plugin, entry: id, title, slot });
+			for (const entry of live.manifest.entries) {
+				if (live.pages.has(entry.id)) entries.push({ plugin, entry: entry.id, title: entry.title, slot: entry.slot, ...(entry.bridge ? { bridge: entry.bridge } : {}) });
 			}
 		}
 		return entries;

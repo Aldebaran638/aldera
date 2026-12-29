@@ -34,6 +34,7 @@ const manifest = Type.Object({
 			Type.Literal("session"), Type.Literal("message"), Type.Literal("settings"), Type.Literal("card"),
 			Type.Literal("inbox"), Type.Literal("notification")]),
 		page: Type.String({ maxLength: 160, pattern: "^ui/[a-z0-9_-]+\\.html$" }),
+		bridge: Type.Optional(Type.Literal("browser-session")),
 		permissions,
 	}, strict), { maxItems: 32 }),
 	tools: Type.Array(Type.Object({

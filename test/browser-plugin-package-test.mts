@@ -21,4 +21,7 @@ test("browser gateway Aldera bundle passes main plugin verification and preserve
 	assert.equal(verified.manifest.service.mode, "external");
 	assert.equal(verified.manifest.service.health, "/healthz");
 	assert.deepEqual(verified.manifest.tools.map(tool => tool.id), ["open", "snapshot", "screenshot", "click", "fill", "press", "scroll", "wait", "tabs"]);
+	assert.equal(verified.manifest.entries[0]?.bridge, "browser-session");
+	assert.equal(verified.manifest.entries[0]?.slot, "composer");
+	assert.ok(verified.files.get("ui/browser.html")?.includes("aldera:page:v1"));
 });
