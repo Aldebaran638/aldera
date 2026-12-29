@@ -79,6 +79,14 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 		} else if (action === "revoke-entry") {
 			if (typeof body.entry !== "string") throw new Error("Invalid plugin entry");
 			plugins.revokePage(id, body.entry);
+		} else if (action === "grant-tool") {
+			if (!/^[a-z][a-z0-9-]{0,47}$/.test(id) || typeof body.tool !== "string" || !Array.isArray(body.approved) || body.approved.length > 10 || !body.approved.every(item => typeof item === "string")) {
+				throw new Error("Invalid plugin tool grant");
+			}
+			plugins.grantTool(id, body.tool, body.approved as string[]);
+		} else if (action === "revoke-tool") {
+			if (typeof body.tool !== "string") throw new Error("Invalid plugin tool");
+			plugins.revokeTool(id, body.tool);
 		} else {
 			return { code: 400, body: { error: "不支持的插件操作" } };
 		}

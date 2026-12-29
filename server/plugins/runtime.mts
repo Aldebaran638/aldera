@@ -91,8 +91,8 @@ export class PluginRuntime {
 				service: { kind: manifest.service.kind, mode: manifest.service.mode, transport: manifest.service.transport,
 					runtime: manifest.service.runtime, realtime: manifest.service.realtime, health: manifest.service.health,
 					...(manifest.service.entry ? { entry: manifest.service.entry } : {}) },
-				tools: manifest.tools.map(tool => ({ ...tool })),
-				entries: manifest.entries.map(entry => ({ ...entry })),
+				tools: manifest.tools.map(tool => ({ ...tool, granted: this.access.grantedTools(id).includes(tool.id) })),
+				entries: manifest.entries.map(entry => ({ ...entry, granted: this.#live.get(id)?.pages.has(entry.id) ?? false })),
 				state, missingEnvironment, data: usage, activity, logs: [...(this.#logs.get(id) ?? [])], actions,
 			};
 		});
@@ -242,6 +242,20 @@ export class PluginRuntime {
 		})();
 		this.#stopping.set(id, stopping);
 		return stopping.finally(() => { this.#stopping.delete(id); });
+	}
+
+	/** One explicit user decision allows a declared tool for AI in future sessions, independent of activation. */
+	grantTool(id: string, tool: string, approved: readonly string[]) {
+		const live = this.#live.get(id);
+		const action = live?.manifest.tools.find(item => item.id === tool);
+		if (live?.state !== "ready" || this.#stopping.has(id) || !action || action.permissions.some(p => !approved.includes(p))) {
+			throw new Error("Invalid plugin tool grant");
+		}
+		this.access.grant({ kind: "new-sessions", principal: "*", workspace: "*", node: live.node, actor: "ai" }, id, tool, approved);
+	}
+
+	revokeTool(id: string, tool: string) {
+		this.access.revokeTool(id, tool);
 	}
 
 	/** A plugin integration can mark its own active work (for example takeover or transfer). */

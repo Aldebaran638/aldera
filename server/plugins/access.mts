@@ -33,7 +33,7 @@ export class PluginAccess {
 		}
 		for (const grant of this.#grants.values()) {
 			const other = grant.target;
-			if (sameScope(target, other) && grant.declaration.plugin === plugin && grant.declaration.tool === tool &&
+			if (scopeOverlaps(target, other) && grant.declaration.plugin === plugin && grant.declaration.tool === tool &&
 				(target.kind === "new-sessions" || other.kind === "new-sessions" || target.sessionId === other.sessionId)) {
 				throw new Error("Revoke overlapping grant first");
 			}
@@ -59,6 +59,17 @@ export class PluginAccess {
 		return [...this.#calls].filter(call => call.plugin === plugin).map(call => ({
 			kind: call.phase === "approve" ? "approval" : "command", label: call.label,
 		}));
+	}
+
+	/** Tool ids with at least one live AI grant (including host-wide future-session grants). */
+	grantedTools(plugin: string) {
+		return [...new Set([...this.#grants.values()].filter(grant => grant.declaration.plugin === plugin).map(grant => grant.declaration.tool))];
+	}
+
+	revokeTool(plugin: string, tool: string) {
+		for (const [generation, grant] of [...this.#grants]) {
+			if (grant.declaration.plugin === plugin && grant.declaration.tool === tool) this.revoke(generation);
+		}
 	}
 
 	/** Drop all live grants for one plugin, independent of any connection still being open. */
@@ -154,6 +165,14 @@ function sameScope(a: PluginScope, b: PluginScope) {
 	return a.principal === b.principal && a.workspace === b.workspace && a.actor === b.actor && a.node === b.node;
 }
 
+function scopeOverlaps(a: PluginScope, b: PluginScope) {
+	const same = (left: string, right: string) => left === right || left === "*" || right === "*";
+	return same(a.principal, b.principal) && same(a.workspace, b.workspace) && same(a.actor, b.actor) && same(a.node, b.node);
+}
+
 function matches(target: Target, session: PluginSession) {
-	return sameScope(target, session) && (target.kind === "new-sessions" || target.sessionId === session.sessionId);
+	const same = (left: string, right: string) => left === right || left === "*" || right === "*";
+	return same(target.principal, session.principal) && same(target.workspace, session.workspace) &&
+		same(target.actor, session.actor) && same(target.node, session.node) &&
+		(target.kind === "new-sessions" || target.sessionId === session.sessionId);
 }

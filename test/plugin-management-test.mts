@@ -107,12 +107,20 @@ test("all declared slots share one granted entry registry; pages remain the apps
 	await runtime.connectExternal("clock", { transport: "http", origin }, "fixture-secret-token");
 	runtime.grantPage("clock", "compose", []);
 	runtime.grantPage("clock", "settings", []);
+	runtime.grantTool("clock", "set", ["data:write"]);
+	assert.equal(runtime.details()[0].tools[0]!.granted, true);
+	assert.equal(runtime.details()[0].entries.find(entry => entry.id === "compose")!.granted, true);
+	const owner = { principal: "p", workspace: "w", node: "host", actor: "ai" as const, sessionId: "s" };
+	assert.ok(runtime.access.openSession(owner).some(tool => tool.tool === "set"));
 	assert.deepEqual(runtime.entries(), [
 		{ plugin: "clock", entry: "compose", title: "Clock compose", slot: "composer" },
 		{ plugin: "clock", entry: "settings", title: "Clock settings", slot: "settings" },
 	]);
 	assert.deepEqual(runtime.pages(), []);
 	assert.deepEqual(runtime.openPage("clock", "settings"), { title: "Clock settings", html: "<p>clock</p>" });
+	runtime.revokeTool("clock", "set");
+	assert.equal(runtime.details()[0].tools[0]!.granted, false);
+	assert.deepEqual(runtime.access.openSession(owner), []);
 	runtime.revokePage("clock", "compose");
 	assert.deepEqual(runtime.entries().map(item => item.entry), ["settings"]);
 	await runtime.disable("clock", 0);
