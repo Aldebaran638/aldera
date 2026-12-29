@@ -68,7 +68,7 @@ test("external stays running through failures, recovery and disable; managed cra
 	assert.equal((await fetch(origin)).status, 200);
 	await runtime.connectExternal("clock", { transport: "http", origin }, "fixture-plugin-token");
 	await runtime.disable("clock");
-	assert.ok(runtime.details()[0].actions.some(action => action.kind === "reconnect"));
+	assert.ok(runtime.details().find(item => item.id === "clock")?.actions.some(action => action.kind === "reconnect"));
 	await runtime.reconnect("clock");
 	assert.equal(runtime.status()[0].state, "ready");
 	await runtime.disable("clock");
