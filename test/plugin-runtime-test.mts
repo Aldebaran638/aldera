@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import test from "node:test";
+import { PluginRuntime } from "../server/plugins/runtime.mts";
+import { clock, fixture, release } from "./plugin-fixture.mts";
+
+const script = fs.readFileSync(new URL("./fixtures/plugin-clock/service.mjs", import.meta.url), "utf8");
+for (const transport of ["socket", "http"] as const) {
+	test(`managed ${transport}: explicit approval only, independent lifecycle and persistent data`, async t => {
+		const runtime = new PluginRuntime(fixture(t));
+		t.after(() => runtime.disable(clock.id));
+		const { pin, bytes } = release({ ...clock, service: { ...clock.service, transport, mode: "managed", runtime: "node22", entry: "service/start.mjs" } }, script);
+		runtime.store.install(pin.source, bytes, pin);
+		assert.equal(runtime.status()[0].state, "disabled");
+		await assert.rejects(runtime.enable(clock.id, { mode: "managed", approvedSha256: "wrong" }), /approved/);
+		const binding = { mode: "managed", approvedSha256: pin.sha256 } as const;
+		await runtime.enable(clock.id, binding);
+		assert.equal(await runtime.probe(clock.id), true);
+		const file = path.join(runtime.store.open(clock.id).data, "keep");
+		fs.writeFileSync(file, "saved");
+		runtime.disable(clock.id);
+		assert.equal(await runtime.probe(clock.id), false);
+		assert.equal(fs.readFileSync(file, "utf8"), "saved");
+		await runtime.enable(clock.id, binding);
+		assert.equal(runtime.status()[0].state, "ready");
+	});
+}
+
+test("external stays running through failures, recovery and disable; managed crash remains local", async t => {
+	const runtime = new PluginRuntime(fixture(t));
+	let available = true;
+	const server = http.createServer((req, res) => res.writeHead(available ? 200 : 503).end());
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	t.after(() => { runtime.disable("clock"); runtime.disable("broken"); server.close(); });
+	const addr = server.address();
+	assert.ok(addr && typeof addr !== "string");
+	const origin = `http://127.0.0.1:${addr.port}`;
+	const { pin, bytes } = release();
+	runtime.store.install(pin.source, bytes, pin);
+	await assert.rejects(runtime.enable("clock", { mode: "managed", approvedSha256: pin.sha256 }), /approved/);
+	await runtime.enable("clock", { mode: "external", approvedSha256: pin.sha256, endpoint: { transport: "http", origin }, token: "fixture-plugin-token" });
+	const broken = release({ ...clock, id: "broken", name: "Broken", service: { ...clock.service, mode: "managed", runtime: "node22", entry: "service/start.mjs" } }, "process.exit(1)");
+	runtime.store.install(broken.pin.source, broken.bytes, broken.pin);
+	await assert.rejects(runtime.enable("broken", { mode: "managed", approvedSha256: broken.pin.sha256 }), /failed/);
+	assert.equal(await runtime.probe("clock"), true);
+	assert.doesNotMatch(JSON.stringify(runtime.status()), /token|127\.0\.0\.1|sha256/);
+	available = false;
+	assert.equal(await runtime.probe("clock"), false);
+	available = true;
+	assert.equal(await runtime.probe("clock"), true);
+	runtime.disable("clock");
+	assert.equal((await fetch(origin)).status, 200);
+});

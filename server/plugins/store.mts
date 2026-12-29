@@ -46,18 +46,29 @@ export class PluginStore {
 	list() {
 		if (!fs.lstatSync(this.root, { throwIfNoEntry: false })) return [];
 		checkDirectory(this.root);
-		return fs.readdirSync(this.root).filter(id => !id.startsWith(".")).map(id => {
-			const { versionDir } = this.location(id);
-			const manifest = parseManifest(JSON.parse(readPrivate(path.join(versionDir, "plugin.json")).toString()));
-			if (manifest.id !== id || manifest.version !== path.basename(versionDir)) throw new Error("Invalid installation");
-			return manifest;
-		});
+		return fs.readdirSync(this.root).filter(id => !id.startsWith(".")).map(id => this.readManifest(id));
+	}
+
+	private readManifest(id: string) {
+		const { versionDir } = this.location(id);
+		const manifest = parseManifest(JSON.parse(readPrivate(path.join(versionDir, "plugin.json")).toString()));
+		if (manifest.id !== id || manifest.version !== path.basename(versionDir)) throw new Error("Invalid installation");
+		return manifest;
 	}
 
 	open(id: string) {
 		const { base, pin, versionDir } = this.location(id);
-		const others = this.list().filter(m => m.id !== id);
-		const { manifest, files } = verifyPluginPackage(pin.source, readPrivate(path.join(base, "bundle")), pin, others);
+		// A damaged unrelated release must not block starting a healthy plugin.
+		const seen = new Set([id]);
+		const graph = [this.readManifest(id)];
+		for (const node of graph) {
+			for (const dependency of node.dependencies) {
+				if (seen.has(dependency.id)) continue;
+				seen.add(dependency.id);
+				graph.push(this.readManifest(dependency.id));
+			}
+		}
+		const { manifest, files } = verifyPluginPackage(pin.source, readPrivate(path.join(base, "bundle")), pin, graph.slice(1));
 		for (const [name, text] of files) {
 			const file = path.join(versionDir, name);
 			checkDirectory(path.dirname(file));
@@ -65,7 +76,7 @@ export class PluginStore {
 		}
 		const data = path.join(base, "data");
 		checkDirectory(data);
-		return { manifest, data, versionDir };
+		return { manifest, data, versionDir, sha256: pin.sha256 };
 	}
 
 	private location(id: string) {
