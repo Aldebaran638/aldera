@@ -46,9 +46,9 @@ export class PluginChannel {
 		await this.#request(this.#service.health);
 	}
 
-	async invoke(payload: string) {
+	async invoke(payload: string, signal?: AbortSignal) {
 		if (Buffer.byteLength(payload) > limit) throw new Error("Plugin request too large");
-		return this.#request("/invoke", payload);
+		return this.#request("/invoke", payload, signal);
 	}
 
 	#allow() {
@@ -67,14 +67,15 @@ export class PluginChannel {
 		if (++this.#failures >= 3) this.#retryAt = Date.now() + 10000;
 	}
 
-	async #request(route: string, body?: string): Promise<string> {
+	async #request(route: string, body?: string, signal?: AbortSignal): Promise<string> {
+		signal?.throwIfAborted();
 		this.#allow();
 		const endpoint = this.#endpoint;
 		const url = new URL(route, endpoint.transport === "http" ? endpoint.origin : "http://localhost");
 		const client = url.protocol === "https:" ? https : http;
 		return new Promise((resolve, reject) => {
 			const req = client.request(url, {
-				method: body === undefined ? "GET" : "POST", agent: false,
+				method: body === undefined ? "GET" : "POST", agent: false, signal,
 				socketPath: endpoint.transport === "socket" ? endpoint.socketPath : undefined,
 				headers: { Authorization: `Bearer ${this.#token}`, "Content-Type": "application/json" },
 			});

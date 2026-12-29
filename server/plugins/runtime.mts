@@ -1,17 +1,28 @@
 // Platform-only lifecycle API. The phone can read status, not supply origins, grants or credentials.
 import os from "node:os";
 import path from "node:path";
+import { PluginAccess } from "./access.mts";
+import type { PluginManifest } from "./manifest.mts";
 import { PluginStore } from "./store.mts";
 import { type Endpoint, PluginChannel } from "./channel.mts";
 import { launchManaged } from "./managed.mts";
 
 type Binding = { mode: "managed"; approvedSha256: string } |
 	{ mode: "external"; approvedSha256: string; endpoint: Endpoint; token: string };
-type Live = { controller: AbortController; channel?: PluginChannel; state: "starting" | "ready" | "offline" };
+type Live = { node: string; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; state: "starting" | "ready" | "offline" };
 
 export class PluginRuntime {
 	readonly store: PluginStore;
 	#live = new Map<string, Live>();
+	readonly access = new PluginAccess(id => {
+		const live = this.#live.get(id);
+		if (!live?.channel) return undefined;
+		return {
+			manifest: live.manifest, channel: live.channel, node: live.node, signal: live.controller.signal,
+			ready: () => this.#live.get(id) === live && live.state === "ready" && !live.controller.signal.aborted &&
+				live.manifest.dependencies.every(dep => this.#live.get(dep.id)?.state === "ready"),
+		};
+	});
 
 	constructor(store: PluginStore) {
 		this.store = store;
@@ -23,13 +34,13 @@ export class PluginRuntime {
 		}));
 	}
 
-	async enable(id: string, binding: Binding) {
+	async enable(id: string, binding: Binding, node = "host") {
 		if (this.#live.has(id)) throw new Error("Disconnect plugin first");
 		const release = this.store.open(id);
 		const { service, dependencies } = release.manifest;
 		if (release.sha256 !== binding.approvedSha256 || service.mode !== binding.mode) throw new Error("Plugin binding not approved");
 		if (dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) throw new Error("Plugin dependency offline");
-		const live: Live = { controller: new AbortController(), state: "starting" };
+		const live: Live = { node, manifest: release.manifest, controller: new AbortController(), state: "starting" };
 		this.#live.set(id, live);
 		const offline = () => {
 			live.state = "offline";
