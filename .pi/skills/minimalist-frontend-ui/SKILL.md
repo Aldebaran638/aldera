@@ -101,8 +101,10 @@ Before presenting any frontend UI, complete **both** automated auditing and a re
 ### A. Automated Layout, Motion & Anti-Bare-Skeleton Audit
 
 ```bash
-python3 scripts/check_motion.py <path-to-file>
-# Add --runtime for multi-viewport live browser checks (320x680, 1440x900):
+python3 scripts/check_motion.py <path-to-file-or-directory>
+# Passing a directory recursively scans .html/.htm/.css/.tsx/.jsx/.vue/.svelte, skipping node_modules, build output and hidden directories:
+python3 scripts/check_motion.py path/to/components
+# Add --runtime for multi-viewport live browser checks (320x680, 1440x900); it requires one HTML file:
 python3 scripts/check_motion.py <path-to-html> --runtime
 ```
 

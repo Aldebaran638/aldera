@@ -3,7 +3,8 @@
 check_motion.py - Automated Motion, Restraint & Anti-Bare-Skeleton Auditor for minimalist-frontend-ui.
 
 Usage:
-  python3 check_motion.py <path-to-html-or-css-or-tsx>
+  python3 check_motion.py <path-to-html-css-tsx-or-directory>
+  python3 check_motion.py <path-to-directory>
   python3 check_motion.py <path-to-html> --runtime
 """
 
@@ -202,32 +203,93 @@ def audit_runtime(html_path: str):
     return errors, warnings
 
 
+SUPPORTED_EXTENSIONS = (".html", ".htm", ".css", ".tsx", ".jsx", ".vue", ".svelte")
+SKIP_DIRS = {"node_modules", ".git", "dist", "build", "coverage", "target", "vendor", "out", ".next", ".nuxt", ".output"}
+
+USAGE = """Usage:
+  python3 check_motion.py <file>
+  python3 check_motion.py <directory>
+  python3 check_motion.py <file.html> --runtime
+Directory mode scans supported UI files recursively (.html/.htm/.css/.tsx/.jsx/.vue/.svelte), skipping node_modules, build output and hidden directories.
+--runtime requires one HTML file.
+"""
+
+
+def collect_targets(target: str):
+    if os.path.isfile(target):
+        return [target]
+    if not os.path.isdir(target):
+        return None
+    found = []
+    for root, dirs, files in os.walk(target):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+        for name in sorted(files):
+            if name.startswith("."):
+                continue
+            if name.lower().endswith(SUPPORTED_EXTENSIONS):
+                found.append(os.path.join(root, name))
+    return found
+
+
+def run_static_audit(target: str, targets):
+    errors = []
+    warnings = []
+    is_dir = os.path.isdir(target)
+    for path in targets:
+        file_errors, file_warnings = audit_static(path)
+        if is_dir:
+            prefix = os.path.relpath(path, target) + ": "
+        else:
+            prefix = ""
+        errors.extend(prefix + item for item in file_errors)
+        warnings.extend(prefix + item for item in file_warnings)
+    return errors, warnings
+
+
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python3 check_motion.py <file> [--runtime]")
+        print(USAGE)
         sys.exit(2)
 
     target = sys.argv[1]
     run_rt = "--runtime" in sys.argv[2:]
     if not os.path.exists(target):
-        print(f"File not found: {target}")
+        print(f"Path not found: {target}\n{USAGE}")
         sys.exit(2)
 
-    errors, warnings = audit_static(target)
-    if run_rt and target.lower().endswith(".html"):
-        rt_err, rt_warn = audit_runtime(target)
+    is_dir = os.path.isdir(target)
+    targets = collect_targets(target)
+    if targets is None:
+        print(f"Path not found: {target}\n{USAGE}")
+        sys.exit(2)
+    if is_dir and not targets:
+        print(
+            f"No supported UI files found in directory: {target}\n"
+            f"Supported extensions: {' '.join(SUPPORTED_EXTENSIONS)}\n{USAGE}"
+        )
+        sys.exit(2)
+    if run_rt and (is_dir or len(targets) != 1 or not targets[0].lower().endswith(".html")):
+        print("--runtime requires a single .html file. Omit --runtime to scan a directory statically.\n" + USAGE)
+        sys.exit(2)
+
+    errors, warnings = run_static_audit(target, targets)
+    if run_rt:
+        rt_err, rt_warn = audit_runtime(targets[0])
         errors.extend(rt_err)
         warnings.extend(rt_warn)
-
     for e in errors:
         print("ERROR  ", e)
     for w in warnings:
         print("WARNING", w)
 
     if not errors and not warnings:
-        print("OK: motion and restraint audit passed cleanly.")
+        if is_dir:
+            print(f"OK: motion and restraint audit passed cleanly ({len(targets)} files).")
+        else:
+            print("OK: motion and restraint audit passed cleanly.")
     else:
-        print(f"\nSummary: {len(errors)} error(s), {len(warnings)} warning(s).")
+        suffix = f" across {len(targets)} files" if is_dir else ""
+        print(f"\nSummary: {len(errors)} error(s), {len(warnings)} warning(s){suffix}.")
     sys.exit(1 if errors else 0)
 
 
