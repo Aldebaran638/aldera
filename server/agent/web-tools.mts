@@ -19,8 +19,8 @@ function isRecord(value:unknown):value is Record<string,unknown>{
 function failureFromResponse(parsed:unknown,status:number):RequestFailure{
  const record=isRecord(parsed)?parsed:{};
  const code=typeof record.code==='string'&&record.code?record.code
-  :status===400?'invalid_request':status===429?'rate_limited':status===504?'timeout':'http_error';
- const message=typeof record.error==='string'&&record.error?record.error:`网关返回 HTTP ${status}`;
+  :status===400?'invalid_request':status===429?'rate_limited':status===504?'timeout':status>=500?'service_unavailable':'http_error';
+ const message=typeof record.error==='string'&&record.error?record.error:status===503?'搜索网关暂时不可用':`网关返回 HTTP ${status}`;
  const retryable=typeof record.retryable==='boolean'?record.retryable:status===429||status===504||status>=500;
  const retryAfterSeconds=typeof record.retryAfterSeconds==='number'&&Number.isFinite(record.retryAfterSeconds)
   ?Math.max(0,Math.ceil(record.retryAfterSeconds)):undefined;

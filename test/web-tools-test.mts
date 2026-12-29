@@ -30,6 +30,11 @@ if(!process.env.WEB_TEST_HOME){
  globalThis.fetch=async(url,init)=>{
   assert(!String(init?.body).includes('private question'));
   if(mode==='search-rate')return Response.json({error:'搜索服务请求过于频繁',code:'rate_limited',retryable:true,retryAfterSeconds:30,attempts:[['secret-provider','secret-key',429]]},{status:429});
+  if(mode==='search-timeout')return Response.json({error:'搜索超时',code:'timeout',retryable:true,retryAfterSeconds:15,attempts:[['secret-provider','secret-key',0]]},{status:504});
+  if(mode==='search-maintenance')return Response.json({error:'搜索上游服务暂不可用',code:'upstream_unavailable',retryable:true,retryAfterSeconds:120,attempts:[['secret-provider','secret-key',503]]},{status:503});
+  if(mode==='search-plain-503')return new Response('gateway down',{status:503});
+  if(mode==='search-config')return Response.json({error:'搜索服务未配置可用渠道',code:'not_configured',retryable:false,attempts:[]},{status:503});
+  if(mode==='search-query')return Response.json({error:'搜索请求被上游拒绝',code:'upstream_rejected',retryable:false,attempts:[['secret-provider','secret-key',400]]},{status:400});
   if(mode==='fetch-blocked')return Response.json({error:'不允许的查询参数：ref',code:'blocked_url',retryable:false,attempts:[]},{status:400});
   return Response.json({provider:'internal',attempts:['secret'],markdown:'raw',results:[{url:'https://example.org',title:'Example',snippet:'public'}]});
  };
@@ -57,6 +62,24 @@ if(!process.env.WEB_TEST_HOME){
  assert.match(rateText,/retryAfter=30秒/);
  assert.equal(rateText.includes('secret-provider'),false);
  assert.equal(rateText.includes('secret-key'),false);
+ for(const [next,status,code,retryable,window] of [
+  ['search-timeout',504,'timeout','是','retryAfter=15秒'],
+  ['search-maintenance',503,'upstream_unavailable','是','retryAfter=120秒'],
+  ['search-plain-503',503,'service_unavailable','是',''],
+  ['search-config',503,'not_configured','否',''],
+  ['search-query',400,'upstream_rejected','否',''],
+ ] as const){
+  mode=next;
+  const text=(await search.execute('id',{query:'example'},undefined,undefined,ctx)).content[0].text;
+  assert.match(text,/^搜索失败：/);
+  assert.match(text,new RegExp(`HTTP ${status}`));
+  assert.match(text,new RegExp(`code=${code}`));
+  assert.match(text,new RegExp(`retryable=${retryable}`));
+  if(window)assert.ok(text.includes(window),text);
+  if(window==='')assert.equal(text.includes('retryAfter='),false,text);
+  assert.equal(text.includes('secret-provider'),false);
+  assert.equal(text.includes('secret-key'),false);
+ }
  mode='fetch-blocked';
  const blocked=await run(input);
  assert.match(blocked,/网页读取失败：不允许的查询参数：ref/);
