@@ -81,6 +81,11 @@ export function SettingsScreen(){
       <p className="settings-note">输入框最前面按 <kbd>!</kbd> 切换指令模式 0/1/2；<kbd>Enter</kbd> 换行。</p>
     </section>
     <section className="settings-section">
+      <header className="settings-head"><h2>插件</h2></header>
+      <p className="settings-note">查看已安装插件、连接已有服务或导入本地接入包。</p>
+      <div><Button onClick={()=>navigate({screen:"plugins"})}>管理插件</Button></div>
+    </section>
+    <section className="settings-section">
       <header className="settings-head">
         <h2>外观</h2>
         <PageInfo label="页面说明" title="外观"><p>主题在聊天页右上角「⋯」里切换，主题插件可覆写颜色、图标、动效与滚动条。</p></PageInfo>

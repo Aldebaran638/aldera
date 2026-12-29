@@ -1,0 +1,65 @@
+import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {afterEach,describe,expect,test,vi} from "vitest";
+import {resetRouteSnapshots} from "../src/store/routeSnapshot";
+import type {PluginDetail} from "../src/domain/plugins";
+
+const detail:PluginDetail={id:"clock",publisher:"example",name:"Clock",version:"1.0.0",digest:"a".repeat(64),permissions:["data:write"],
+  service:{kind:"service",mode:"external",transport:"http",runtime:"remote",realtime:false,health:"/health"},
+  tools:[{id:"set",description:"Set clock",effect:"write",permissions:["data:write"]}],entries:[],
+  state:"disabled",missingEnvironment:[{code:"not-connected",message:"还没有连接到已有服务"}],data:{bytes:2048,files:2},
+  logs:[{at:"2026-12-30T00:00:00.000Z",level:"info",message:"已安装版本 1.0.0"}],
+  actions:[{kind:"connect",label:"连接已有服务"},{kind:"uninstall",label:"卸载并保留数据"}]};
+let list:PluginDetail[]=[detail];
+const calls:unknown[]=[];
+vi.mock("../src/store/runtime",()=>({api:{
+  plugins:async()=>({plugins:structuredClone(list)}),
+  pluginCatalog:async()=>({catalog:[{id:"search",name:"搜索与网页阅读",description:"独立搜索与网页提取服务",status:"not-published",publisher:"aldebaran"}]}),
+  pluginAction:async(payload:Record<string,unknown>)=>{calls.push(payload);if(payload.action==="uninstall")list=[];return {plugins:structuredClone(list),...(list[0]?{plugin:structuredClone(list[0])}:{} )};},
+}}));
+vi.mock("../src/store/stores",()=>({notify:vi.fn()}));
+const {default:Plugins}=await import("../src/screens/Plugins");
+afterEach(()=>{cleanup();resetRouteSnapshots();calls.length=0;list=[detail];vi.clearAllMocks();});
+
+describe("插件中心",()=>{
+  test("已安装详情显示缺失环境、占用和日志，连接表单只提交一次",async()=>{
+    render(<Plugins/>);
+    const row=await screen.findByRole("button",{name:/Clock/});
+    expect(screen.getByText(/2.0 KB/)).toBeTruthy();
+    fireEvent.click(row);
+    const dialog=await screen.findByRole("dialog",{name:"插件 Clock"});
+    expect(dialog.textContent).toContain("还没有连接到已有服务");
+    expect(dialog.textContent).toContain("已安装版本 1.0.0");
+    expect(dialog.textContent).toContain("data:write");
+    fireEvent.click(screen.getByRole("button",{name:"连接已有服务"}));
+    fireEvent.change(screen.getByLabelText("服务地址"),{target:{value:"http://127.0.0.1:4321"}});
+    fireEvent.change(screen.getByLabelText("访问令牌"),{target:{value:"fixture-secret-token"}});
+    fireEvent.click(screen.getByRole("button",{name:"连接并检查"}));
+    await waitFor(()=>expect(calls).toContainEqual({id:"clock",action:"connect",transport:"http",origin:"http://127.0.0.1:4321",token:"fixture-secret-token"}));
+    expect(screen.getByRole("button",{name:"关闭插件详情"})).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"关闭插件详情"}));
+  });
+
+  test("发现页列出官方入口且清楚标为待发布",async()=>{
+    render(<Plugins/>);
+    await screen.findByRole("button",{name:/Clock/});
+    fireEvent.click(screen.getByRole("button",{name:/发现/}));
+    expect(await screen.findByText("搜索与网页阅读")).toBeTruthy();
+    expect(screen.getByText("待发布")).toBeTruthy();
+    expect(screen.getByText(/尚未发布接入包/)).toBeTruthy();
+  });
+
+  test("导入本地接入包提交原始文件内容；卸载需确认",async()=>{
+    render(<Plugins/>);
+    await screen.findByRole("button",{name:/Clock/});
+    const input=screen.getByLabelText("导入本地接入包") as HTMLInputElement;
+    const file=new File(['[["plugin.json","x"]]'],"clock.json",{type:"application/json"});
+    Object.defineProperty(input,"files",{value:[file],configurable:true});
+    fireEvent.change(input);
+    await waitFor(()=>expect(calls.some(call=>{const item=call as {action?:string;filename?:string;data?:string};return item.action==="install"&&item.filename==="clock.json"&&item.data===btoa('[["plugin.json","x"]]');})).toBe(true));
+    fireEvent.click(screen.getByRole("button",{name:/Clock/}));
+    fireEvent.click(await screen.findByRole("button",{name:"卸载并保留数据"}));
+    expect(calls.some(call=>(call as {action?:string}).action==="uninstall")).toBe(false);
+    fireEvent.click(screen.getByRole("button",{name:"确认卸载"}));
+    await waitFor(()=>expect(calls).toContainEqual({action:"uninstall",id:"clock"}));
+  });
+});

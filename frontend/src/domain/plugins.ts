@@ -1,0 +1,34 @@
+// Plugin management wire shapes: declarations and status, never credentials or service addresses.
+import {z} from "zod";
+
+export const pluginStateSchema=z.enum(["disabled","starting","ready","offline","stopping"]);
+const permissionSchema=z.string().max(80);
+const logSchema=z.object({at:z.string(),level:z.enum(["info","warning","error"]),message:z.string().max(200)});
+export const pluginDetailSchema=z.object({
+  id:z.string(),publisher:z.string(),name:z.string(),version:z.string(),digest:z.string(),
+  permissions:z.array(permissionSchema),
+  service:z.object({kind:z.string(),mode:z.enum(["managed","external"]),transport:z.enum(["socket","http"]),runtime:z.string(),realtime:z.boolean(),health:z.string(),entry:z.string().optional()}),
+  tools:z.array(z.object({id:z.string(),description:z.string(),effect:z.enum(["read","write"]),permissions:z.array(permissionSchema)})),
+  entries:z.array(z.object({id:z.string(),title:z.string(),slot:z.string(),page:z.string(),permissions:z.array(permissionSchema)})),
+  state:pluginStateSchema,
+  missingEnvironment:z.array(z.object({code:z.string(),message:z.string()})),
+  data:z.object({bytes:z.number(),files:z.number()}),
+  logs:z.array(logSchema),
+  actions:z.array(z.object({kind:z.string(),label:z.string()})),
+});
+export type PluginDetail=z.infer<typeof pluginDetailSchema>;
+export const pluginListSchema=z.object({plugins:z.array(pluginDetailSchema)});
+export const pluginActionResultSchema=pluginListSchema.extend({plugin:pluginDetailSchema.optional()});
+export const pluginCatalogSchema=z.object({catalog:z.array(z.object({id:z.string(),name:z.string(),description:z.string(),status:z.literal("not-published"),publisher:z.string()}))});
+export type PluginCatalogEntry=z.infer<typeof pluginCatalogSchema>["catalog"][number];
+export type PluginActionPayload=
+  | {action:"install";filename:string;data:string}
+  | {action:"connect";id:string;transport:"http";origin:string;token:string}
+  | {action:"connect";id:string;transport:"socket";socketPath:string;token:string}
+  | {action:"start"|"probe"|"disable"|"uninstall";id:string};
+
+export function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
