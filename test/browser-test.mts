@@ -63,6 +63,11 @@ try {
 	assert.ok(await host.snapshot("sess-b"), "other session unaffected by A's takeover");
 	host.release("sess-a", "client-1");
 	assert.ok(await host.snapshot("sess-a"), "AI resumes after release");
+	host.takeover("sess-a", "stale-client");
+	host.disconnect("stale-client");
+	host.takeover("sess-a", "new-client");
+	host.release("sess-a", "new-client");
+	assert.ok(await host.snapshot("sess-a"), "a disconnected takeover can be reclaimed");
 
 	// Profile persisted on disk in the dedicated dir (shared login survives restarts).
 	assert.ok(fs.readdirSync(profile).length > 3, "dedicated profile persisted on disk");

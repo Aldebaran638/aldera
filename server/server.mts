@@ -1685,10 +1685,18 @@ wss.on("connection", (ws, req) => {
 		if (!authed) { ws.close(4401, "unauthorized"); return; }
 		const pagedHistory = url.searchParams.get("history") === "paged";
 		clients.add(ws);
-		ws.on("close", () => { stopTermStreams(ws);
-	stopBrowserStreams(ws); clients.delete(ws); });
-		ws.on("error", () => { stopTermStreams(ws);
-	stopBrowserStreams(ws); clients.delete(ws); });
+		let disconnected = false;
+		const disconnectBrowser = () => {
+			if (disconnected) return;
+			disconnected = true;
+			const clientId = wsClientIds.get(ws);
+			if (clientId) browserHost.disconnect(clientId);
+			stopTermStreams(ws);
+			stopBrowserStreams(ws);
+			clients.delete(ws);
+		};
+		ws.on("close", disconnectBrowser);
+		ws.on("error", disconnectBrowser);
 		// keepalive liveness flag (reaped by the ping interval below)
 		(ws as any).lastPongAt = Date.now();
 		// Native clients may be receiving a large history frame over a slow mobile link.

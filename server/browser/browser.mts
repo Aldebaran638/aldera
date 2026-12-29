@@ -411,6 +411,15 @@ export class BrowserHost {
 
 	controller(sessionId: string) { return this.controllers.get(sessionId) ?? "ai"; }
 
+	/** Release every takeover held by a disconnected WebSocket client. */
+	disconnect(clientId: string) {
+		for (const [sessionId, owner] of this.controllers) {
+			if (owner !== clientId) continue;
+			this.controllers.delete(sessionId);
+			this.push(sessionId);
+		}
+	}
+
 	/** One jpeg frame of the session's active page, or null if none. */
 	async frame(sessionId: string): Promise<string | null> {
 		const id = this.activeBySession.get(sessionId);
