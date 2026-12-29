@@ -7,7 +7,7 @@ import {readDraft,setDraft,useAuthStore,useChatStore,useNavigationStore} from ".
 import {navigate} from "../src/store/runtime";
 
 const target={cwd:"/mock",sessionFile:"/mock/test.jsonl"};
-const snapshot={running:true,accounts:[{id:"sample",email:"demo@example.test",plan:"Team",membership:"active",requiresReauth:false,hourlyPercent:null,weeklyPercent:32,quotaFailed:false}]};
+const bundle={lease:'fixture',script:'YQ==',style:'Yg=='};
 function Fixture(){
   const apps=useApplications(),route=useNavigationStore(s=>s.route);
   return <><AppLinks apps={apps}/>{["cockpit","qwen","lab"].includes(route.screen)&&<AppPage apps={apps} screen={route.screen}/>}</>;
@@ -53,7 +53,7 @@ function setup(apps:string[]){
     if(url==="/api/apps/lab")return Response.json(initialConfig());
     if(url==="/api/apps/lab/trial")return Response.json({ready:false,problems:["缺少 Skill"],plan:null,planError:"测试不提供真实试跑",lastRun:null});
     if(url==="/api/apps/lab/batches")return Response.json({batches:[],storage:{totalBytes:0,batches:{count:0,bytes:0},trials:{count:0,bytes:0,frozenBytes:0},otherBytes:0}});
-    if(url==="/api/apps/cockpit")return Response.json(snapshot);
+    if(url==="/api/apps/cockpit/console")return Response.json(bundle);
     if(url==="/api/apps/qwen")return Response.json({days:[],models:[],lastAt:null,scannedBytes:0,truncated:false});
     throw Error("unexpected request");
   });
@@ -69,18 +69,18 @@ test("disabled: no entry or account probe even on a direct route",async()=>{
   await screen.findByText("没有可用应用 · 重试");
   expect(screen.queryByRole("button",{name:"Cockpit"})).toBeNull();expect(urls).toEqual(["/api/apps"]);
 });
-test("enabled: one entry, on-demand snapshot and return to draft",async()=>{
+test("enabled: one entry, on-demand console and return to draft",async()=>{
   const urls=setup(["cockpit","cockpit"]);
   useChatStore.setState({session:{...target,open:true,sessionTitle:"示例",contextUsage:null,drift:false,streaming:false,compacting:false,model:null,permissionMode:"ask"}});
   setDraft(target.sessionFile,{text:"未发送"});navigate({screen:"chat",target});render(<Fixture/>);
   const button=await screen.findByRole("button",{name:"Cockpit"});
   expect(urls).toEqual(["/api/apps"]);fireEvent.click(button);
-  await screen.findByText("demo@example.test");expect(parseRoute(new URL(location.href))).toEqual({screen:"cockpit"});
+  await screen.findByTitle("Cockpit");expect(parseRoute(new URL(location.href))).toEqual({screen:"cockpit"});
   // 冗余的「返回当前会话」按钮已删除：返回统一走顶栏 BackButton（handleBack），此处直接回到上一页路由。
   expect(screen.queryByText("返回当前会话")).toBeNull();
   navigate({screen:"chat",target});
   await waitFor(()=>expect(useNavigationStore.getState().route).toEqual({screen:"chat",target}));
-  expect(readDraft(target.sessionFile).text).toBe("未发送");expect(urls.slice(0,2)).toEqual(["/api/apps","/api/apps/cockpit"]);
+  expect(readDraft(target.sessionFile).text).toBe("未发送");expect(urls.slice(0,2)).toEqual(["/api/apps","/api/apps/cockpit/console"]);
   expect(urls.filter(url=>url.endsWith("/change"))).toHaveLength(0); // 只读快照，不再自动刷新额度
 });
 test("dev container opens the chat screen on the container target",async()=>{

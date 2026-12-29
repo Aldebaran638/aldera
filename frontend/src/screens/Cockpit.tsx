@@ -1,124 +1,88 @@
-import {useCallback,useState} from "react";
-import type {CockpitChange,CockpitSnapshot} from "../domain/apps";
-import {useRequest} from "../hooks/useRequest";
-import {api,navigate} from "../store/runtime";
-import {CockpitLogin} from "./CockpitLogin";
-import {useRouteState} from "../store/routeSnapshot";
-import "./cockpit.css";
-import {Button,Input} from "../components/common/Controls";
-import {StatusBadge} from "../components/common/Status";
-import {Disclosure} from "../components/common/Disclosure";
-import {Icon} from "../components/common/Icon";
-import {ProgressBar} from "../components/common/ProgressBar";
+// The console owns the pages. Pi provides authentication, theme, back navigation and a private port.
+import {useEffect,useRef,useState} from 'react';
+import {z} from 'zod';
+import {api} from '../store/runtime';
+import {ApiError} from '../transport/apiClient';
+import {useRequest} from '../hooks/useRequest';
+import {useBackLayer} from '../components/overlays/useBackLayer';
+import {ModalSheet} from '../components/overlays/ModalSheet';
+import {Button} from '../components/common/Controls';
+import './cockpitFrame.css';
 
-type Account=CockpitSnapshot["accounts"][number];
-const membership={active:"在池",paused:"已暂停",outside:"未入池"};
-const filters={
-  全部:()=>true,
-  号池中:(row:Account)=>row.membership!=="outside",
-  未入池:(row:Account)=>row.membership==="outside",
-  异常:(row:Account)=>row.requiresReauth||row.quotaFailed||row.membership==="paused",
-};
+const message=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('menu'),open:z.boolean()}),
+  z.object({kind:z.literal('confirm'),text:z.string().max(4096)}),
+  z.object({kind:z.literal('copy'),text:z.string().max(16384)}),
+  z.object({kind:z.literal('api'),path:z.string(),method:z.string(),payload:z.string().optional()}),
+]);
+type Bundle=Awaited<ReturnType<typeof api.openConsole>>;
 
 export default function Cockpit(){
   const [revision,reload]=useState(0);
-  const [login,setLogin]=useState<Account|"new">();
-  const [busy,setBusy]=useState(false);
-  const [notice,setNotice]=useState("");
-  const [pending,setPending]=useState<{change:CockpitChange;accepted:boolean}>();
-  const load=useCallback(async(signal:AbortSignal)=>{
-    const result=await api.cockpit(signal);
-    if(pending&&!signal.aborted){
-      const {change,accepted}=pending;
-      const current=result.accounts.find(a=>a.id===change.id);
-      const verified=current&&(change.action==="refresh"?!current.quotaFailed:
-        change.action==="join"?current.membership!=="outside":current.membership==="outside");
-      setNotice(accepted&&verified?"已核对最新账号状态":"未能确认操作成功，请核对最新状态。未自动重试。");
-    }
-    return result;
-  },[pending]);
-  const {data,error,loading}=useRequest(load,revision,true);
-  // 只读缓存快照：进页不再自动遍历全池刷新配额，低频同步由用户显式触发并受冷却/熔断约束。
-  async function submit(row:Account,action:CockpitChange["action"]){
-    if(busy||loading)return;
-    if(action==="remove"&&!window.confirm(`将 ${row.email} 移出号池？账号会保留。`))return;
-    const change={id:row.id,action,expected:row.membership};
-    setBusy(true);setNotice("");
-    const accepted=await api.changeAccount(change).then(()=>true,()=>false);
-    setPending({change,accepted});setBusy(false);
+  const [expired,expire]=useState(false);
+  const {data,error,loading}=useRequest(api.openConsole,revision);
+  if(expired||error)return <div role="alert">{expired?'管理台登录已失效':error} <Button onClick={()=>{expire(false);reload(n=>n+1);}}>重新连接</Button></div>;
+  if(loading||!data)return <p role="status">正在连接 Cockpit…</p>;
+  return <ConsoleFrame bundle={data} expire={expire}/>;
+}
+
+function ConsoleFrame({bundle,expire}:{bundle:Bundle;expire:(value:boolean)=>void}){
+  const port=useRef<MessagePort|null>(null);
+  const controller=useRef<AbortController|null>(null);
+  const [menu,setMenu]=useState(false);
+  const [question,ask]=useState<{text:string;reply:MessagePort}>();
+  useBackLayer({when:menu,onClose:()=>port.current?.postMessage({kind:'back'})});
+  function answer(value:boolean){
+    question?.reply.postMessage({status:200,body:value});
+    question?.reply.close();
+    ask(undefined);
   }
-  const [query,setQuery]=useState("");
-  const [filter,setFilter]=useRouteState<keyof typeof filters>("cockpit-filter","全部");
-  const refresh=()=>{setNotice("");if(data)setPending(undefined);reload(n=>n+1);};
-  const search=query.trim().toLowerCase();
-  const rows=data?.accounts.filter(row=>filters[filter](row)&&row.email.toLowerCase().includes(search));
-  if(login)return <CockpitLogin target={login==="new"?undefined:login} close={message=>{
-    setLogin(undefined);refresh();setNotice(message);setFilter("全部");setQuery("");
-  }}/>;
-  return <section className="cockpit">
-    <div className="cp-row"><h1>Cockpit</h1>
-      {data&&<Button disabled={busy||loading} onClick={refresh}>刷新列表</Button>}
-      <Button disabled={busy||loading} onClick={()=>navigate({screen:"qwen"})}>用量观测</Button>
-    </div>
-    {loading&&<p role="status">正在读取账号…</p>}
-    {busy&&<p role="status">正在提交…</p>}
-    {!loading&&!error&&notice&&<p role="status">{notice}</p>}
-    {error!==undefined&&<div role="alert">{pending&&"操作结果未确认，请重试读取列表。"}Cockpit 暂不可用，请检查服务和主机授权。 <Button onClick={refresh}>重试</Button></div>}
-    {data&&rows&&<>
-      <Overview {...data}/>
-      <Button disabled={busy||loading} onClick={()=>setLogin("new")}>添加账号</Button>
-      {data.accounts.length===0?<p>暂无 Codex 账号</p>:<>
-        <Input type="search" aria-label="搜索邮箱" placeholder="搜索邮箱" value={query} onChange={e=>setQuery(e.target.value)}/>
-        <div className="cp-grid" role="group" aria-label="筛选账号">
-          {Object.keys(filters).map(name=><Button key={name} aria-pressed={filter===name}
-            onClick={()=>setFilter(name as keyof typeof filters)}>{name}</Button>)}
-        </div>
-        {rows.length===0&&<p>没有匹配的账号 <Button onClick={()=>{setFilter("全部");setQuery("");}}>清除筛选</Button></p>}
-        <div className="cp-cards">
-          {rows.map(row=><AccountCard key={row.id} row={row} disabled={busy||loading} submit={submit} login={()=>setLogin(row)}/>)}
-        </div>
-      </>}
-    </>}
-  </section>;
-}
-
-function Overview({running,accounts}:CockpitSnapshot){
-  const metrics={账号总数:accounts.length,号池成员:accounts.filter(filters.号池中).length,
-    其中暂停:accounts.filter(row=>row.membership==="paused").length,需授权:accounts.filter(row=>row.requiresReauth).length};
-  return <div className="cp-box cp-overview">
-    <div className="cp-row"><strong>Codex / GPT</strong><StatusBadge tone={running?"ok":"warn"}>网关{running?"运行中":"未运行"}</StatusBadge></div>
-    <dl className="cp-grid">{Object.entries(metrics).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-  </div>;
-}
-
-function AccountCard({row,disabled,submit,login}: {login:()=>void;row:Account;disabled:boolean;submit:(row:Account,action:CockpitChange["action"])=>Promise<void>}){
-  return <article className="cp-box">
-    <strong>{row.email}</strong>
-    <div className="cp-row cp-meta"><span>{row.plan||"套餐未知"} · {membership[row.membership]}</span>
-      <StatusBadge tone={row.requiresReauth?"err":row.membership==="outside"?"muted":"ok"}>{row.requiresReauth?"需重新授权":"授权正常"}</StatusBadge>
-    </div>
-    {/* 授权失效已经在上面的红字里说了；配额读失败只是数据可能过期，用次要颜色，别两条红字挤在一起 */}
-    {row.quotaFailed&&!row.requiresReauth&&<p className="cp-meta">配额读取失败，下面的百分比可能是旧的</p>}
-    <Usage label="5 小时" remaining={row.hourlyPercent}/>
-    <Usage label="每周" remaining={row.weeklyPercent}/>
-    <Disclosure className="cp-account-details" summary={<><span>账号详情</span><Icon slot="ui.arrowDown" size={14} className="chev"/></>}>
-      <div>{row.membership==="outside"?"账号已保留，不参与号池服务。":row.membership==="paused"?"仍在号池中，已暂停服务。":"号池成员，未暂停。"}</div>
-      <div><Button disabled={disabled} onClick={login}>重新授权</Button></div>
-      <div>账号 ID：{row.id}</div>
-      <div className="cp-row">
-        <Button disabled={disabled} onClick={()=>void submit(row,"refresh")}>刷新配额</Button>
-        {row.membership==="outside"?
-          <Button disabled={disabled||row.requiresReauth} onClick={()=>void submit(row,"join")}>加入号池</Button>:
-          <Button disabled={disabled} onClick={()=>void submit(row,"remove")}>移出号池</Button>}
-      </div>
-    </Disclosure>
-  </article>;
-}
-
-function Usage({label,remaining}:{label:string;remaining:number|null}){
-  // The bar is what is left: it drains from the right as quota is consumed.
-  return <div className="cp-usage"><span>{label}剩余</span>
-    {remaining===null?<span/>:<ProgressBar label={`${label}剩余`} value={remaining}/>}
-    <span>{remaining===null?"未知":`${remaining}%`}</span>
-  </div>;
+  function theme(){
+    const root=document.documentElement;
+    const styles=getComputedStyle(root);
+    const names={bg:'bg',surface:'surface-1','surface-2':'surface-2','surface-3':'surface-3',line:'border',text:'text',muted:'muted',brand:'accent','brand-soft':'accent-bg'};
+    const colors=Object.fromEntries(Object.entries(names).map(([key,name])=>[key,styles.getPropertyValue(`--${name}`).trim()]));
+    port.current?.postMessage({kind:'theme',mode:root.dataset.theme,colors});
+  }
+  useEffect(()=>{
+    const observer=new MutationObserver(theme);
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-theme-plugin','style']});
+    return ()=>{observer.disconnect();controller.current?.abort();port.current?.close();};
+  },[]);
+  function connect(frame:HTMLIFrameElement){
+    if(port.current||!frame.contentWindow)return;
+    const channel=new MessageChannel();
+    const abort=new AbortController();
+    controller.current=abort;
+    port.current=channel.port1;
+    channel.port1.onmessage=async event=>{
+      const parsed=message.safeParse(event.data);
+      if(!parsed.success||abort.signal.aborted)return;
+      const data=parsed.data;
+      if(data.kind==='menu'){setMenu(data.open);return;}
+      const reply=event.ports[0];
+      if(!reply)return;
+      if(data.kind==='confirm'){ask({text:data.text,reply});return;}
+      try{
+        if(data.kind==='copy'){
+          await navigator.clipboard.writeText(data.text);
+          reply.postMessage({status:200,body:true});
+        }else reply.postMessage(await api.consoleRequest(bundle.lease,data,abort.signal));
+      }catch(error){
+        if(abort.signal.aborted)return;
+        if(error instanceof ApiError&&[401,403,409].includes(error.status))expire(true);
+        reply.postMessage({status:503,body:{error:error instanceof Error?error.message:'请求失败'}});
+      }finally{reply.close();}
+    };
+    // Opaque sandbox: send only a fresh capability port, never a Pi or Cockpit credential.
+    frame.contentWindow.postMessage('cockpit:connect','*',[channel.port2]);
+    theme();
+  }
+  const html=`<!doctype html><html lang="zh-CN" data-host="pi"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src data:; style-src data: 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><link rel="stylesheet" href="data:text/css;charset=utf-8;base64,${bundle.style}"></head><body><div id="root"></div><script type="module" src="data:text/javascript;charset=utf-8;base64,${bundle.script}"></script></body></html>`;
+  return <>
+    <iframe className="cockpit-frame" title="Cockpit" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={html} onLoad={event=>connect(event.currentTarget)}/>
+    <ModalSheet portal open={!!question} label="确认操作" onClose={()=>answer(false)} className="cockpit-confirm">
+      <p>{question?.text}</p><div><Button onClick={()=>answer(false)}>取消</Button><Button variant="danger" onClick={()=>answer(true)}>确认</Button></div>
+    </ModalSheet>
+  </>;
 }

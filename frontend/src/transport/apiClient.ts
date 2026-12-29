@@ -1,4 +1,4 @@
-import {aiUsageSchema,ideaFileSchema,networkSchema,promptCatalogSchema,qwenUsageSchema,loginResult,skillCatalogSchema,skillBodySchema,toolFeedbackSchema,labBatchesSchema,labBatchActionSchema,labPreviewTicketSchema,type LoginRequest,type CockpitChange,appsSchema,cockpitSchema,sessionToolsSchema,sessionRequestsSchema,sessionTraceSchema} from "../domain/apps";
+import {aiUsageSchema,ideaFileSchema,networkSchema,promptCatalogSchema,qwenUsageSchema,skillCatalogSchema,skillBodySchema,toolFeedbackSchema,labBatchesSchema,labBatchActionSchema,labPreviewTicketSchema,appsSchema,sessionToolsSchema,sessionRequestsSchema,sessionTraceSchema} from "../domain/apps";
 import {labReviewSchema,labReviewPreviewSchema} from "../domain/labReview";
 import {labReportSchema} from "../domain/labReport";
 import {labTrialSchema,labTrialStartSchema} from "../domain/labTrial";
@@ -18,14 +18,14 @@ export class ApiError extends Error {
 
 export function createApi(getToken: () => string, request: typeof fetch = (...args) => fetch(...args)) {
   const query = (path: string, values: Record<string,string> = {}) => `${path}?${new URLSearchParams(values)}`;
-  async function json<S extends z.ZodType>(url: string, schema: S, options: {body?:unknown; signal?:AbortSignal} = {}): Promise<z.infer<S>> {
+  async function json<S extends z.ZodType>(url: string, schema: S, options: {body?:unknown; signal?:AbortSignal; timeout?:number} = {}): Promise<z.infer<S>> {
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
     const post = options.body !== undefined;
     if (post) headers.set("Content-Type", "application/json");
     const response = await request(url, {method:post ? "POST" : "GET",headers,
-      ...(post ? {body:JSON.stringify(options.body)} : {}), signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000)});
+      ...(post ? {body:JSON.stringify(options.body)} : {}), signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeout??20000)]) : AbortSignal.timeout(options.timeout??20000)});
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => null);
       const parsed = z.object({error:z.string()}).safeParse(body);
@@ -40,15 +40,14 @@ export function createApi(getToken: () => string, request: typeof fetch = (...ar
     labRead:(signal:AbortSignal)=>json("/api/apps/lab",labConfig,{signal}),
     labWrite:(action:"save"|"check",body:LabConfig)=>json(action==="save"?"/api/apps/lab":"/api/apps/lab/check",labConfig,{body}),
     apps: (signal?:AbortSignal)=>json("/api/apps",appsSchema,{signal}),
-    cockpitLogin:(body:LoginRequest)=>json("/api/apps/cockpit/login",loginResult,{body}),
-    changeAccount:(body:CockpitChange)=>json("/api/apps/cockpit/change",z.object({ok:z.literal(true)}),{body}),
+    openConsole:(signal:AbortSignal)=>json('/api/apps/cockpit/console',z.object({lease:z.string(),script:z.string().base64(),style:z.string().base64()}),{body:{kind:'open'},signal}),
+    consoleRequest:(lease:string,body:{path:string;method:string;payload?:string},signal:AbortSignal)=>json('/api/apps/cockpit/console',z.object({status:z.number(),body:z.unknown()}),{body:{...body,kind:'api',lease},signal,timeout:60000}),
     qwenUsage:(signal?:AbortSignal)=>json("/api/apps/qwen",qwenUsageSchema,{signal}),
     opencodeGo:(signal?:AbortSignal)=>json("/api/apps/opencode-go",opencodeGoSchema,{signal}),
     quota:(signal?:AbortSignal)=>json("/api/apps/quota",quotaSchema,{signal}),
     quotaRefresh:(channel:"opencode-go"|"openai-codex")=>json("/api/apps/quota/refresh",quotaRefreshResponseSchema,{body:{channel}}),
     aiUsage:(params:Record<string,string>={},signal?:AbortSignal)=>json(query("/api/apps/aiusage",params),aiUsageSchema,{signal}),
     aiUsageBackfill:()=>json("/api/apps/aiusage/backfill",z.object({started:z.boolean()}),{body:{}}),
-    cockpit: (signal?:AbortSignal)=>json("/api/apps/cockpit",cockpitSchema,{signal}),
     network: (signal?:AbortSignal)=>json("/api/apps/network",networkSchema,{signal}),
     networkChange: (action:"allow"|"revoke",container:string,target:string)=>json(query("/api/apps/network",{action,container,target}),networkSchema,{body:{}}),
     promptSources: (cwd:string|undefined,signal?:AbortSignal)=>json(cwd?query("/api/apps/prompts",{cwd}):"/api/apps/prompts",promptCatalogSchema,{signal}),

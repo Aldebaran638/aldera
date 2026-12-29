@@ -1,4 +1,5 @@
 // Optional host applications. Called only after Mobile's checkAuth.
+import { cockpitConsole } from "./cockpit-console.mts";
 import { readingSettings, saveReading } from "./agent/web-reading.mts";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
@@ -204,6 +205,15 @@ export async function appResponse(req: http.IncomingMessage, url: URL, mode: Mod
 		if (!check && req.method === "GET") return labSettings({kind:"read"});
 		if (req.method !== "POST") return {code:405,body:{error:"请求不支持"}};
 		return labSettings({kind:check?"check":"save",body:await readJson(req, 320000)});
+	}
+	if (url.pathname === "/api/apps/cockpit/console") {
+		if (mode !== "authenticated" || !req.headers.authorization?.startsWith("Bearer ") || url.search) return {code:403,body:{error:"需要 Pi 登录"}};
+		if (req.method !== "POST" || req.headers["content-type"] !== "application/json") return {code:400,body:{error:"请求不支持"}};
+		const grant = await readGrant(grantPath).catch(() => undefined);
+		if (!grant) return {code:403,body:{error:"Cockpit 主机授权不可用"}};
+		const body = await readJson(req, 3 * 1024 * 1024);
+		if (!body) return {code:400,body:{error:"请求格式不对"}};
+		return cockpitConsole(port, grant, body);
 	}
 	const login = req.method === "POST" && url.pathname === "/api/apps/cockpit/login";
 	const write = login || req.method === "POST" && url.pathname === "/api/apps/cockpit/change";

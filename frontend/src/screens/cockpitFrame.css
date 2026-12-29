@@ -1,0 +1,6 @@
+#app-cockpit .page-scroll { padding: 0 0 var(--safe-b); overflow: hidden; }
+#app-cockpit .page-stage-inner { max-width: var(--wide-width); height: 100%; }
+#app-cockpit :is([role='alert'],[role='status']) { margin: auto; padding: var(--sp-3); }
+.cockpit-frame { display: block; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; border: 0; background: var(--bg); }
+.cockpit-confirm.term-panel { max-width: min(100%, 440px); height: auto; padding: var(--sp-4); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cockpit-confirm > div { display: flex; justify-content: flex-end; gap: var(--sp-2); }
