@@ -33,7 +33,10 @@ export function receive(message:ServerMessage) {
     if(prior?.phase===phase&&prior.running===message.running&&a?.questions===b?.questions&&a?.dialogs===b?.dialogs&&
       a?.blocked===b?.blocked&&a?.queue===b?.queue&&a?.reviews===b?.reviews)return;
     const next={phase,running:message.running,pending:message.pending};
-    useNavigationStore.setState({statuses:{...statuses,[message.sessionFile]:next}});
+    const priorRunning=prior?.running ?? false,priorPending=!!a&&((a.questions??0)+(a.dialogs??0)+(a.queue??0)+(a.blocked??0)+(a.reviews??0)>0);
+    const nextPending=!!b&&((b.questions??0)+(b.dialogs??0)+(b.queue??0)+(b.blocked??0)+(b.reviews??0)>0);
+    const reprioritize=priorRunning!==next.running||priorPending!==nextPending;
+    useNavigationStore.setState(s=>({statuses:{...s.statuses,[message.sessionFile]:next},...(reprioritize?{recentRevision:s.recentRevision+1}:{})}));
     if(previous&&!message.running&&!windowHasNative()&&typeof Notification!=="undefined"&&Notification.permission==="granted"&&(session?.sessionFile!==message.sessionFile||document.hidden||useNavigationStore.getState().route.screen!=="chat")){
       try {const notice=new Notification("会话结束",{tag:`pimobile-${message.sessionFile}`,icon:"/icon-192.png"});notice.onclick=()=>window.focus();}catch{/* Notification API can be unavailable in WebView. */}
     }

@@ -1601,7 +1601,18 @@ function withStatus<T extends { path: string }>(list: T[]) {
 			const limit = Number.isFinite(raw) && raw > 0 ? Math.min(Math.floor(raw), 500) : 0;
 			// 并发去重 + 短缓存：会话页与侧栏会同时各请求一次，同一个全量扫描不该跑两遍。
 			// 513 个会话文件一次要 3 秒以上，跑两遍就是 13 秒。
-			const key = `all:${limit}`;
+			// 运行中/待处理会话必须留在结果里，不能被最近条数截掉；缓存键带上这组固定文件。
+			const pinned = new Set<string>();
+			if (limit) {
+				for (const file of running) pinned.add(path.resolve(file));
+				for (const [file, entry] of sessions) {
+					const waiting = liveStatus(file, entry).pending;
+					if (waiting && (waiting.questions + waiting.dialogs + waiting.queue + waiting.blocked + (waiting.reviews ?? 0)) > 0) pinned.add(path.resolve(file));
+				}
+			}
+			const pinnedList = [...pinned].sort();
+			const pinnedKey = crypto.createHash("sha1").update(pinnedList.join("|")).digest("hex").slice(0, 12);
+			const key = `all:${limit}:${pinnedKey}`;
 			const now = Date.now();
 			const cached = sessionListCache.get(key);
 			if (cached && now - cached.at < SESSION_LIST_TTL_MS) return sendJson(res, 200, { sessions: cached.sessions });
@@ -1610,7 +1621,7 @@ function withStatus<T extends { path: string }>(list: T[]) {
 				pending = (async () => {
 					// 侧栏只要最近几条：只读文件头尾，不能把几百 MB 的活跃会话全文扫一遍。
 					const sessions = limit
-						? withStatus(await listRecentSessionInfos(path.join(getAgentDir(), "sessions"), limit))
+						? withStatus(await listRecentSessionInfos(path.join(getAgentDir(), "sessions"), limit, pinnedList))
 						: trimSessionText(withStatus(await SessionManager.listAll(undefined, undefined, undefined, { text: false })));
 					sessionListCache.set(key, { at: Date.now(), sessions });
 					return sessions;

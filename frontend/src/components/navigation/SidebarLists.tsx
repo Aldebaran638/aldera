@@ -5,7 +5,7 @@ import {setAlias,useAliasesStore} from "../../store/aliases";
 import {useNavigationStore} from "../../store/stores";
 import {useRequest} from "../../hooks/useRequest";
 import type {SessionRow} from "../../domain/protocol";
-import {SessionList} from "./SessionList";
+import {SessionList,sortSessionRows} from "./SessionList";
 import {Icon} from "../common/Icon";
 import {IconButton} from "../common/IconButton";
 import {SidebarSessionRow,compactHomePath} from "./SidebarSessionRow";
@@ -65,6 +65,7 @@ function RecentSessionRow({row}: {row: SessionRow}) {
 
 export function RecentSessions() {
   const revision = useNavigationStore(s => s.recentRevision);
+  const statuses = useNavigationStore(s => s.statuses);
   const [retry, setRetry] = useState(0);
   const [slow, setSlow] = useState(false);
   // 跨目录列表要扫盘，卡住时给个明确的超时错误，而不是永远"正在加载"
@@ -81,7 +82,7 @@ export function RecentSessions() {
       .finally(() => signal.removeEventListener("abort", forward));
   }), []);
   const {data, error, loading} = useRequest(loader, revision + retry,true);
-  const rows = [...(data?.sessions ?? [])].sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified)).slice(0, RECENT_SESSION_LIMIT);
+  const rows = sortSessionRows(data?.sessions ?? [], statuses).slice(0, RECENT_SESSION_LIMIT);
   // 超过 SLOW_AFTER_MS 还没回来就把"正在加载"换成明确的慢提示
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {

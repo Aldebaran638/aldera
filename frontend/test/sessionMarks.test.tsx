@@ -1,4 +1,4 @@
-// 会话行状态的三个运行态与待处理计数：状态翻转只改这一行，不重新拉列表、不换节点。
+// 会话行状态的三个运行态与待处理计数：实时状态更新行内标记，优先级变化时刷新最近会话但不换节点。
 import {cleanup,fireEvent,render,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 import type {SessionRow} from "../src/domain/protocol";
@@ -26,7 +26,7 @@ beforeEach(()=>{
   sent.length=0;
   calls.mockClear();
   sessionsImpl=async()=>({sessions:rows});
-  useNavigationStore.setState({statuses:{},listRevision:0});
+  useNavigationStore.setState({statuses:{},listRevision:0,recentRevision:0});
   try{localStorage.clear();}catch{/* 忽略 */}
 });
 afterEach(cleanup);
@@ -62,13 +62,15 @@ describe("会话行标记",()=>{
 });
 
 describe("实时状态只改这一行",()=>{
-  test("收到 session_status 不增加 listRevision，列表内容不重新加载",async()=>{
+  test("运行中/待办状态变化刷新最近会话但不增加 listRevision，重复状态不重拉",async()=>{
     const {container}=render(<RecentSessions/>);
     await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(3));
     const loads=calls.mock.calls.length;
     const row=container.querySelector('.session-row[data-path="/s/0.jsonl"]');
     receive({type:"session_status",sessionFile:"/s/0.jsonl",running:true,phase:"running",pending:{questions:1,dialogs:0,queue:0,blocked:0}});
     await waitFor(()=>expect(row?.parentElement?.querySelector(".ui-dot")?.getAttribute("aria-label")).toBe("正在运行"));
+    await waitFor(()=>expect(calls.mock.calls.length).toBe(loads+1));
+    expect(useNavigationStore.getState().listRevision).toBe(0);
     const badge=row?.parentElement?.querySelector('.pending-toggle');
     expect(badge?.textContent).toBe('1');
     fireEvent.click(badge!);
@@ -77,10 +79,11 @@ describe("实时状态只改这一行",()=>{
     expect(pop?.textContent).toContain("1");
     expect(row?.parentElement?.textContent).not.toContain("待回答");
     const current=useNavigationStore.getState().statuses;
+    const refreshed=calls.mock.calls.length;
     receive({type:'session_status',sessionFile:'/s/0.jsonl',running:true,phase:'running',pending:{questions:1,dialogs:0,queue:0,blocked:0}});
     expect(useNavigationStore.getState().statuses).toBe(current);
     expect(useNavigationStore.getState().listRevision).toBe(0);
-    expect(calls.mock.calls.length).toBe(loads);
+    expect(calls.mock.calls.length).toBe(refreshed);
     // 同一行节点没有因为状态变化被卸载重建。
     expect(container.querySelector('.session-row[data-path="/s/0.jsonl"]')).toBe(row);
   });

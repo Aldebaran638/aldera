@@ -16,7 +16,7 @@ vi.mock("../src/store/runtime",()=>({
 
 const {SessionList}=await import("../src/components/navigation/SessionList");
 
-afterEach(()=>{cleanup();vi.clearAllMocks();});
+afterEach(()=>{cleanup();vi.clearAllMocks();useNavigationStore.setState({statuses:{}});});
 
 const row=(patch:Partial<SessionRow>&{path:string}):SessionRow=>({
   id:patch.path,
@@ -53,6 +53,24 @@ describe("会话卡",()=>{
     await screen.findByText("多行 第一条");
     const titles=[...container.querySelectorAll(".session-row strong")].map(node=>node.textContent);
     expect(titles).toEqual(["多行 第一条","新会话"]);
+  });
+  test("运行中/待处理会话置顶，运行中筛选使用实时状态",async()=>{
+    mocks.sessions.mockResolvedValue({sessions:[
+      row({path:"/repo/new.jsonl",name:"新空闲",modified:"2026-01-03T00:00:00.000Z"}),
+      row({path:"/repo/run.jsonl",name:"旧运行",modified:"2025-01-01T00:00:00.000Z"}),
+      row({path:"/repo/wait.jsonl",name:"旧待办",modified:"2025-01-02T00:00:00.000Z"}),
+    ]});
+    useNavigationStore.setState({statuses:{
+      "/repo/run.jsonl":{phase:"running",running:true},
+      "/repo/wait.jsonl":{phase:"ended",running:false,pending:{questions:1,dialogs:0,queue:0,blocked:0}},
+    }});
+    const {container}=render(<SessionList cwd="/repo"/>);
+    await screen.findByText("旧运行");
+    expect([...container.querySelectorAll(".session-row strong")].map(node=>node.textContent)).toEqual(["旧运行","旧待办","新空闲"]);
+    container.querySelectorAll<HTMLButtonElement>(".segmented-item")[1]!.click();
+    await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(1));
+    expect(container.textContent).toContain("旧运行");
+    expect(container.textContent).not.toContain("新空闲");
   });
   test("点会话卡跳到该会话",async()=>{
     mocks.sessions.mockResolvedValue({sessions:[row({path:"/repo/e.jsonl",name:"可点"})]});

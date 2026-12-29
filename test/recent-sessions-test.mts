@@ -39,7 +39,10 @@ try {
 	assert.equal(result[0].firstMessage, "第一条用户消息");
 	assert.ok(result[0].modified.getTime() >= now - 2000);
 	assert.equal(result[1].id, "old");
-	console.log("PASS: recent sessions read header/first message/name/tail activity without full scan");
+	const pinned = await listRecentSessionInfos(root, 1, [oldFile]);
+	assert.equal(pinned.length, 1);
+	assert.equal(pinned[0].path, oldFile);
+	console.log("PASS: recent sessions read header/first message/name/tail activity without full scan and keep pinned running files");
 
 	const cwd = "/workspace/example";
 	const encoded = "--workspace-example--";

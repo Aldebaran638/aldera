@@ -204,8 +204,8 @@ export async function listSessionInfosForCwd(sessionsDir: string, cwd: string): 
 	return infos.sort((a, b) => b.modified.getTime() - a.modified.getTime());
 }
 
-/** List the newest sessions by file mtime, reading only bounded chunks from each file. */
-export async function listRecentSessionInfos(sessionsDir: string, limit: number): Promise<RecentSessionInfo[]> {
+/** List the newest sessions by file mtime, reading only bounded chunks from each file. Pinned files (running/pending sessions) are always included. */
+export async function listRecentSessionInfos(sessionsDir: string, limit: number, pinned: Iterable<string> = []): Promise<RecentSessionInfo[]> {
 	let dirs: string[];
 	try {
 		dirs = (await fs.readdir(sessionsDir, {withFileTypes: true}))
@@ -222,8 +222,12 @@ export async function listRecentSessionInfos(sessionsDir: string, limit: number)
 			}
 		} catch { /* unreadable directory */ }
 	}
+	const pinnedPaths = new Set([...pinned].map((file) => path.resolve(file)));
 	files.sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
-	const candidates = files.slice(0, Math.max(1, limit * 2));
+	const chosen = new Map<string, {path: string; mtime: Date}>();
+	for (const item of files) if (pinnedPaths.has(path.resolve(item.path))) chosen.set(item.path, item);
+	for (const item of files.slice(0, Math.max(1, limit * 2))) chosen.set(item.path, item);
+	const candidates = [...chosen.values()];
 	const infos: RecentSessionInfo[] = [];
 	let next = 0;
 	const worker = async () => {
@@ -236,7 +240,8 @@ export async function listRecentSessionInfos(sessionsDir: string, limit: number)
 		}
 	};
 	await Promise.all(Array.from({length: Math.min(10, candidates.length)}, worker));
-	return infos
-		.sort((a, b) => b.modified.getTime() - a.modified.getTime())
-		.slice(0, limit);
+	const sorted = infos.sort((a, b) => b.modified.getTime() - a.modified.getTime());
+	const guaranteed = sorted.filter((info) => pinnedPaths.has(path.resolve(info.path)));
+	const rest = sorted.filter((info) => !pinnedPaths.has(path.resolve(info.path))).slice(0, Math.max(0, limit - guaranteed.length));
+	return [...guaranteed, ...rest].sort((a, b) => b.modified.getTime() - a.modified.getTime());
 }

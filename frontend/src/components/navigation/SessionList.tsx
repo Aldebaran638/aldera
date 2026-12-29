@@ -2,14 +2,31 @@
 // 放在 components/navigation/ 是为了让 layout/ 不再反向依赖 screens/。
 import {useCallback,useState} from "react";
 import {api,navigate,newSession} from "../../store/runtime";
-import {useAuthStore,useChatStore,useNavigationStore} from "../../store/stores";
-import type {SessionRow} from "../../domain/protocol";
+import {useAuthStore,useChatStore,useNavigationStore,type SessionStatus} from "../../store/stores";
+import type {SessionPending,SessionRow} from "../../domain/protocol";
 import {useRequest} from "../../hooks/useRequest";
 import {Icon} from "../common/Icon";
 import {SessionMarks} from "../chat/SessionMarks";
 import {SidebarSessionRow} from "./SidebarSessionRow";
 import {SegmentedControl} from "../common/Atoms";
 import {Disclosure} from "../common/Disclosure";
+
+// 运行中和等待用户处理的会话优先置顶；其余才按最近修改时间排序。
+export function sessionRunning(row: SessionRow, statuses: Record<string, SessionStatus>): boolean {
+  const live=statuses[row.path];
+  return live ? live.running || live.phase === "running" : row.running || row.phase === "running";
+}
+function pendingActive(pending?: SessionPending): boolean {
+  return (pending?.questions ?? 0)+(pending?.dialogs ?? 0)+(pending?.queue ?? 0)+(pending?.blocked ?? 0)+(pending?.reviews ?? 0)>0;
+}
+function sessionRank(row: SessionRow, statuses: Record<string, SessionStatus>): number {
+  if (sessionRunning(row,statuses)) return 2;
+  const live=statuses[row.path];
+  return pendingActive(live ? live.pending : row.pending) ? 1 : 0;
+}
+export function sortSessionRows(rows: SessionRow[], statuses: Record<string, SessionStatus>): SessionRow[] {
+  return [...rows].sort((a,b)=>sessionRank(b,statuses)-sessionRank(a,statuses)||Date.parse(b.modified)-Date.parse(a.modified));
+}
 
 // 加载态不占位：只画一条 2px 细条（绝对定位），加载结束后下面的会话列表不会整体上弹。
 // 文字仍在 DOM 里供读屏（sr-only），不是“悄悄没了”。
@@ -33,7 +50,7 @@ export function SessionCard({row,fallback,compact=false}:{row:SessionRow;fallbac
 }
 
 export function SessionList({cwd,compact=false}:{cwd?:string;compact?:boolean}){
-  const revision=useNavigationStore(s=>s.listRevision),active=useChatStore(s=>s.session);
+  const revision=useNavigationStore(s=>s.listRevision),active=useChatStore(s=>s.session),statuses=useNavigationStore(s=>s.statuses);
   const [filter,setFilter]=useState<"all"|"running"|"idle">("all");
   const loader=useCallback((signal:AbortSignal)=>api.sessions(cwd,signal),[cwd]);
   const {data,error,loading}=useRequest(loader,revision);
@@ -45,10 +62,11 @@ export function SessionList({cwd,compact=false}:{cwd?:string;compact?:boolean}){
   const display=live?[live,...rows]:rows;
   const pending=useNavigationStore(s=>s.pending);
   const connection=useAuthStore(s=>s.connection);
+  const sorted=sortSessionRows(display,statuses);
   const groups=new Map<string,SessionRow[]>();
-  if(!cwd)for(const row of display){const dir=row.cwd||"未知目录";const group=groups.get(dir)??[];group.push(row);groups.set(dir,group);}
-  const shown=compact||filter==="all"?display:display.filter(row=>filter==="running"?row.running:!row.running);
-  const countOf=(kind:"all"|"running"|"idle")=>kind==="all"?display.length:display.filter(row=>kind==="running"?row.running:!row.running).length;
+  if(!cwd)for(const row of sorted){const dir=row.cwd||"未知目录";const group=groups.get(dir)??[];group.push(row);groups.set(dir,group);}
+  const shown=compact||filter==="all"?sorted:sorted.filter(row=>filter==="running"?sessionRunning(row,statuses):!sessionRunning(row,statuses));
+  const countOf=(kind:"all"|"running"|"idle")=>kind==="all"?sorted.length:sorted.filter(row=>kind==="running"?sessionRunning(row,statuses):!sessionRunning(row,statuses)).length;
   return <div className={compact?"sidebar-sessions":"sessions-body"}>
     {cwd&&<div className="page-actions"><button className="ui-btn primary" disabled={pending||connection!=="online"} onClick={()=>newSession(cwd)}>新会话</button></div>}
     {!compact&&<SegmentedControl label="会话筛选" value={filter} onChange={setFilter} options={[

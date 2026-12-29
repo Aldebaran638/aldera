@@ -1,5 +1,5 @@
 // 侧栏三段：别名优先显示、可切完整路径、最近会话跨目录取最近 10 条。
-import {cleanup,fireEvent,render,waitFor} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 import type {SessionRow} from "../src/domain/protocol";
 
@@ -18,12 +18,14 @@ vi.mock("../src/store/runtime",()=>({
 
 const {dirLabel,RecentDirs,RecentSessions,SidebarLists}=await import("../src/components/navigation/SidebarLists");
 const {applyRemoteAliases}=await import("../src/store/aliases");
+const {useNavigationStore}=await import("../src/store/stores");
 
 beforeEach(()=>{
   sent.length=0;
   applyRemoteAliases({});
   sessionsImpl=async()=>({sessions:rows});
   try{localStorage.clear();}catch{/* 忽略 */}
+  useNavigationStore.setState({statuses:{}});
 });
 afterEach(cleanup);
 
@@ -75,6 +77,20 @@ describe("最近会话", () => {
     const paths=[...container.querySelectorAll(".session-row")].map(row=>row.getAttribute("data-path"));
     expect(paths).toEqual(Array.from({length:10},(_,i)=>`/s/${i}.jsonl`));
     expect(container.textContent).toContain("/repo/beta");
+  });
+
+  test("运行中和待处理的旧会话实时置顶，结束后恢复按时间排序", async () => {
+    const {container}=render(<RecentSessions/>);
+    await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(10));
+    const order=()=>[...container.querySelectorAll(".session-row")].map(row=>row.getAttribute("data-path"));
+    expect(order().slice(0,2)).toEqual(["/s/0.jsonl","/s/1.jsonl"]);
+    act(()=>useNavigationStore.setState({statuses:{
+      "/s/5.jsonl":{phase:"running",running:true},
+      "/s/6.jsonl":{phase:"ended",running:false,pending:{questions:1,dialogs:0,queue:0,blocked:0,reviews:0}},
+    }}));
+    await waitFor(()=>expect(order().slice(0,3)).toEqual(["/s/5.jsonl","/s/6.jsonl","/s/0.jsonl"]));
+    act(()=>useNavigationStore.setState({statuses:{}}));
+    await waitFor(()=>expect(order()[0]).toBe("/s/0.jsonl"));
   });
 
   test("会话路径缩写主目录前缀，不再反复展示完整 /home 路径", async () => {
