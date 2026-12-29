@@ -7,7 +7,7 @@ import { handleLabHistoryRoutes } from "./routes/lab-history.mts";
 import { handleLabTrialRoutes } from "./routes/lab-trial.mts";
 import { handleCockpitConsole, handleCockpitLegacy } from "./routes/cockpit.mts";
 import { handleAppListRoute } from "./routes/app-list.mts";
-import { handlePluginStatus } from "./routes/plugin-status.mts";
+import { handlePluginsRoute } from "./routes/plugins.mts";
 import { handleNetworkRoute } from "./routes/network.mts";
 import { handleSessionToolsRoute } from "./routes/session-tools.mts";
 import { handleSourcesRoute } from "./routes/sources.mts";
@@ -32,7 +32,7 @@ export const preGuardNativeRoutes: readonly NativeRouteHandler[] = [
 /** Route modules that run after the common app request guard. */
 export const postGuardNativeRoutes: readonly NativeRouteHandler[] = [
 	handleAppListRoute,
-	handlePluginStatus,
+	handlePluginsRoute,
 	handleNetworkRoute,
 	handleSessionToolsRoute,
 	handleSourcesRoute,
@@ -57,6 +57,7 @@ const POST_WHITELIST = new Set([
 	"/api/apps/task-app/ticket",
 	"/api/apps/task-app/revert",
 	"/api/apps/chat-app/ticket",
+	"/api/apps/plugins/action",
 ]);
 const QUERY_WHITELIST = new Set([
 	"/api/apps/aiusage",

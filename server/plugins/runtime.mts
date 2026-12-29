@@ -10,6 +10,8 @@ import { launchManaged } from "./managed.mts";
 type Binding = { mode: "managed"; approvedSha256: string } |
 	{ mode: "external"; approvedSha256: string; endpoint: Endpoint; token: string };
 type Live = { node: string; digest: string; pages: Set<string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; state: "starting" | "ready" | "offline" };
+export type PluginLog = { at: string; level: "info" | "warning" | "error"; message: string };
+const logsLimit = 40;
 
 export class PluginRuntime {
 	readonly store: PluginStore;
@@ -27,6 +29,7 @@ export class PluginRuntime {
 	// Platform policy is supplied separately from the install pin and user's activation decision.
 	readonly #managedReleases: ReadonlySet<string>;
 	#stopping = new Map<string, Promise<StopReport>>();
+	#logs = new Map<string, PluginLog[]>();
 
 	constructor(store: PluginStore, managedReleases: readonly string[] = []) {
 		this.store = store;
@@ -34,7 +37,82 @@ export class PluginRuntime {
 	}
 
 	install(source: string, bytes: Uint8Array, pin: Parameters<PluginStore["install"]>[2]) {
-		return this.store.install(source, bytes, pin);
+		const manifest = this.store.install(source, bytes, pin);
+		this.#logs.delete(manifest.id);
+		this.note(manifest.id, "info", `已安装版本 ${manifest.version}`);
+		return manifest;
+	}
+
+	/** Append one bounded, metadata-only log entry. Never pass credentials or file contents here. */
+	note(id: string, level: PluginLog["level"], message: string) {
+		const list = this.#logs.get(id) ?? [];
+		list.push({ at: new Date().toISOString(), level, message: message.slice(0, 200) });
+		if (list.length > logsLimit) list.splice(0, list.length - logsLimit);
+		this.#logs.set(id, list);
+	}
+
+	private stateOf(id: string) {
+		return this.#stopping.has(id) ? "stopping" : this.#live.get(id)?.state ?? "disabled";
+	}
+
+	/** Management view: declarations, live status, data usage, bounded logs, missing environment and repairs. */
+	details() {
+		return this.store.list().map(manifest => {
+			const { id } = manifest;
+			const release = this.store.open(id);
+			const state = this.stateOf(id);
+			const approved = this.#managedReleases.has(release.sha256);
+			const missingEnvironment = [];
+			if (manifest.service.mode === "managed" && !approved) {
+				missingEnvironment.push({ code: "managed-review", message: "这个托管版本没有平台审核记录，只能连接已有外部服务或卸载" });
+			}
+			if (manifest.service.mode === "external" && state === "disabled") {
+				missingEnvironment.push({ code: "not-connected", message: "还没有连接到已有服务" });
+			}
+			if (state === "offline") missingEnvironment.push({ code: "offline", message: "服务连接中断，检查服务后重新检查连接" });
+			const actions = [];
+			if (state === "disabled" && manifest.service.mode === "external") actions.push({ kind: "connect", label: "连接已有服务" });
+			if (state === "disabled" && manifest.service.mode === "managed" && approved) actions.push({ kind: "start", label: "启动托管服务" });
+			if (state === "ready" || state === "offline") actions.push({ kind: "probe", label: "重新检查连接" });
+			if (["ready", "offline", "starting", "stopping"].includes(state)) actions.push({ kind: "disable", label: "停用" });
+			actions.push({ kind: "uninstall", label: "卸载并保留数据" });
+			return {
+				id, publisher: manifest.publisher, name: manifest.name, version: manifest.version,
+				digest: release.sha256, permissions: [...manifest.permissions],
+				service: { kind: manifest.service.kind, mode: manifest.service.mode, transport: manifest.service.transport,
+					runtime: manifest.service.runtime, realtime: manifest.service.realtime, health: manifest.service.health,
+					...(manifest.service.entry ? { entry: manifest.service.entry } : {}) },
+				tools: manifest.tools.map(tool => ({ ...tool })),
+				entries: manifest.entries.map(entry => ({ ...entry })),
+				state, missingEnvironment, data: this.store.usage(id), logs: [...(this.#logs.get(id) ?? [])], actions,
+			};
+		});
+	}
+
+	/** Connect an installed package to a user-operated service. The release digest is local, not user-entered. */
+	async connectExternal(id: string, endpoint: Endpoint, token: string) {
+		const release = this.store.open(id);
+		try {
+			await this.enable(id, { mode: "external", approvedSha256: release.sha256, endpoint, token });
+			this.note(id, "info", "已连接到已有服务");
+		} catch (error) {
+			this.note(id, "error", "连接已有服务失败");
+			throw error;
+		}
+	}
+
+	async startManaged(id: string) {
+		const release = this.store.open(id);
+		if (release.manifest.service.mode !== "managed" || !this.#managedReleases.has(release.sha256)) {
+			throw new Error("Managed plugin release not approved");
+		}
+		try {
+			await this.enable(id, { mode: "managed", approvedSha256: release.sha256 });
+			this.note(id, "info", "托管服务已启动");
+		} catch (error) {
+			this.note(id, "error", "托管服务启动失败");
+			throw error;
+		}
 	}
 
 	status() {
@@ -67,11 +145,13 @@ export class PluginRuntime {
 			await live.channel.health();
 			if (live.controller.signal.aborted) throw new Error("Plugin stopped");
 			live.state = "ready";
+			this.note(id, "info", "已连接");
 			const timer = setInterval(() => { void this.probe(id); }, 15000);
 			timer.unref();
 			live.controller.signal.addEventListener("abort", () => clearInterval(timer), { once: true });
 		} catch {
 			offline();
+			this.note(id, "error", "启动失败");
 			throw new Error("Plugin failed to start");
 		}
 	}
@@ -79,13 +159,16 @@ export class PluginRuntime {
 	async probe(id: string) {
 		const live = this.#live.get(id);
 		if (!live?.channel || this.#stopping.has(id) || live.controller.signal.aborted || live.state === "starting") return false;
+		const before = live.state;
 		try {
 			await live.channel.health();
 			if (this.#live.get(id) !== live) return false;
 			live.state = "ready";
+			if (before === "offline") this.note(id, "info", "服务连接恢复");
 			return true;
 		} catch {
 			live.state = "offline";
+			if (before !== "offline") this.note(id, "error", "服务连接中断");
 			return false;
 		}
 	}
@@ -138,6 +221,8 @@ export class PluginRuntime {
 			this.#live.delete(id);
 			live.channel?.close();
 			live.controller.abort();
+			this.note(id, report.uncertain ? "warning" : "info", report.uncertain
+				? `已停用；${report.uncertain} 个调用结果未知，不会自动重放` : "已停用");
 			return report;
 		})();
 		this.#stopping.set(id, stopping);
@@ -149,6 +234,7 @@ export class PluginRuntime {
 		const report = await this.disable(id, graceMs);
 		this.access.revokePlugin(id);
 		const data = this.store.uninstall(id);
+		this.#logs.delete(id);
 		return { ...report, data };
 	}
 }

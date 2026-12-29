@@ -84,6 +84,29 @@ export class PluginStore {
 		return { manifest, data, versionDir, sha256: pin.sha256, files };
 	}
 
+	/** Bytes and file count in this plugin's private data directory (never follows links). */
+	usage(id: string) {
+		if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) throw new Error("Invalid plugin id");
+		const data = path.join(this.root, ".data", id);
+		if (!fs.lstatSync(data, { throwIfNoEntry: false })) return { bytes: 0, files: 0 };
+		checkDirectory(data);
+		let bytes = 0;
+		let files = 0;
+		const walk = (dir: string) => {
+			for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+				if (files >= 50_000) return;
+				const file = path.join(dir, entry.name);
+				if (entry.isDirectory()) walk(file);
+				else if (entry.isFile()) {
+					files++;
+					bytes += fs.lstatSync(file).size;
+				}
+			}
+		};
+		walk(data);
+		return { bytes, files };
+	}
+
 	/** Remove code and release records, deliberately retaining the private data directory. */
 	uninstall(id: string) {
 		if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) throw new Error("Invalid plugin id");

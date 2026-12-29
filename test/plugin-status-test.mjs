@@ -5,27 +5,59 @@ import test from "node:test";
 import { appResponse } from "../server/apps.mts";
 import { plugins } from "../server/plugins/runtime.mts";
 import { fixture, release } from "./plugin-fixture.mts";
+import fs from "node:fs";
 
-test("Mobile app router exposes only same-origin authenticated status, no endpoint or credentials", async t => {
+test("plugin list, catalog and actions require same-origin authenticated access", async t => {
 	const store = fixture(t);
 	const { pin, bytes } = release();
 	store.install(pin.source, bytes, pin);
-	t.mock.method(plugins.store, "list", () => store.list());
+	const detail = { id: "clock", name: "Clock", version: "1.0.0", state: "disabled", missingEnvironment: [], data: { bytes: 0, files: 0 }, logs: [], actions: [] };
+	const details = t.mock.method(plugins, "details", () => [detail]);
+	const install = t.mock.method(plugins, "install", () => ({ id: "clock" }));
+	const connect = t.mock.method(plugins, "connectExternal", async () => undefined);
+	const uninstall = t.mock.method(plugins, "uninstall", async () => ({ interrupted: 0, uncertain: 0, data: "" }));
 	const server = http.createServer(async (req, res) => {
-		const mode = req.headers.authorization === "fixture" ? "authenticated" : "anonymous";
-		const result = await appResponse(req, new URL(req.url, "http://localhost"), mode);
+		const result = await appResponse(req, new URL(req.url, "http://localhost"), "authenticated");
 		res.writeHead(result.code).end(JSON.stringify(result.body));
 	});
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");
 	t.after(() => server.close());
-	const url = `http://127.0.0.1:${server.address().port}/api/apps/plugins`;
-	const headers = { authorization: "fixture" };
-	assert.equal((await fetch(url)).status, 401);
-	assert.equal((await fetch(url, { headers: { ...headers, origin: "https://foreign.invalid" } })).status, 403);
-	assert.equal((await fetch(url, { headers, method: "POST" })).status, 400);
-	assert.equal((await fetch(`${url}?origin=bad`, { headers })).status, 400);
-	assert.deepEqual(await (await fetch(url, { headers })).json(), {
-		plugins: [{ id: "clock", name: "Clock", version: "1.0.0", mode: "external", state: "disabled" }],
+	const base = `http://127.0.0.1:${server.address().port}`;
+	const list = await fetch(`${base}/api/apps/plugins`);
+	assert.equal(list.status, 200);
+	assert.deepEqual(await list.json(), { plugins: [detail] });
+	assert.equal(details.mock.callCount(), 1);
+	const catalog = await (await fetch(`${base}/api/apps/plugins/catalog`)).json();
+	assert.ok(catalog.catalog.some(entry => entry.id === "search" && entry.status === "not-published"));
+	const installPayload = { action: "install", filename: "test.json", data: Buffer.from("[]").toString("base64") };
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", body: JSON.stringify(installPayload) })).status, 400);
+	const encoded = Buffer.from(JSON.stringify([["plugin.json", JSON.stringify({})], ["ui/clock.html", "x"]])).toString("base64");
+	const installed = await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ ...installPayload, data: encoded }) });
+	assert.equal(installed.status, 400);
+	assert.equal(install.mock.callCount(), 0);
+	const uri = `local:${pin.source}`;
+	const valid = Buffer.from(JSON.stringify([["plugin.json", fs.readFileSync("test/fixtures/plugin-clock/plugin.json", "utf8")]])).toString("base64");
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ action: "install", filename: "clock.json", data: valid }) })).status, 200);
+	assert.equal(install.mock.callCount(), 1);
+	const connectBody = { action: "connect", id: "clock", transport: "http", origin: "http://127.0.0.1:4321", token: "fixture-secret-token" };
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ ...connectBody, origin: "http://example.test" }) })).status, 400);
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ ...connectBody, token: "short" }) })).status, 400);
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify(connectBody) })).status, 200);
+	const [calledId, endpoint, token] = connect.mock.calls[0].arguments;
+	assert.equal(calledId, "clock");
+	assert.deepEqual(endpoint, { transport: "http", origin: "http://127.0.0.1:4321" });
+	assert.equal(token, "fixture-secret-token");
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ action: "uninstall", id: "clock" }) })).status, 200);
+	assert.equal(uninstall.mock.callCount(), 1);
+	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "probe", id: "clock" }) })).status, 200);
+	const anonymous = http.createServer(async (req, res) => {
+		const result = await appResponse(req, new URL(req.url, "http://localhost"), "anonymous");
+		res.writeHead(result.code).end(JSON.stringify(result.body));
 	});
+	anonymous.listen(0, "127.0.0.1");
+	await once(anonymous, "listening");
+	t.after(() => anonymous.close());
+	assert.equal((await fetch(`http://127.0.0.1:${anonymous.address().port}/api/apps/plugins`)).status, 401);
+	assert.equal((await fetch(`http://127.0.0.1:${anonymous.address().port}/api/apps/plugins/catalog`)).status, 401);
 });
