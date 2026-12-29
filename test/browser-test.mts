@@ -76,12 +76,21 @@ try {
     await host.humanNavigate("sess-a","new-client",`${base}/login`,tmp.id);
     await host.humanClose("sess-a","new-client",tmp.id);
     assert.equal(host.state("sess-a").activeId,a.id);
+    const settings = await host.humanOpen("sess-a","new-client","edge://settings/profiles");
+    assert.equal(settings.url, "edge://settings/profiles");
+    await new Promise((r) => setTimeout(r, 800));
+    assert.ok(host.list("sess-a").some((p) => p.id === settings.id), "settings tab survives internal target swap");
+    assert.ok(await host.frame("sess-a"), "settings page still renders after takeover");
+    await assert.rejects(() => host.humanOpen("sess-a","new-client","edge://settings/passwords"), /只允许/);
+    await host.humanClose("sess-a","new-client",settings.id);
+    assert.equal(host.state("sess-a").activeId,a.id);
     host.release("sess-a", "new-client");
 
 	// Profile persisted on disk in the dedicated dir (shared login survives restarts).
 	assert.ok(fs.readdirSync(profile).length > 3, "dedicated profile persisted on disk");
-	// Disallowed schemes refused.
+	// Disallowed schemes refused; Edge account settings only for a human takeover.
 	await assert.rejects(() => host.open("sess-a", "file:///etc/passwd"), /只允许/);
+	await assert.rejects(() => host.open("sess-a", "edge://settings/profiles"), /只允许/);
 	console.log("PASS browser: shared login, per-session tabs, takeover mutex, password masking");
 	// Adopt: a second host (next server run) reuses Chromium AND the saved tabs (survives restart).
 	const host2 = new BrowserHost();

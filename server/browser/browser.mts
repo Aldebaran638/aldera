@@ -1,4 +1,4 @@
-// Per-host shared Chromium driven over CDP: one persistent profile (shared logins),
+// Per-host shared Edge/Chromium driven over CDP: one persistent profile (shared logins),
 // pages owned by the session that opened them, human takeover per session.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -17,9 +17,15 @@ type Emit = (state: BrowserState) => void;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Phone-shaped viewport: pages lay out for the device they are watched on. */
 const VIEW_W = 390, VIEW_H = 780;
-/** Locate a Chromium binary: env override, Playwright cache, then system paths. */
+/** Locate a Chromium binary: env override, installed Edge, then Playwright cache and system paths. */
 export function findChrome(): string | undefined {
 	if (process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)) return process.env.CHROME_BIN;
+	const edge = [
+		path.join(homedir(), ".local/opt/microsoft-edge/msedge/msedge"),
+		"/opt/microsoft/msedge/msedge",
+		"/usr/bin/microsoft-edge-stable",
+	].find((p) => existsSync(p));
+	if (edge) return edge;
 	const base = path.join(homedir(), ".cache/ms-playwright");
 	try {
 		const dirs = readdirSync(base).filter((d) => d.startsWith("chromium-") && !d.includes("headless")).sort().reverse();
@@ -33,6 +39,13 @@ export function findChrome(): string | undefined {
 
 export const browserProfileDir = () =>
 	process.env.PI_MOBILE_BROWSER_PROFILE ?? path.join(homedir(), ".pi-mobile/browser/profile");
+
+// Edge account sign-in lives on a browser-internal page; only a human takeover may open it.
+const isEdgeSettings = (url: string) => url === "edge://settings/profiles";
+const signInHosts = new Set(["odc.officeapps.live.com", "login.live.com", "login.microsoftonline.com", "login.microsoft.com", "account.live.com"]);
+function isEdgeSignInUrl(url: string) {
+	try { return signInHosts.has(new URL(url).hostname); } catch { return false; }
+}
 
 export class BrowserHost {
 	private child?: ChildProcess;
@@ -48,6 +61,7 @@ export class BrowserHost {
     }
 
     private async popup(parent:PageEntry,targetId:string){
+        if([...this.pages.values()].some(p=>p.targetId===targetId))return;
         const {sessionId:cdp}=await this.send('Target.attachToTarget',{targetId,flatten:true});
         await this.applyMobile(cdp);
         await this.send('Page.enable',{},cdp);
@@ -66,6 +80,7 @@ export class BrowserHost {
 	private pages = new Map<string, PageEntry>();
 	private activeBySession = new Map<string, string>();
 	private controllers = new Map<string, string>(); // sessionId -> clientId holding takeover
+	private pendingPopups = new Set<string>();
 	private emitters = new Map<string, Emit>();
 	private launching?: Promise<void>;
 	/** Test seam: skip launching a real browser (unit tests for ownership rules). */
@@ -97,6 +112,13 @@ export class BrowserHost {
                 if(msg.method==='Target.targetCreated'&&info?.type==='page'&&info.openerId){
                     const parent=[...this.pages.values()].find(t=>t.targetId===info.openerId);
                     if(parent)void this.popup(parent,info.targetId).catch(()=>{});
+                }else if(msg.method==='Target.targetInfoChanged'&&info?.type==='page'&&!p&&info.url&&isEdgeSignInUrl(info.url)){
+                    // Edge opens account sign-in as an orphan page (no openerId); bind it to the session showing profile settings.
+                    const owner=[...this.pages.values()].find(t=>isEdgeSettings(t.url)&&this.controllers.has(t.sessionId));
+                    if(owner&&!this.pendingPopups.has(info.targetId)){
+                        this.pendingPopups.add(info.targetId);
+                        void this.popup(owner,info.targetId).finally(()=>this.pendingPopups.delete(info.targetId)).catch(()=>{});
+                    }
                 }else if(msg.method==='Target.targetDestroyed'&&p){
                     setTimeout(()=>{if(socket.readyState===WebSocket.OPEN&&this.pages.get(p.id)===p){this.removePage(p);this.saveState();this.push(p.sessionId)}},1000).unref();
                 }else if(msg.method==='Target.targetInfoChanged'&&p&&info.url&&(p.url!==info.url||p.title!==info.title)){
@@ -129,8 +151,8 @@ export class BrowserHost {
 		const savedByTarget = new Map((saved?.pages ?? []).map((p) => [p.targetId, p]));
 		if (mode === "adopt") {
 			const { targetInfos } = await this.send("Target.getTargets").catch(() => ({ targetInfos: [] as any[] }));
-			for (const t of targetInfos ?? []) {
-				if (t.type !== "page") continue;
+		for (const t of targetInfos ?? []) {
+			if (t.type !== "page" && !(t.type === "browser_ui" && isEdgeSettings(t.url || ""))) continue;
 				const prev = savedByTarget.get(t.targetId);
 				if (!prev) { await this.send("Target.closeTarget", { targetId: t.targetId }).catch(() => {}); continue; }
 				const attached = await this.send("Target.attachToTarget", { targetId: t.targetId, flatten: true }).catch(() => undefined);
@@ -146,14 +168,18 @@ export class BrowserHost {
 			}
 		} else {
 			for (const prev of saved?.pages ?? []) {
-				const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
+				const startUrl = isEdgeSettings(prev.url) ? prev.url : "about:blank";
+				const { targetId } = await this.send("Target.createTarget", { url: startUrl });
 				const { sessionId: cdp } = await this.send("Target.attachToTarget", { targetId, flatten: true });
 				await this.send("Page.enable", {}, cdp).catch(() => {});
 				await this.send("Runtime.enable", {}, cdp).catch(() => {});
 				await this.applyMobile(cdp);
-				const entry: PageEntry = { id: prev.id, sessionId: prev.sessionId, targetId, cdp, url: "about:blank", title: prev.title, favicon: prev.favicon };
+				const entry: PageEntry = { id: prev.id, sessionId: prev.sessionId, targetId, cdp, url: startUrl, title: prev.title, favicon: prev.favicon };
 				this.pages.set(entry.id, entry);
-				if (prev.url && prev.url !== "about:blank") await this.navigate(entry, prev.url).catch(() => {});
+				if (isEdgeSettings(prev.url)) {
+					await sleep(100);
+					entry.title = String(await this.evaluate(entry, "document.title").catch(() => prev.title));
+				} else if (prev.url && prev.url !== "about:blank") await this.navigate(entry, prev.url).catch(() => {});
 				if (saved?.active?.[entry.sessionId] === entry.id) this.activeBySession.set(entry.sessionId, entry.id);
 			}
 		}
@@ -191,12 +217,30 @@ export class BrowserHost {
 	}
 
 	/** Adopt a still-running browser from a previous server process instead of fighting its profile lock. */
-	private async adopt(profile: string): Promise<boolean> {
+	private async adopt(profile: string, requireEdge = false): Promise<boolean> {
 		try {
 			const port = Number((await fs.readFile(path.join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]);
 			if (!port) return false;
 			const version = await (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(2000) })).json();
 			if (!version?.webSocketDebuggerUrl) return false;
+			if (requireEdge && !String(version.Browser ?? "").startsWith("Edg/")) {
+				// Switch an older headless Chromium session over to Edge without losing saved tabs or cookies.
+				await new Promise<void>((resolve) => {
+					const ws = new WebSocket(version.webSocketDebuggerUrl);
+					let done = false;
+					const finish = () => { if (!done) { done = true; try { ws.terminate(); } catch { /* closed */ } resolve(); } };
+					ws.once("open", () => ws.send(JSON.stringify({ id: 1, method: "Browser.close" })));
+					ws.once("close", finish);
+					ws.once("error", finish);
+					setTimeout(finish, 2000).unref();
+				});
+				for (let i = 0; i < 50; i++) {
+					try { await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(300) }); }
+					catch { return false; }
+					await sleep(100);
+				}
+				return false;
+			}
 			await this.connect(version.webSocketDebuggerUrl, "adopt");
 			return true;
 		} catch { return false; }
@@ -205,15 +249,19 @@ export class BrowserHost {
 	private async launch() {
 		const profile = browserProfileDir();
 		mkdirSync(profile, { recursive: true, mode: 0o700 });
-		if (await this.adopt(profile)) return;
 		const chrome = findChrome();
 		if (!chrome) throw new Error("未找到 Chromium 浏览器");
-		const child = spawn(chrome, [
-			"--headless", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+		const edge = path.basename(chrome).startsWith("msedge");
+		if (await this.adopt(profile, edge)) return;
+		const args = [
+			...(edge ? [] : ["--headless"]), "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
 			"--no-first-run", "--no-default-browser-check", "--hide-scrollbars",
 			"--remote-debugging-port=0", `--user-data-dir=${profile}`,
 			`--window-size=${VIEW_W},${VIEW_H}`, "about:blank",
-		], { stdio: ["ignore", "ignore", "pipe"] });
+		];
+		// Edge account sign-in needs a real window; keep it off the host desktop under a private X server.
+		const xvfb = edge && existsSync("/usr/bin/xvfb-run");
+		const child = spawn(xvfb ? "/usr/bin/xvfb-run" : chrome, xvfb ? ["-a", chrome, ...args] : args, { stdio: ["ignore", "ignore", "pipe"] });
 		this.child = child;
 		child.on("exit", () => { if (this.child === child) { this.socket = undefined; this.pages.clear(); this.activeBySession.clear(); } });
 		// The port file may still hold the previous run's dead port; poll until the endpoint answers.
@@ -276,8 +324,8 @@ export class BrowserHost {
 		return this.openPage(sessionId, url, pageId);
 	}
 
-	private async openPage(sessionId: string, url: string, pageId?: string): Promise<PageEntry> {
-		validateUrl(url);
+	private async openPage(sessionId: string, url: string, pageId?: string, human = false): Promise<PageEntry> {
+		validateUrl(url, human);
 		await this.ensure();
 		let entry = pageId ? this.page(sessionId, pageId) : undefined;
 		if (!entry) {
@@ -285,20 +333,50 @@ export class BrowserHost {
 				entry = { id: randomUUID(), sessionId, targetId: "fake", cdp: "fake", url, title: "" };
 				this.pages.set(entry.id, entry);
 			} else {
-				const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
+				const internal = isEdgeSettings(url);
+				const { targetId } = await this.send("Target.createTarget", { url: internal ? url : "about:blank" });
 				const { sessionId: cdp } = await this.send("Target.attachToTarget", { targetId, flatten: true });
 				await this.send("Page.enable", {}, cdp);
 				await this.send("Runtime.enable", {}, cdp);
 				await this.applyMobile(cdp);
-				entry = { id: randomUUID(), sessionId, targetId, cdp, url: "about:blank", title: "" };
+				entry = { id: randomUUID(), sessionId, targetId, cdp, url: internal ? url : "about:blank", title: "" };
 				this.pages.set(entry.id, entry);
+				if (internal) {
+					await sleep(150);
+					entry.title = String(await this.evaluate(entry, "document.title").catch(() => ""));
+				}
 			}
 		}
 		this.activeBySession.set(sessionId, entry.id);
-		await this.navigate(entry, url);
+		if (isEdgeSettings(url)) await this.navigateSettings(entry, url);
+		else await this.navigate(entry, url);
 		this.saveState();
 		this.push(sessionId);
 		return entry;
+	}
+
+	/** Swap to a fresh target; browser-internal pages cannot keep the original target id across navigation. */
+	private async replaceTarget(entry: PageEntry, startUrl: string) {
+		const previous = entry.targetId;
+		const { targetId } = await this.send("Target.createTarget", { url: startUrl });
+		const { sessionId: cdp } = await this.send("Target.attachToTarget", { targetId, flatten: true });
+		await this.send("Page.enable", {}, cdp);
+		await this.send("Runtime.enable", {}, cdp);
+		await this.applyMobile(cdp);
+		entry.targetId = targetId;
+		entry.cdp = cdp;
+		entry.url = startUrl;
+		entry.title = "";
+		entry.favicon = undefined;
+		await this.send("Target.closeTarget", { targetId: previous }).catch(() => {});
+	}
+
+	private async navigateSettings(entry: PageEntry, url: string) {
+		if (this.fake) { entry.url = url; return; }
+		if (entry.url === url) return;
+		await this.replaceTarget(entry, url);
+		await sleep(150);
+		entry.title = String(await this.evaluate(entry, "document.title").catch(() => ""));
 	}
 
 	async close(sessionId: string, pageId?: string) {
@@ -485,14 +563,18 @@ export class BrowserHost {
 
 	async humanOpen(sessionId: string, clientId: string, url: string) {
 		this.assertController(sessionId, clientId);
-		return this.openPage(sessionId, url);
+		return this.openPage(sessionId, url, undefined, true);
 	}
 
 	async humanNavigate(sessionId: string, clientId: string, url: string, pageId?: string) {
 		this.assertController(sessionId, clientId);
-		validateUrl(url);
+		validateUrl(url, true);
 		const entry = this.page(sessionId, pageId);
-		await this.navigate(entry, url);
+		if (isEdgeSettings(url)) await this.navigateSettings(entry, url);
+		else if (!this.fake && isEdgeSettings(entry.url)) {
+			await this.replaceTarget(entry, "about:blank");
+			await this.navigate(entry, url);
+		} else await this.navigate(entry, url);
 		this.saveState();
 		this.push(sessionId);
 	}
@@ -616,9 +698,10 @@ export class BrowserHost {
 	}
 }
 
-function validateUrl(url: string) {
+function validateUrl(url: string, human = false) {
 	let u: URL;
 	try { u = new URL(url); } catch { throw new Error(`网址无效：${url}`); }
+	if (human && isEdgeSettings(url)) return;
 	if (!["http:", "https:", "about:"].includes(u.protocol)) throw new Error("只允许 http/https 网址");
 }
 
