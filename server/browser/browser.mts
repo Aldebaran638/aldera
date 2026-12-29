@@ -265,7 +265,7 @@ export class BrowserHost {
 		if (await this.adopt(profile, edge)) return;
 		const args = [
 			...(edge ? [] : ["--headless"]), "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
-			"--no-first-run", "--no-default-browser-check", "--hide-scrollbars",
+			"--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--password-store=basic",
 			"--remote-debugging-port=0", `--user-data-dir=${profile}`,
 			`--window-size=${VIEW_W},${VIEW_H}`, "about:blank",
 		];
@@ -705,7 +705,8 @@ export class BrowserHost {
 		if (!this.fake) {
 			// Browser.close ends Chromium even when adopted (no child handle); saved tab state stays for next launch.
 			await this.send("Browser.close").catch(() => {});
-			await sleep(300);
+			// Give Chromium time to flush cookies/localStorage before terminating the child.
+			await sleep(1200);
 		}
 		for (const t of new Set([...this.pages.values()].map((p) => p.targetId))) {
 			if (!this.fake) await this.send("Target.closeTarget", { targetId: t }).catch(() => {});
