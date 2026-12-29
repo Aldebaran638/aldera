@@ -424,14 +424,17 @@ export class BrowserHost {
 	}
 
 	/** Human input: normalized coords (0–1 of the phone viewport) or text/key. */
-	async humanInput(sessionId: string, clientId: string, input: { kind: string; x?: number; y?: number; dx?: number; dy?: number; text?: string; key?: string }) {
+	async humanInput(sessionId: string, clientId: string, input: { kind: string; x?: number; y?: number; dx?: number; dy?: number; text?: string; key?: string; button?: "left" | "right" }) {
 		if (this.controllers.get(sessionId) !== clientId) throw new Error("未接管或接管已失效");
 		const entry = this.page(sessionId);
 		if (this.fake) return;
-		if (input.kind === "click") {
+		if (input.kind === "mouseDown" || input.kind === "mouseUp" || input.kind === "mouseMove") {
 			const x = (input.x ?? 0) * VIEW_W, y = (input.y ?? 0) * VIEW_H;
-			await this.mouse(entry, "mousePressed", x, y, "left", 1);
-			await this.mouse(entry, "mouseReleased", x, y, "left", 1);
+			await this.mouse(entry, input.kind === "mouseDown" ? "mousePressed" : input.kind === "mouseUp" ? "mouseReleased" : "mouseMoved", x, y, input.button ?? "left", 1);
+		} else if (input.kind === "click") {
+			const x = (input.x ?? 0) * VIEW_W, y = (input.y ?? 0) * VIEW_H;
+			await this.mouse(entry, "mousePressed", x, y, input.button ?? "left", 1);
+			await this.mouse(entry, "mouseReleased", x, y, input.button ?? "left", 1);
 		} else if (input.kind === "wheel") {
 			await this.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: VIEW_W / 2, y: VIEW_H / 2, deltaX: (input.dx ?? 0) * 600, deltaY: (input.dy ?? 0) * 600 }, entry.cdp);
 		} else if (input.kind === "text") {

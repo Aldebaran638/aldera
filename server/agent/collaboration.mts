@@ -734,7 +734,7 @@ export class MobileCollaboration {
 		catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 	}
 
-	async browserInput(clientId: string, input: { kind: string; x?: number; y?: number; dx?: number; dy?: number; text?: string; key?: string }): Promise<{ ok: boolean; error?: string }> {
+	async browserInput(clientId: string, input: { kind: string; x?: number; y?: number; dx?: number; dy?: number; text?: string; key?: string; button?: "left" | "right" }): Promise<{ ok: boolean; error?: string }> {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No session open" };
 		try { await browserHost.humanInput(session.sessionId, clientId, input); return { ok: true }; }

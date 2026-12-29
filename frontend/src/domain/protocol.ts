@@ -142,7 +142,7 @@ export type ClientMessage =
   | {type:"prompt";sessionFile?:string;messageId?:string;text:string;files?:Attachment[];bang?:0|1|2;queue?:"steer"|"followUp"}
   | {type:"abort"|"bash_abort"|"compact"|"model-catalog"|"terminals"|"shell-tasks"|"plan-mode"|"plan-review"}
   | {type:"browsers"|"browser-subscribe"|"browser-unsubscribe"|"browser-takeover"|"browser-release"}
-  | {type:"browser-input";kind:string;x?:number;y?:number;dx?:number;dy?:number;text?:string;key?:string}
+  | {type:"browser-input";kind:string;x?:number;y?:number;dx?:number;dy?:number;text?:string;key?:string;button?:"left"|"right"}
   | {type:"browser-activate";id:string}
   | {type:"model";provider:string;id:string} | {type:"rename";name:string} | {type:"thinking";level:string}
   | {type:"ui-select-answer"|"ui-input-answer"|"ui-editor-answer";id:string;value?:string;sessionFile?:string}

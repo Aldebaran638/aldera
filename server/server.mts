@@ -2429,7 +2429,7 @@ wss.on("connection", (ws, req) => {
 					const clientId = wsClientIds.get(ws) ?? wsClientIds.set(ws, crypto.randomUUID()).get(ws)!;
 					const r = await collab.browserInput(clientId, {
 						kind: String(msg.kind ?? ""), x: Number(msg.x), y: Number(msg.y),
-						dx: Number(msg.dx ?? 0), dy: Number(msg.dy ?? 0),
+						dx: Number(msg.dx ?? 0), dy: Number(msg.dy ?? 0), button: msg.button === "right" ? "right" : "left",
 						text: msg.text !== undefined ? String(msg.text) : undefined,
 						key: msg.key !== undefined ? String(msg.key) : undefined,
 					});

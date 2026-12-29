@@ -39,7 +39,7 @@ describe("浏览器面板", () => {
 		fireEvent.click(tab);
 		expect(sent.filter(m => (m as { type: string }).type === "browser-activate")).toEqual([]);
 	});
-	test("点接管发 takeover，出现交还与输入条后点画面发 click", () => {
+	test("点接管发 takeover，接管后全屏且直接把画面点击交给浏览器", () => {
 		const view = setup("ai");
 		fireEvent.click(screen.getByText("接管"));
 		expect(sent).toContainEqual({ type: "browser-takeover" });
@@ -50,6 +50,12 @@ describe("浏览器面板", () => {
 		const img = screen.getByAltText("浏览器实时画面");
 		img.getBoundingClientRect = () => ({ x: 0, y: 0, width: 100, height: 50, left: 0, top: 0, right: 100, bottom: 50, toJSON: () => {} }) as never;
 		fireEvent.pointerDown(img, { clientX: 25, clientY: 10 });
-		expect(sent).toContainEqual({ type: "browser-input", kind: "click", x: 0.25, y: 0.2 });
+		expect(screen.queryByLabelText("向网页输入文字")).toBeNull();
+		expect(document.querySelector(".browser-takeover")).not.toBeNull();
+		fireEvent.keyDown(window, {key: "PageDown"});
+		expect(sent).toContainEqual({ type: "browser-input", kind: "key", key: "PageDown" });
+		const proxy = screen.getByLabelText("网页键盘输入");
+		fireEvent.input(proxy, {target: {value: "中文"}});
+		expect(sent).toContainEqual({ type: "browser-input", kind: "text", text: "中文" });
 	});
 });
