@@ -431,6 +431,11 @@ export class BrowserHost {
 		this.push(sessionId);
 	}
 
+	async humanCopy(sessionId: string, clientId: string, pageId?: string) {
+		this.assertController(sessionId, clientId);
+		const entry = this.page(sessionId, pageId);
+		return String(await this.evaluate(entry, "window.getSelection()?.toString() ?? ''").catch(() => ""));
+	}
 	async humanReload(sessionId: string, clientId: string, pageId?: string) {
 		this.assertController(sessionId, clientId);
 		const entry = this.page(sessionId, pageId);

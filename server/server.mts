@@ -2447,6 +2447,10 @@ wss.on("connection", (ws, req) => {
 				case "browser-human-open":
 				case "browser-human-close":
 				case "browser-human-navigate":
+				case "browser-human-open":
+				case "browser-human-close":
+				case "browser-human-navigate":
+				case "browser-human-copy":
 				case "browser-human-reload":
 				case "browser-human-history": {
 					const collab = viewedCollab();
@@ -2457,6 +2461,7 @@ wss.on("connection", (ws, req) => {
 						else if (msg.type === "browser-human-close") await collab.browserHumanClose(clientId, msg.id !== undefined ? String(msg.id) : undefined);
 						else if (msg.type === "browser-human-navigate") await collab.browserHumanNavigate(clientId, String(msg.url ?? ""), msg.id !== undefined ? String(msg.id) : undefined);
 						else if (msg.type === "browser-human-reload") await collab.browserHumanReload(clientId, msg.id !== undefined ? String(msg.id) : undefined);
+						else if (msg.type === "browser-human-copy") ws.send(JSON.stringify({ type: "browser-result", ok: true, text: await collab.browserHumanCopy(clientId, msg.id !== undefined ? String(msg.id) : undefined) }));
 						else await collab.browserHumanHistory(clientId, msg.direction === "back" ? "back" : "forward", msg.id !== undefined ? String(msg.id) : undefined);
 					} catch (e) { ws.send(JSON.stringify({ type: "browser-result", ok: false, error: e instanceof Error ? e.message : String(e) })); }
 					break;

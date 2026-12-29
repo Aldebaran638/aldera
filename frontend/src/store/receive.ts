@@ -105,6 +105,7 @@ export function receive(message:ServerMessage) {
       useOverlayStore.setState({browserFrame:message.data,browserError:undefined});break;
     }
     case "browser-result":{
+      if(message.text!==undefined) void navigator.clipboard?.writeText(message.text);
       if(!message.ok)useOverlayStore.setState({browserError:message.error??"浏览器操作失败"});
       break;
     }

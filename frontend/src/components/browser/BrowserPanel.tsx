@@ -30,6 +30,7 @@ export function BrowserPanel({close, closing}: {close: () => void; closing?: boo
 		if (!taken) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.target === keyboard.current || event.isComposing) return;
+			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") { event.preventDefault(); copySelection(); return; }
 			event.preventDefault();
 			send({type: "browser-input", kind: "key", key: event.key});
 		};
@@ -37,10 +38,15 @@ export function BrowserPanel({close, closing}: {close: () => void; closing?: boo
 		return () => window.removeEventListener("keydown", onKeyDown, true);
 	}, [taken]);
 
+	const copySelection = () => {
+		send({type: "browser-input", kind: "key", key: "c"});
+		send({type: "browser-human-copy", id: active?.id});
+	};
 	const point = (event: PointerEvent<HTMLImageElement>) => {
 		const rect = event.currentTarget.getBoundingClientRect();
 		return {x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height};
 	};
+
 	const mouse = (event: PointerEvent<HTMLImageElement>, kind: "mouseDown" | "mouseUp" | "mouseMove") => {
 		if (!taken || !online) return;
 		const {x, y} = point(event);
@@ -63,6 +69,7 @@ export function BrowserPanel({close, closing}: {close: () => void; closing?: boo
 		send({type: "browser-input", kind: "wheel", dy: Math.sign(event.deltaY), dx: Math.sign(event.deltaX)});
 	};
 	const onKeyProxy = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") { event.preventDefault(); copySelection(); return; }
 		if (event.nativeEvent.isComposing || event.key === "Unidentified") return;
 		if (event.key === "Enter" || event.key === "Backspace" || event.key === "Tab" || event.key.startsWith("Arrow")) {
 			event.preventDefault();

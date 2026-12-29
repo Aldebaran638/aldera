@@ -750,7 +750,13 @@ export class MobileCollaboration {
 		const session = this.session;
 		if (!session) throw new Error("No session open");
 		await browserHost.humanClose(session.sessionId, clientId, pageId);
-	async browserHumanReload(clientId: string, pageId?: string) {
+	async browserHumanCopy(clientId: string, pageId?: string) {
+		const session = this.session;
+		if (!session) throw new Error("No session open");
+		return browserHost.humanCopy(session.sessionId, clientId, pageId);
+	}
+
+
 		const session = this.session;
 		if (!session) throw new Error("No session open");
 		await browserHost.humanReload(session.sessionId, clientId, pageId);
