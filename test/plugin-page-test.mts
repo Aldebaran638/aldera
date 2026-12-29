@@ -24,7 +24,7 @@ test("page access requires approval, exact HTML comes from installed release, an
 	const server = http.createServer((req, res) => req.url === "/health" ? res.end("ok") : res.writeHead(404).end());
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");
-	t.after(() => { runtime.disable("clock"); server.close(); });
+	t.after(async () => { await runtime.disable("clock"); server.close(); });
 	const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 	await runtime.enable("clock", { mode: "external", approvedSha256: pin.sha256, endpoint: { transport: "http", origin }, token: "fixture-plugin-token" });
 	assert.deepEqual(runtime.pages(), []);
@@ -36,7 +36,7 @@ test("page access requires approval, exact HTML comes from installed release, an
 	runtime.revokePage("clock", "view");
 	assert.deepEqual(runtime.pages(), []);
 	runtime.grantPage("clock", "view", ["network:request"]);
-	runtime.disable("clock");
+	await runtime.disable("clock");
 	assert.deepEqual(runtime.pages(), []);
 	assert.equal(runtime.openPage("clock", "view"), undefined);
 });

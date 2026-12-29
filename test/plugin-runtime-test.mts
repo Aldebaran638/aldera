@@ -12,7 +12,7 @@ for (const transport of ["socket", "http"] as const) {
 	test(`managed ${transport}: explicit approval only, independent lifecycle and persistent data`, async t => {
 		const { pin, bytes } = release({ ...clock, service: { ...clock.service, transport, mode: "managed", runtime: "node22", entry: "service/start.mjs" } }, script);
 		const runtime = new PluginRuntime(fixture(t), [pin.sha256]);
-		t.after(() => runtime.disable(clock.id));
+		t.after(async () => { await runtime.disable(clock.id); });
 		runtime.store.install(pin.source, bytes, pin);
 		assert.equal(runtime.status()[0].state, "disabled");
 		await assert.rejects(runtime.enable(clock.id, { mode: "managed", approvedSha256: "wrong" }), /approved/);
@@ -21,7 +21,7 @@ for (const transport of ["socket", "http"] as const) {
 		assert.equal(await runtime.probe(clock.id), true);
 		const file = path.join(runtime.store.open(clock.id).data, "keep");
 		fs.writeFileSync(file, "saved");
-		runtime.disable(clock.id);
+		await runtime.disable(clock.id);
 		assert.equal(await runtime.probe(clock.id), false);
 		assert.equal(fs.readFileSync(file, "utf8"), "saved");
 		await runtime.enable(clock.id, binding);
@@ -48,7 +48,7 @@ test("external stays running through failures, recovery and disable; managed cra
 	const server = http.createServer((req, res) => res.writeHead(available ? 200 : 503).end());
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");
-	t.after(() => { runtime.disable("clock"); runtime.disable("broken"); server.close(); });
+	t.after(async () => { await runtime.disable("clock"); await runtime.disable("broken"); server.close(); });
 	const addr = server.address();
 	assert.ok(addr && typeof addr !== "string");
 	const origin = `http://127.0.0.1:${addr.port}`;
@@ -64,6 +64,6 @@ test("external stays running through failures, recovery and disable; managed cra
 	assert.equal(await runtime.probe("clock"), false);
 	available = true;
 	assert.equal(await runtime.probe("clock"), true);
-	runtime.disable("clock");
+	await runtime.disable("clock");
 	assert.equal((await fetch(origin)).status, 200);
 });

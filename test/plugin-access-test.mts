@@ -25,7 +25,7 @@ test("explicit authorization binds the exact actor, workspace, session, node, to
 	assert.deepEqual(calls, []);
 	assert.equal(await run({ value: 1 }, allow), "fixture-result");
 	assert.deepEqual(calls, [{ tool: "set", input: { value: 1 }, actor: "ai", sessionId: "one", node: "host" }]);
-	runtime.disable("clock");
+	await runtime.disable("clock");
 	await enable();
 	assert.deepEqual(access.openSession(owner), []);
 	grant();

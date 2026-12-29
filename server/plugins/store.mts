@@ -19,6 +19,7 @@ export class PluginStore {
 		const { manifest, files } = verifyPluginPackage(source, bytes, pin, this.list());
 		fs.mkdirSync(this.root, { ...directory, recursive: true });
 		checkDirectory(this.root);
+		this.ensureData(manifest.id);
 		const stage = fs.mkdtempSync(path.join(this.root, ".install-"));
 		try {
 			const version = path.join(stage, "versions", manifest.version);
@@ -28,7 +29,6 @@ export class PluginStore {
 				fs.mkdirSync(path.dirname(file), { ...directory, recursive: true });
 				fs.writeFileSync(file, text, exclusive);
 			}
-			fs.mkdirSync(path.join(stage, "data"), directory);
 			fs.writeFileSync(path.join(stage, "bundle"), bytes, exclusive);
 			fs.writeFileSync(path.join(stage, "release.json"), JSON.stringify({
 				id: manifest.id, version: manifest.version, publisher: manifest.publisher, source, sha256: pin.sha256,
@@ -74,9 +74,41 @@ export class PluginStore {
 			checkDirectory(path.dirname(file));
 			if (!readPrivate(file).equals(Buffer.from(text))) throw new Error("Installed plugin changed");
 		}
-		const data = path.join(base, "data");
-		checkDirectory(data);
+		const data = this.ensureData(id);
+		const legacy = path.join(base, "data");
+		if (fs.lstatSync(legacy, { throwIfNoEntry: false })) {
+			if (fs.readdirSync(data).length) throw new Error("Ambiguous plugin data");
+			fs.rmdirSync(data);
+			fs.renameSync(legacy, data);
+		}
 		return { manifest, data, versionDir, sha256: pin.sha256, files };
+	}
+
+	/** Remove code and release records, deliberately retaining the private data directory. */
+	uninstall(id: string) {
+		if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) throw new Error("Invalid plugin id");
+		checkDirectory(this.root);
+		const base = path.join(this.root, id);
+		checkDirectory(base);
+		const data = this.ensureData(id);
+		const legacy = path.join(base, "data");
+		if (fs.lstatSync(legacy, { throwIfNoEntry: false })) {
+			if (fs.readdirSync(data).length) throw new Error("Ambiguous plugin data");
+			fs.rmdirSync(data);
+			fs.renameSync(legacy, data);
+		}
+		fs.rmSync(base, { recursive: true });
+		return data;
+	}
+
+	private ensureData(id: string) {
+		const folder = path.join(this.root, ".data");
+		fs.mkdirSync(folder, { ...directory, recursive: true });
+		checkDirectory(folder);
+		const data = path.join(folder, id);
+		fs.mkdirSync(data, { ...directory, recursive: true });
+		checkDirectory(data);
+		return data;
 	}
 
 	private location(id: string) {

@@ -1,7 +1,7 @@
 // Platform-only lifecycle API. The phone can read status, not supply origins, grants or credentials.
 import os from "node:os";
 import path from "node:path";
-import { PluginAccess } from "./access.mts";
+import { PluginAccess, type StopReport } from "./access.mts";
 import type { PluginManifest } from "./manifest.mts";
 import { PluginStore } from "./store.mts";
 import { type Endpoint, PluginChannel } from "./channel.mts";
@@ -26,20 +26,26 @@ export class PluginRuntime {
 
 	// Platform policy is supplied separately from the install pin and user's activation decision.
 	readonly #managedReleases: ReadonlySet<string>;
+	#stopping = new Map<string, Promise<StopReport>>();
 
 	constructor(store: PluginStore, managedReleases: readonly string[] = []) {
 		this.store = store;
 		this.#managedReleases = new Set(managedReleases);
 	}
 
+	install(source: string, bytes: Uint8Array, pin: Parameters<PluginStore["install"]>[2]) {
+		return this.store.install(source, bytes, pin);
+	}
+
 	status() {
 		return this.store.list().map(({ id, name, version, service }) => ({
-			id, name, version, mode: service.mode, state: this.#live.get(id)?.state ?? "disabled",
+			id, name, version, mode: service.mode,
+			state: this.#stopping.has(id) ? "stopping" : this.#live.get(id)?.state ?? "disabled",
 		}));
 	}
 
 	async enable(id: string, binding: Binding, node = "host") {
-		if (this.#live.has(id)) throw new Error("Disconnect plugin first");
+		if (this.#live.has(id) || this.#stopping.has(id)) throw new Error("Disconnect plugin first");
 		const release = this.store.open(id);
 		const { service, dependencies } = release.manifest;
 		if (release.sha256 !== binding.approvedSha256 || service.mode !== binding.mode) throw new Error("Plugin binding not approved");
@@ -72,7 +78,7 @@ export class PluginRuntime {
 
 	async probe(id: string) {
 		const live = this.#live.get(id);
-		if (!live?.channel || live.controller.signal.aborted || live.state === "starting") return false;
+		if (!live?.channel || this.#stopping.has(id) || live.controller.signal.aborted || live.state === "starting") return false;
 		try {
 			await live.channel.health();
 			if (this.#live.get(id) !== live) return false;
@@ -88,7 +94,7 @@ export class PluginRuntime {
 	grantPage(id: string, entry: string, approved: readonly string[]) {
 		const live = this.#live.get(id);
 		const page = live?.manifest.entries.find(item => item.id === entry);
-		if (live?.state !== "ready" || !page || page.permissions.some(permission => !approved.includes(permission))) {
+		if (this.#stopping.has(id) || live?.state !== "ready" || !page || page.permissions.some(permission => !approved.includes(permission))) {
 			throw new Error("Page grant denied");
 		}
 		live.pages.add(entry);
@@ -101,7 +107,7 @@ export class PluginRuntime {
 	pages() {
 		const pages = [];
 		for (const [plugin, live] of this.#live) {
-			if (live.state !== "ready" || live.manifest.dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) continue;
+			if (this.#stopping.has(plugin) || live.state !== "ready" || live.manifest.dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) continue;
 			for (const { id, title, slot } of live.manifest.entries) {
 				if (slot === "apps" && live.pages.has(id)) pages.push({ plugin, entry: id, title });
 			}
@@ -118,11 +124,32 @@ export class PluginRuntime {
 		if (page) return { html: release.files.get(page.page), title: page.title };
 	}
 
-	disable(id: string) {
-		const live = this.#live.get(id);
-		this.#live.delete(id);
-		live?.channel?.close();
-		live?.controller.abort();
+	/** Graceful stop: refuse new work, let in-flight calls settle within the grace, then disconnect. */
+	disable(id: string, graceMs = 1500): Promise<StopReport> {
+		const existing = this.#stopping.get(id);
+		if (existing) return existing;
+		const stopping = (async () => {
+			const live = this.#live.get(id);
+			if (!live) {
+				this.access.revokePlugin(id);
+				return { interrupted: 0, uncertain: 0 };
+			}
+			const report = await this.access.retire(id, graceMs);
+			this.#live.delete(id);
+			live.channel?.close();
+			live.controller.abort();
+			return report;
+		})();
+		this.#stopping.set(id, stopping);
+		return stopping.finally(() => { this.#stopping.delete(id); });
+	}
+
+	/** Remove installed code and revoke access; retain private data, never stop an external service. */
+	async uninstall(id: string, graceMs = 1500) {
+		const report = await this.disable(id, graceMs);
+		this.access.revokePlugin(id);
+		const data = this.store.uninstall(id);
+		return { ...report, data };
 	}
 }
 

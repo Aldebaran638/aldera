@@ -29,6 +29,34 @@ test("private installs survive reopening and never execute on install", t => {
 	assert.deepEqual(reopened.open("clock").manifest, clock);
 });
 
+test("uninstall removes code and release records while retaining data through reinstall", t => {
+	const store = fixture(t);
+	const { pin, bytes } = release();
+	store.install(pin.source, bytes, pin);
+	const first = store.open("clock");
+	fs.writeFileSync(path.join(first.data, "keep"), "saved");
+	const data = store.uninstall("clock");
+	assert.equal(data, first.data);
+	assert.deepEqual(store.list(), []);
+	assert.equal(fs.readFileSync(path.join(data, "keep"), "utf8"), "saved");
+	assert.equal(fs.existsSync(path.join(store.root, "clock")), false);
+	assert.throws(() => store.open("clock"));
+	store.install(pin.source, bytes, pin);
+	assert.equal(store.open("clock").data, data);
+	assert.equal(fs.readFileSync(path.join(data, "keep"), "utf8"), "saved");
+});
+
+test("legacy entry-local data is moved out before uninstall without loss", t => {
+	const store = fixture(t);
+	const { pin, bytes } = release();
+	store.install(pin.source, bytes, pin);
+	const legacy = path.join(store.root, "clock", "data");
+	fs.writeFileSync(path.join(store.open("clock").data, "old"), "data");
+	fs.renameSync(store.open("clock").data, legacy);
+	assert.equal(store.open("clock").data, path.join(store.root, ".data", "clock"));
+	assert.equal(fs.readFileSync(path.join(store.root, ".data", "clock", "old"), "utf8"), "data");
+});
+
 test("ignore interrupted staging, reject symlink destinations and unsafe roots", t => {
 	const store = fixture(t);
 	const { pin, bytes } = release();

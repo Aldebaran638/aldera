@@ -84,7 +84,7 @@ test("real Mobile sessions: frozen provider prefix, approvals, plan gate, revoke
 	await Promise.all([assert.rejects(waiting, /cancelled/), assert.rejects(queued, /cancelled/)]);
 	assert.equal(mobile.ui.answer(stale.id, "Allow once"), false);
 	assert.equal(mobile.ui.pendingCount, 0);
-	runtime.disable("clock");
+	await runtime.disable("clock");
 	await assert.rejects(run(), /revoked/);
 	assert.equal(calls.length, 1);
 	await session.prompt("revoked");

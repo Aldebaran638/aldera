@@ -9,11 +9,15 @@ export type Declaration = { plugin: string; tool: string; description: string; g
 type Target = PluginScope & ({ kind: "session"; sessionId: string } | { kind: "new-sessions" });
 type Connection = { manifest: PluginManifest; channel: PluginChannel; node: string; signal: AbortSignal; ready: () => boolean };
 type Grant = { sessions: Set<string>; target: Target; declaration: Declaration; controller: AbortController; connection: Connection };
+type Call = { plugin: string; phase: "approve" | "invoked"; controller: AbortController; done: Promise<void>; finish: () => void };
 export type CallContext = PluginSession & { planning: boolean; current: boolean };
+export type StopReport = { interrupted: number; uncertain: number };
 
 export class PluginAccess {
 	#grants = new Map<string, Grant>();
 	#lookup: (plugin: string) => Connection | undefined;
+	#retiring = new Set<string>();
+	#calls = new Set<Call>();
 
 	constructor(lookup: (plugin: string) => Connection | undefined) {
 		this.#lookup = lookup;
@@ -23,7 +27,7 @@ export class PluginAccess {
 	grant(target: Target, plugin: string, tool: string, approved: readonly string[]) {
 		const connection = this.#lookup(plugin);
 		const action = connection?.manifest.tools.find(t => t.id === tool);
-		if (!connection?.ready() || target.node !== connection.node || !action || action.permissions.some(p => !approved.includes(p))) {
+		if (this.#retiring.has(plugin) || !connection?.ready() || target.node !== connection.node || !action || action.permissions.some(p => !approved.includes(p))) {
 			throw new Error("Plugin grant rejected");
 		}
 		for (const grant of this.#grants.values()) {
@@ -49,10 +53,44 @@ export class PluginAccess {
 		grant?.controller.abort();
 	}
 
+	/** Drop all live grants for one plugin, independent of any connection still being open. */
+	revokePlugin(plugin: string) {
+		for (const [generation, grant] of [...this.#grants]) {
+			if (grant.declaration.plugin === plugin) this.revoke(generation);
+		}
+	}
+
+	/** Stop new calls, let already-sent calls settle briefly, then cancel and report unknown results. */
+	async retire(plugin: string, graceMs = 1500): Promise<StopReport> {
+		this.#retiring.add(plugin);
+		try {
+			for (const call of [...this.#calls]) {
+				if (call.plugin === plugin && call.phase === "approve") call.controller.abort();
+			}
+			const invoked = [...this.#calls].filter(call => call.plugin === plugin && call.phase === "invoked");
+			if (invoked.length && graceMs > 0) {
+				let timer: ReturnType<typeof setTimeout> | undefined;
+				await Promise.race([
+					Promise.allSettled(invoked.map(call => call.done)),
+					new Promise<void>(resolve => { timer = setTimeout(resolve, graceMs); }),
+				]);
+				if (timer) clearTimeout(timer);
+			}
+			const remaining = [...this.#calls].filter(call => call.plugin === plugin);
+			const uncertain = remaining.filter(call => call.phase === "invoked").length;
+			for (const call of remaining) call.controller.abort();
+			this.revokePlugin(plugin);
+			await Promise.allSettled(remaining.filter(call => call.phase === "invoked").map(call => call.done));
+			return { interrupted: remaining.length, uncertain };
+		} finally {
+			this.#retiring.delete(plugin);
+		}
+	}
+
 	openSession(session: PluginSession) {
 		const result: Declaration[] = [];
 		for (const { target, declaration, connection, sessions } of this.#grants.values()) {
-			if (matches(target, session) && connection.ready()) {
+			if (!this.#retiring.has(declaration.plugin) && matches(target, session) && connection.ready()) {
 				sessions.add(session.sessionId);
 				result.push({ ...declaration });
 			}
@@ -64,27 +102,42 @@ export class PluginAccess {
 	bind(session: PluginSession, declaration: Declaration, current: () => CallContext) {
 		const owner = { ...session };
 		const { plugin, tool, generation } = declaration;
-		const check = () => {
+		const check = (invoked: boolean) => {
 			const ctx = current();
 			const grant = this.#grants.get(generation);
 			if (!ctx.current || ctx.planning || !sameScope(ctx, owner) || ctx.sessionId !== owner.sessionId || !grant ||
+				(!invoked && this.#retiring.has(plugin)) ||
 				!grant.sessions.has(ctx.sessionId) || !matches(grant.target, ctx) || grant.declaration.plugin !== plugin || grant.declaration.tool !== tool ||
 				!grant.connection.ready()) throw new Error("Plugin action unavailable or permission revoked");
 			return grant;
 		};
 		return async (input: Record<string, unknown>, approve: (signal: AbortSignal) => Promise<string | undefined>, cancel?: AbortSignal) => {
-			const grant = check();
-			const signal = AbortSignal.any([grant.controller.signal, ...(cancel ? [cancel] : [])]);
-			signal.throwIfAborted();
-			const payload = JSON.stringify({ tool, input, sessionId: owner.sessionId, node: owner.node, actor: owner.actor });
-			const refusal = await approve(signal);
-			if (refusal !== undefined) throw new Error(refusal);
-			check();
-			signal.throwIfAborted();
-			const result = await grant.connection.channel.invoke(payload, signal);
-			check();
-			signal.throwIfAborted();
-			return result;
+			const grant = check(false);
+			const done = Promise.withResolvers<void>();
+			const call: Call = { plugin, phase: "approve", controller: new AbortController(), done: done.promise, finish: done.resolve };
+			this.#calls.add(call);
+			try {
+				const signal = AbortSignal.any([grant.controller.signal, call.controller.signal, ...(cancel ? [cancel] : [])]);
+				signal.throwIfAborted();
+				const payload = JSON.stringify({ tool, input, sessionId: owner.sessionId, node: owner.node, actor: owner.actor });
+				const refusal = await approve(signal);
+				if (refusal !== undefined) throw new Error(refusal);
+				check(false);
+				signal.throwIfAborted();
+				call.phase = "invoked";
+				let result: string;
+				try {
+					result = await grant.connection.channel.invoke(payload, signal);
+				} catch {
+					throw new Error("Plugin outcome unknown; not replayed");
+				}
+				check(true);
+				signal.throwIfAborted();
+				return result;
+			} finally {
+				this.#calls.delete(call);
+				call.finish();
+			}
 		};
 	}
 }
