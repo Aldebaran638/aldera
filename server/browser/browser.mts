@@ -431,9 +431,24 @@ export class BrowserHost {
 		this.push(sessionId);
 	}
 
-	async humanClose(sessionId: string, clientId: string, pageId?: string) {
+	async humanReload(sessionId: string, clientId: string, pageId?: string) {
 		this.assertController(sessionId, clientId);
-		await this.closePage(sessionId, pageId);
+		const entry = this.page(sessionId, pageId);
+		await this.send("Page.reload", {}, entry.cdp);
+		this.push(sessionId);
+	}
+
+	async humanHistory(sessionId: string, clientId: string, direction: "back" | "forward", pageId?: string) {
+		this.assertController(sessionId, clientId);
+		const entry = this.page(sessionId, pageId);
+		const history = await this.send("Page.getNavigationHistory", {}, entry.cdp);
+		const index = Number(history.currentIndex) + (direction === "back" ? -1 : 1);
+		const item = history.entries?.[index];
+		if (!item) return;
+		await this.send("Page.navigateToHistoryEntry", {entryId: item.id}, entry.cdp);
+		entry.url = String(item.url ?? entry.url);
+		this.saveState();
+		this.push(sessionId);
 	}
 
 	private assertController(sessionId: string, clientId: string) {
