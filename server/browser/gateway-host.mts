@@ -99,7 +99,9 @@ export class GatewayBrowserHost {
     const detail = await this.api<any>(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}`);
     const session = detail.session;
     s.pages = (session.tabs ?? []).map((t: any) => ({ id: t.id, url: t.url, title: t.title, active: Boolean(t.active) }));
+    const previous = s.activeId;
     s.activeId = s.pages.find((p) => p.active)?.id ?? session.activeTab?.id;
+    if (previous !== s.activeId) s.chooser = undefined;
     if (session.controller?.mode === "ai") { s.owner = undefined; s.controllerToken = undefined; }
     if (emit) s.emitter?.(this.state(sessionId));
   }
@@ -141,8 +143,10 @@ export class GatewayBrowserHost {
   }
 
   private async pollDownloads(sessionId: string, s: Session) {
-    if (!s.owner) return;
+    const owner = s.owner, controller = s.controllerToken;
+    if (!owner || !controller) return;
     const detail = await this.api<any>(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}`);
+    if (owner !== s.owner || controller !== s.controllerToken) return;
     for (const d of detail.session.downloads ?? []) {
       if (s.seenDownloads.has(d.downloadId)) continue;
       s.seenDownloads.add(d.downloadId);
@@ -151,7 +155,8 @@ export class GatewayBrowserHost {
       const res = await fetch(`${c.endpoint.origin}${d.contentPath}`, { headers: { authorization: `Bearer ${c.token}` } });
       if (!res.ok) continue;
       const data = Buffer.from(await res.arrayBuffer()).toString("base64");
-      this.onTransfer?.(sessionId, s.owner, s.activeId ?? "", { kind: "download", name: d.filename, data });
+      if (s.owner !== owner || s.controllerToken !== controller) return;
+      this.onTransfer?.(sessionId, owner, s.activeId ?? "", { kind: "download", name: d.filename, data });
     }
   }
 
@@ -164,7 +169,11 @@ export class GatewayBrowserHost {
   async takeover(sessionId: string, clientId: string) {
     const s = await this.ensureSession(sessionId);
     await this.ensureStream(sessionId, s);
-    const res = await this.api<any>(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}/takeover`, { method: "POST", body: {} });
+    const detail = await this.api<{session:{downloads:{downloadId:string}[]}}>(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}`);
+    const res = await this.api<{controllerToken:string}>(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}/takeover`, { method: "POST", body: {} });
+    // A new controller must not receive files left by an earlier controller.
+    for (const download of detail.session.downloads ?? []) s.seenDownloads.add(download.downloadId);
+    s.chooser = undefined;
     s.controllerToken = res.controllerToken;
     s.owner = clientId;
     s.ws?.send(JSON.stringify({ type: "controller", token: res.controllerToken }));
@@ -176,6 +185,7 @@ export class GatewayBrowserHost {
     if (s.owner !== clientId || !s.controllerToken) return;
     await this.api(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}/release`, { method: "POST", body: { controllerToken: s.controllerToken } });
     s.owner = undefined;
+    s.chooser = undefined;
     s.controllerToken = undefined;
     s.emitter?.(this.state(sessionId));
   }
@@ -191,7 +201,7 @@ export class GatewayBrowserHost {
     if (path !== "copy" && path !== "upload") await this.sync(sessionId, s).catch(() => undefined);
     return res;
   }
-  humanOpen(sessionId: string, clientId: string, url: string) { return this.human(sessionId, clientId, "navigate", { url }); }
+  humanOpen(sessionId: string, clientId: string, url: string) { return this.human(sessionId, clientId, "tabs", { url }); }
   humanNavigate(sessionId: string, clientId: string, url: string, pageId?: string) { return this.human(sessionId, clientId, "navigate", { url, ...(pageId ? { tabId: pageId } : {}) }); }
   humanClose(sessionId: string, clientId: string, pageId?: string) {
     if (!pageId) throw new Error("缺少标签页");
@@ -247,7 +257,9 @@ export class GatewayBrowserHost {
   async upload(sessionId: string, clientId: string, _id: string, ticket: string, name: string, data: string) {
     const s = await this.ensureSession(sessionId);
     if (s.owner !== clientId || !s.controllerToken) throw new Error("未接管或接管已失效");
-    if (!s.chooser || s.chooser.ticket !== ticket) throw new Error("文件选择已失效");
+    if (s.activeId !== _id || !s.chooser || s.chooser.ticket !== ticket) throw new Error("文件选择已失效");
+    const chooser = s.chooser;
+    s.chooser = undefined;
     const c = this.conn();
     if (c.endpoint.transport !== "http") throw new Error("浏览器插件需要 HTTP 网关");
     const uploaded = await fetch(`${c.endpoint.origin}/api/v1/sessions/${encodeURIComponent(s.gw)}/files?filename=${encodeURIComponent(name)}`, {
@@ -256,8 +268,8 @@ export class GatewayBrowserHost {
     });
     const file = await uploaded.json() as { fileId?: string; error?: { message?: string } };
     if (!uploaded.ok || !file.fileId) throw new Error(file.error?.message ?? "上传文件失败");
-    await this.human(sessionId, clientId, "upload", { backendNodeId: s.chooser.backendNodeId, fileIds: [file.fileId] });
-    s.chooser = undefined;
+    if (s.activeId !== _id) throw new Error("文件选择已失效");
+    await this.human(sessionId, clientId, "upload", { backendNodeId: chooser.backendNodeId, fileIds: [file.fileId] });
   }
 
   private async invoke(sessionId: string, tool: string, input: Record<string, unknown>) {
@@ -297,11 +309,8 @@ export class GatewayBrowserHost {
   async close(sessionId: string, pageId?: string) {
     if (!pageId) throw new Error("缺少标签页");
     const s = await this.ensureSession(sessionId);
-    await this.api(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}/tabs/${encodeURIComponent(pageId)}`, { method: "DELETE" }).catch(async () => {
-      const token = s.controllerToken;
-      if (!token) throw new Error("关闭标签页失败");
-      await this.api(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}/human/tabs/${encodeURIComponent(pageId)}/close`, { method: "POST", body: { controllerToken: token } });
-    });
+    // Only humanClose may use a controller credential. Never retry an AI denial as a human.
+    await this.api(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}/tabs/${encodeURIComponent(pageId)}`, { method: "DELETE" });
     await this.sync(sessionId, s);
   }
   async activateSync(sessionId: string, pageId: string, clientId?: string) {

@@ -55,7 +55,9 @@ test("gateway browser adapter maps sessions, tools, takeover and transfers", { t
 	await assert.rejects(() => host.snapshot(sid), /接管|human/i);
 	assert.equal(await host.humanCopy(sid, "client-1"), "");
 	await host.humanNavigate(sid, "client-1", `${site.base}/second`);
-	assert.equal((await host.list(sid)).find((p) => p.id === loginPage.id)?.url.endsWith("/second"), true);
+	await assert.rejects(() => host.list(sid), /接管|human/i);
+	await assert.rejects(() => host.close(sid, loginPage.id), /接管|human/i);
+	assert.equal(host.state(sid).pages.find((p) => p.id === loginPage.id)?.url.endsWith("/second"), true);
 
 	const choose = new Promise<any>((resolve, reject) => {
 		const timer = setTimeout(() => reject(new Error("未收到文件选择事件")), 15000);

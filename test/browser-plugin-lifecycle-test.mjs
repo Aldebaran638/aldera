@@ -19,7 +19,7 @@ test('one host: chat, browser login, scoped AI, removal, chat and reinstall', {t
   process.env.PI_OFFLINE='1';
   process.env.PI_CODING_AGENT_DIR=root;
   const runtime=new PluginRuntime(fixture(t));
-  const gw=await createGateway();
+  const gw=await createGateway({env:{HOME:root}});
   t.after(async()=>{await runtime.disable('browser');await gw.cleanup()});
   const host=new GatewayBrowserHost(()=>runtime.connection('browser'));
   const prompts=[];
@@ -37,7 +37,11 @@ test('one host: chat, browser login, scoped AI, removal, chat and reinstall', {t
     }
     if(req.url==='/files'){
       res.writeHead(200,{'Content-Type':'text/html'});
-      return res.end('<meta name="viewport" content="width=device-width"><input type="file" style="position:fixed;top:0;left:0;width:150px;height:80px"><a style="position:fixed;top:100px;left:0;width:150px;height:80px" href="/report" download>Report</a>');
+      return res.end('<meta name="viewport" content="width=device-width"><input type="file" style="position:fixed;top:0;left:0;width:100%;height:100%">');
+    }
+    if(req.url==='/download'){
+      res.writeHead(200,{'Content-Type':'text/html'});
+      return res.end('<meta name="viewport" content="width=device-width"><a style="position:fixed;inset:0" href="/report" download>Report</a>');
     }
     if(req.url==='/report'){
       res.writeHead(200,{'Content-Disposition':'attachment; filename=report.txt','Content-Type':'text/plain'});
@@ -94,6 +98,15 @@ test('one host: chat, browser login, scoped AI, removal, chat and reinstall', {t
   await host.humanOpen(sid,'phone',base+'/login');
   await assert.rejects(host.takeover(sid,'other'));
   await assert.rejects(host.humanCopy(sid,'other'));
+  const original=host.state(sid).activeId;
+  await host.humanOpen(sid,'phone','about:blank');
+  const second=host.state(sid).activeId;
+  assert.notEqual(original,second);
+  assert.equal(host.state(sid).pages.length,2);
+  await host.activateSync(sid,original,'phone');
+  await host.humanClose(sid,'phone',second);
+  assert.equal(host.state(sid).activeId,original);
+  console.log('PASS human new tab, switch and close without replacing original');
   await host.humanNavigate(sid,'phone',base+'/selection');
   assert.equal(await host.humanCopy(sid,'phone'),'clipboard-private');
   const choose=Promise.withResolvers(),download=Promise.withResolvers();
@@ -105,15 +118,22 @@ test('one host: chat, browser login, scoped AI, removal, chat and reinstall', {t
   await host.humanNavigate(sid,'phone',base+'/files');
   const click=y=>host.humanInput(sid,'phone',{kind:'click',x:60/390,y:y/780});
   await click(40);
-  const pick=await choose.promise;
+  async function transfer(result,label){
+    let timer;
+    try {
+      return await Promise.race([result.promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timeout')),15000)})]);
+    } finally {clearTimeout(timer)}
+  }
+  const pick=await transfer(choose,'chooser');
   assert.equal(pick.client,'phone');
   assert.equal(pick.session,sid);
   const upload=client=>host.upload(sid,client,pick.id,pick.event.ticket,'note.txt',Buffer.from('private-upload').toString('base64'));
   await assert.rejects(upload('other'));
   await upload('phone');
   await assert.rejects(upload('phone'));
+  await host.humanNavigate(sid,'phone',base+'/download');
   await click(140);
-  const file=await download.promise;
+  const file=await transfer(download,'download');
   assert.equal(file.client,'phone');
   assert.equal(file.session,sid);
   assert.equal(Buffer.from(file.event.data,'base64').toString(),'private-download');
@@ -146,10 +166,14 @@ test('one host: chat, browser login, scoped AI, removal, chat and reinstall', {t
   await install();
   const restored=new GatewayBrowserHost(()=>runtime.connection('browser'));
   await restored.restore(sid);
+  const previousFiles=[];
+  restored.onTransfer=(_session,_client,_page,event)=>previousFiles.push(event.kind);
   await restored.takeover(sid,'phone');
   const before=accountRequests.length;
   await restored.humanNavigate(sid,'phone',base+'/account');
   assert.ok(accountRequests.length>before && accountRequests.at(-1)===true, 'new account request must carry the original HttpOnly cookie');
+  await restored.pollDownloads(sid,restored.sessions.get(sid));
+  assert.deepEqual(previousFiles,[]);
   await restored.release(sid,'phone');
   await assert.rejects(fresh.call('open',{url:base+'/login'}),/revoked/);
   const logs=await gw.api('GET','/api/v1/logs');
