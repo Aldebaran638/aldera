@@ -19,7 +19,7 @@ test('one host: chat, browser login, scoped AI, removal, chat and reinstall', {t
   process.env.PI_OFFLINE='1';
   process.env.PI_CODING_AGENT_DIR=root;
   const runtime=new PluginRuntime(fixture(t));
-  const gw=await createGateway({env:{HOME:root}});
+  const gw=await createGateway({env:{HOME:root,CHROME_BIN:process.env.CHROME_BIN ?? `${process.env.HOME}/.local/opt/microsoft-edge/msedge/msedge`}});
   t.after(async()=>{await runtime.disable('browser');await gw.cleanup()});
   const host=new GatewayBrowserHost(()=>runtime.connection('browser'));
   const prompts=[];
@@ -49,7 +49,7 @@ test('one host: chat, browser login, scoped AI, removal, chat and reinstall', {t
     }
     if(req.url==='/selection'){
       res.writeHead(200,{'Content-Type':'text/html'});
-      return res.end('<p id="s">clipboard-private</p><script>getSelection().selectAllChildren(document.querySelector("#s"))</script>');
+      return res.end('<input autofocus value="clipboard-private"><input type="password"><input readonly><input disabled>');
     }
     if(req.method!=='POST')return res.writeHead(404).end();
     let raw='';for await(const data of req)raw+=data;
@@ -107,8 +107,25 @@ test('one host: chat, browser login, scoped AI, removal, chat and reinstall', {t
   await host.humanClose(sid,'phone',second);
   assert.equal(host.state(sid).activeId,original);
   console.log('PASS human new tab, switch and close without replacing original');
+  const binding=host.sessions.get(sid);
+  const external=await gw.api('POST',`/api/v1/sessions/${binding.gw}/human/tabs`,{url:base+'/account',controllerToken:binding.controllerToken});
+  assert.equal(external.status,200);
+  await host.pollDownloads(sid,binding);
+  assert.equal(host.state(sid).activeId,external.body.tab.id);
+  await host.humanClose(sid,'phone',external.body.tab.id);
+  console.log('PASS externally created tab is reflected in the controller session');
   await host.humanNavigate(sid,'phone',base+'/selection');
+  const fields=await host.fields(sid,'phone',original);
+  assert.equal(fields.length,2);
+  assert.ok(fields.every(rect=>rect.length===4&&rect.every(Number.isFinite)));
+  assert.deepEqual(await host.fields(sid,'other',original),[]);
+  for(const action of ['fields','select-all']){
+    const route=`/api/v1/sessions/${binding.gw}/human/${action}`;
+    assert.equal((await gw.api('POST',route,{tabId:original,controllerToken:'wrong'})).status,403);
+  }
+  await host.humanInput(sid,'phone',{kind:'selectAll'});
   assert.equal(await host.humanCopy(sid,'phone'),'clipboard-private');
+  console.log('PASS controller-only field geometry and actual select-all without inserting a character');
   const choose=Promise.withResolvers(),download=Promise.withResolvers();
   host.onTransfer=(session,client,id,event)=>{
     const transfer={session,client,id,event};

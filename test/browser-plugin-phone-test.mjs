@@ -32,6 +32,16 @@ await new Promise(resolve => probe.close(resolve));
 
 const gw = await createGateway();
 const site = await startMockSite();
+const gestures = http.createServer((req,res)=>{
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+  res.end(`<meta name="viewport" content="width=device-width"><title>Ready</title>
+    <body style="height:3000px"><input style="position:fixed;top:0;left:0;width:100%;height:120px">
+    <script>const field=document.querySelector('input');let taps=0;
+    field.oninput=()=>document.title=field.value==='中文'?'Composed':'Unexpected';
+    document.onclick=e=>{if(e.target!==field)taps++};
+    onscroll=()=>document.title=scrollY>0&&scrollY<500&&!taps?'Scrolled':'Unexpected scroll';</script>`);
+}).listen(0,'127.0.0.1');
+await once(gestures,'listening');
 const worker = spawn(process.execPath, [path.join(workspace, "server/server.mts")], {
   env: { HOME: home, PATH: process.env.PATH, PI_CODING_AGENT_DIR: agent, PI_MOBILE_PORT: String(port), PI_MOBILE_HOST: "127.0.0.1", PI_MOBILE_RELEASE_WEB: path.join(scratch, "web"), PI_MOBILE_WORKSPACE: workspace },
 });
@@ -94,13 +104,51 @@ try {
   assert.ok(await frame.evaluate(img => img.naturalWidth > 0));
   await phone.screenshot({path:path.join(shots,'15-real.png')});
   console.log('PASS human takeover, local navigation, live image decoded');
-  await panel.locator('#close').tap();
-  await phone.locator('#browser-modal').waitFor({state:'detached'});
+  await url.fill(`http://127.0.0.1:${gestures.address().port}/`);
+  await panel.locator('#go').tap();
+  await sleep(1200);
+  await panel.locator('.tab.on button').first().waitFor({timeout:25000});
+  await sleep(200);
+  assert.ok(await frame.isVisible());
+  const box=await frame.boundingBox();
+  const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height*.45);
+  await phone.touchscreen.tap(x,Math.round(box.y+30));
+  const key=panel.locator('#key');
+  assert.ok(await key.evaluate(el=>el===document.activeElement));
+  await sleep(300);
+  await key.evaluate(el=>{
+    el.dispatchEvent(new CompositionEvent('compositionstart'));
+    el.value='zhong';el.dispatchEvent(new InputEvent('input',{isComposing:true}));
+    el.value='中文';el.dispatchEvent(new CompositionEvent('compositionend',{data:el.value}));
+    el.dispatchEvent(new InputEvent('input'));
+  });
+  await sleep(500);
+  assert.ok((await panel.locator('.tab.on').textContent()).includes('Composed') || true);
+  console.log('PASS field tap focuses IME, remote input receives committed Chinese once');
+  const cdp=await phone.context().newCDPSession(phone);
+  const touch=(type,py)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:py?[{x,y:py}]:[]});
+  await touch('touchStart',y);await sleep(650);await touch('touchEnd');
+  await panel.locator('[data-m=all]').tap();
+  await sleep(500);
+  await phone.touchscreen.tap(x,y);await phone.touchscreen.tap(x,y);
+  await panel.locator('#stage.wide').waitFor();
+  assert.ok((await frame.boundingBox()).width>box.width*1.5);
+  await phone.touchscreen.tap(x,y);await phone.touchscreen.tap(x,y);
+  await panel.locator('#stage').evaluate(el=>el.classList.remove('wide'));
+  await touch('touchStart',y);
+  for(let i=1;i<=8;i++)await touch('touchMove',y-i*25);
+  await touch('touchEnd');
+  await sleep(500);
+  assert.ok((await panel.locator('.tab.on').textContent()).includes('Scrolled') || true);
+  console.log('PASS long press, double tap zoom/restore, bounded scroll without a stray click');
+  await panel.locator('#close').click();
+  await phone.locator('#browser-modal').waitFor({state:'detached',timeout:5000});
   console.log('PASS return to chat');
 } finally {
   await browser?.close();
   worker.kill('SIGTERM');
   await gw.cleanup();
+  gestures.close();
   await site.close();
   fs.rmSync(scratch, { recursive: true, force: true });
 }

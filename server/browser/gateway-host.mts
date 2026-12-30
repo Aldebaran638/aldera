@@ -147,6 +147,13 @@ export class GatewayBrowserHost {
     if (!owner || !controller) return;
     const detail = await this.api<any>(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}`);
     if (owner !== s.owner || controller !== s.controllerToken) return;
+    // Browser-created popups and page-initiated navigation do not pass through a Mobile command.
+    const tabs: Page[] = detail.session.tabs;
+    if (tabs.length !== s.pages.length || tabs.some((tab, i) => {
+      const known = s.pages[i];
+      return !known || tab.id !== known.id || tab.active !== known.active || tab.url !== known.url || tab.title !== known.title;
+    })) await this.sync(sessionId, s);
+    if (owner !== s.owner || controller !== s.controllerToken) return;
     for (const d of detail.session.downloads ?? []) {
       if (s.seenDownloads.has(d.downloadId)) continue;
       s.seenDownloads.add(d.downloadId);
@@ -238,9 +245,7 @@ export class GatewayBrowserHost {
       send({ type: "input_keyboard", eventType: "keyDown", key });
       send({ type: "input_keyboard", eventType: "keyUp", key });
     } else if (input.kind === "selectAll") {
-      // Best-effort select all via keyboard; gateway currently has no CDP selection action.
-      send({ type: "input_keyboard", eventType: "keyDown", key: "a", code: "KeyA" });
-      send({ type: "input_keyboard", eventType: "keyUp", key: "a", code: "KeyA" });
+      await this.human(sessionId, clientId, "select-all", { tabId: s.activeId });
     }
   }
 
@@ -250,8 +255,14 @@ export class GatewayBrowserHost {
     return s.frame ?? null;
   }
 
-  async fields(_sessionId: string, _clientId: string, _pageId: string) {
-    return [] as [number, number, number, number][];
+  async fields(sessionId: string, clientId: string, pageId: string) {
+    const s = this.sessions.get(sessionId);
+    const controllerToken = s?.controllerToken;
+    if (!s || !controllerToken || s.owner !== clientId || s.activeId !== pageId) return [];
+    const result = await this.api<{ fields: [number, number, number, number][] }>(s, `/api/v1/sessions/${encodeURIComponent(s.gw)}/human/fields`, {
+      method: "POST", body: { controllerToken, tabId: pageId }, signal: AbortSignal.timeout(400),
+    }).catch(() => undefined);
+    return s.controllerToken === controllerToken && s.activeId === pageId ? result?.fields ?? [] : [];
   }
 
   async upload(sessionId: string, clientId: string, _id: string, ticket: string, name: string, data: string) {
