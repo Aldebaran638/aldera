@@ -417,6 +417,8 @@ export class Handoff {
 						await handlers.pluginRuntime?.restorePluginHandoff(cmd.terminal as ReturnType<PluginRuntime["pluginHandoff"]>);
 					} else if (cmd.terminal) {
 						await handlers.pluginRuntime?.restoreTerminalHandoff(cmd.terminal as Parameters<PluginRuntime["restoreTerminalHandoff"]>[0]);
+					} else {
+						await handlers.pluginRuntime?.restorePluginHandoff();
 					}
 					for (const point of cmd.checkpoint) {
 						const session = await handlers.restore(point);

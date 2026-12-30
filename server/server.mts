@@ -2684,6 +2684,7 @@ handoff.listen({
 		for (const owner of await owners(plugins.access)) await restoreTerminal(owner);
 	},
 	activated() {
+		plugins.clearPluginHandoff();
 		for (const entry of sessions.values()) entry.collab?.activate();
 	},
 	blockers(generating) {

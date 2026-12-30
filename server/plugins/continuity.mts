@@ -19,6 +19,7 @@ export type PluginContinuity = {
 
 type File = { schema: 1; plugins: Record<string, PluginContinuity> };
 const file = ".remembered.json";
+const handoffFile = ".handoff.json";
 
 export function readRemembered(root: string): Record<string, PluginContinuity> {
 	const target = path.join(root, file);
@@ -35,6 +36,27 @@ export function writeRemembered(root: string, plugins: Record<string, PluginCont
 	fs.writeFileSync(temporary, JSON.stringify({ schema: 1, plugins }), { mode: 0o600, flag: "wx" });
 	try { fs.renameSync(temporary, target); }
 	catch (error) { fs.rmSync(temporary, { force: true }); throw error; }
+}
+
+export function writeHandoff(root: string, plugins: Record<string, PluginContinuity>) {
+	fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+	const target = path.join(root, handoffFile);
+	const temporary = `${target}.${process.pid}.tmp`;
+	fs.writeFileSync(temporary, JSON.stringify({ schema: 1, plugins }), { mode: 0o600, flag: "wx" });
+	try { fs.renameSync(temporary, target); }
+	catch (error) { fs.rmSync(temporary, { force: true }); throw error; }
+}
+
+export function readHandoff(root: string): Record<string, PluginContinuity> | undefined {
+	const target = path.join(root, handoffFile);
+	if (!fs.lstatSync(target, { throwIfNoEntry: false })) return;
+	const value: unknown = JSON.parse(fs.readFileSync(target, "utf8"));
+	if (!validFile(value)) throw new Error("Invalid plugin handoff");
+	return value.plugins;
+}
+
+export function clearHandoff(root: string) {
+	fs.rmSync(path.join(root, handoffFile), { force: true });
 }
 
 function validFile(value: unknown): value is File {

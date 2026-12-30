@@ -100,10 +100,11 @@ test("cold start restores only explicit state and preserves approved entries whi
 	assert.equal(reinstalled.details()[0].tools[0]?.granted, false);
 });
 
-test("normal worker handoff carries every plugin, pages and session grants without storing new secrets", async t => {
+test("normal worker handoff carries every plugin, pages and session grants and clears transient state", async t => {
 	const { origin, calls } = await service(t);
 	const store = fixture(t);
 	const old = new PluginRuntime(store);
+	const next = new PluginRuntime(store);
 	old.install(pin.source, bytes, pin);
 	await old.connectExternal("clock", { transport: "http", origin }, "fixture-secret-token");
 	old.grantPage("clock", "view", []);
@@ -112,9 +113,11 @@ test("normal worker handoff carries every plugin, pages and session grants witho
 	old.access.openSession(owner);
 	assert.equal(fs.existsSync(path.join(store.root, ".remembered.json")), false);
 	const snapshot = old.pluginHandoff();
+	assert.equal(fs.statSync(path.join(store.root, ".handoff.json")).mode & 0o077, 0);
 	assert.doesNotMatch(JSON.stringify(old.details()), /fixture-secret-token|127\.0\.0\.1/);
-	const next = new PluginRuntime(store);
-	await next.restorePluginHandoff(snapshot);
+	// Simulate the deployed older supervisor, which forwards sessions but drops the handoff field.
+	await next.restorePluginHandoff();
+	assert.equal(fs.existsSync(path.join(store.root, ".handoff.json")), false);
 	assert.deepEqual(next.pages(), [{ plugin: "clock", entry: "view", title: "Clock page" }]);
 	assert.deepEqual(next.openPage("clock", "view"), { title: "Clock page", html: page });
 	const [grant] = next.access.pluginGrants("clock");

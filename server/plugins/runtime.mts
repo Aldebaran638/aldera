@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PluginAccess, type PluginActivity, type StopReport, type TransferGrant } from "./access.mts";
-import { type PluginBinding, type PluginContinuity, readRemembered, writeRemembered } from "./continuity.mts";
+import { type PluginBinding, type PluginContinuity, clearHandoff, readHandoff, readRemembered, writeHandoff, writeRemembered } from "./continuity.mts";
 import type { PluginManifest } from "./manifest.mts";
 import { verifyPluginPackage } from "./package.mts";
 import { PluginStore } from "./store.mts";
@@ -47,6 +47,8 @@ export class PluginRuntime {
 		this.#managedReleases = new Set(managedReleases);
 		try { this.#remembered = readRemembered(store.root); }
 		catch { this.#rememberBroken = true; }
+		// A leftover transfer is never a cold-start source. Only the update restore command consumes one.
+		clearHandoff(this.store.root);
 	}
 
 	install(source: string, bytes: Uint8Array, pin: Parameters<PluginStore["install"]>[2]) {
@@ -381,12 +383,20 @@ export class PluginRuntime {
 			plugins[id] = { schema: 1, digest: live.digest, install: { ino, birthtimeMs }, binding: live.binding,
 				pages: [...live.pages.keys()], grants: this.access.pluginGrants(id) };
 		}
-		return { schema: 1 as const, plugins };
+		const state = { schema: 1 as const, plugins };
+		writeHandoff(this.store.root, plugins);
+		return state;
 	}
 
-	async restorePluginHandoff(state: ReturnType<PluginRuntime["pluginHandoff"]>) {
-		for (const [id, entry] of Object.entries(state.plugins)) await this.#restoreContinuity(id, entry, false);
+	/** Update-only: accept the supervisor payload, or the private one-shot file dropped by an older supervisor. */
+	async restorePluginHandoff(state?: ReturnType<PluginRuntime["pluginHandoff"]>) {
+		const plugins = state ? state.plugins : readHandoff(this.store.root);
+		if (!plugins) { await this.restoreRemembered(); return; }
+		for (const [id, entry] of Object.entries(plugins)) await this.#restoreContinuity(id, entry, false);
+		clearHandoff(this.store.root);
 	}
+
+	clearPluginHandoff() { clearHandoff(this.store.root); }
 
 	async #restoreContinuity(id: string, saved: PluginContinuity, cold: boolean) {
 		const release = this.store.open(id);
