@@ -1,14 +1,14 @@
-import {useLayoutEffect} from "react";
+import {useLayoutEffect,useRef} from "react";
 import {useStickToBottom} from "../../hooks/useStickToBottom";
 import {useStickyHead} from "../../hooks/useStickyHead";
 import {useHistoryPaging} from "./useHistoryPaging";
 
 import {useBackdropParallax} from "../../hooks/useBackdropParallax";
 import {useChatStore} from "../../store/stores";
-import {AlderaMark} from "../common/AlderaMark";
 import {Icon} from "../common/Icon";
 import {IconButton} from "../../components/common/IconButton";
 import {usePageBackdrop} from "../layout/PageBackdrop";
+import {usePiMotion} from "../../theme/piMotion";
 import {ScrollArea} from "../layout/ScrollArea";
 import {MessageList} from "./MessageList";
 import "./chat.css";
@@ -26,7 +26,8 @@ export function ChatFlow({sessionFile}:{sessionFile:string}){
   useBackdropParallax(scroll.scroller,backdrop);
   const last=chat.items.at(-1), part=last?.kind==="assistant"?last.parts.at(-1):undefined;
   const phase=bash||last?.kind==="tool"&&last.status==="running"||chat.streaming&&part?.type==="toolCall"?"tool":chat.streaming?(part?.type==="thinking"?"thinking":part?.type==="text"?"generating":"waiting"):"idle";
-  // AlderaMark keeps its simulation phase across state changes, so the chat button only supplies semantic state.
+  const mark=useRef<HTMLButtonElement>(null);
+  usePiMotion(mark,phase==="idle"?"space":phase==="tool"||phase==="thinking"?phase:"loading");
   // 贴底时交给 ResizeObserver 逐帧跟随（新消息从 0 行长出来，π 不动）；
   // 只有用户已经脱钉才缓动回底，避免和展开动画抢滚动条。
   useLayoutEffect(()=>{if(!scroll.isStuck)scroll.smoothJump();},[sent]);
@@ -43,7 +44,7 @@ export function ChatFlow({sessionFile}:{sessionFile:string}){
           <span className="history-rule" aria-hidden/>
         </div>}
         <MessageList chat={chat} sessionFile={sessionFile} holdAnchor={scroll.holdAnchor}/>
-        <IconButton className={`chat-fab st-${phase}`} id="chat-fab" type="button" aria-label={{idle:"空闲",tool:"工具执行中",thinking:"思考中",waiting:"等待模型响应",generating:"正在生成"}[phase]}><AlderaMark state={phase==="idle"?"space":phase==="tool"||phase==="thinking"?phase:"loading"} size={36} className="chat-fab-mark"/></IconButton>
+        <IconButton className={`chat-fab st-${phase}`} id="chat-fab" type="button" aria-label={{idle:"空闲",tool:"工具执行中",thinking:"思考中",waiting:"等待模型响应",generating:"正在生成"}[phase]}><Icon slot="pi" pi size={36} view={48} stroke={4.6}/></IconButton>
       </div>
     </ScrollArea>
     <div id="sticky-head" hidden ref={sticky.head} role="button" tabIndex={0} onClick={sticky.activate} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();sticky.activate();}}}/>

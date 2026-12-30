@@ -5,7 +5,6 @@ import {navigate} from "../../store/runtime";
 import {useAuthStore, useNavigationStore} from "../../store/stores";
 import {useVisualViewport} from "../../hooks/useVisualViewport";
 import {setMode, useTheme} from "../../theme/themeEngine";
-import {AlderaMark} from "../common/AlderaMark";
 import {Icon} from "../common/Icon";
 import {IconButton} from "../common/IconButton";
 import {NavGroup, NavItem} from "../common/Nav";
@@ -43,7 +42,7 @@ export function ShellNav({cwd, apps}:{cwd?: string; apps?: ReactNode}){
   return <>
     <header className="sidebar-header">
       <IconButton aria-label="折叠导航" onClick={toggleSidebar}><Icon slot="ui.sidebar"/></IconButton>
-      <AlderaMark size={24}/><strong>Aldera</strong>
+      <strong>π Mobile</strong>
     </header>
     <NavGroup label="全局">
       <NavItem icon={<Icon slot="ui.folder"/>} onClick={() => navigate({screen: "browse"})}>选择工作目录</NavItem>
