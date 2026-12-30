@@ -46,7 +46,7 @@ PI_MOBILE_HOST=127.0.0.1 PI_MOBILE_PORT=4780 npm start
 
 ## 可选插件
 
-本地接入包和独立服务说明见 [`docs/plugin-examples/README.md`](docs/plugin-examples/README.md) 及各 `apps/*/README.md`。当前插件需要用户提供或明确授权相应服务、Socket、令牌和模型线路；未发布的官方目录条目不可安装。示例只用于隔离验证，不代表正式官方发行物。
+本地接入包和独立服务说明见 [`docs/plugin-examples/README.md`](docs/plugin-examples/README.md) 及各 `apps/*/README.md`。当前插件需要用户提供或明确授权相应服务、Socket、令牌和模型线路；官方插件包随仓库签名发布，本地源码包仍可直接安装。示例只用于隔离验证，不代表正式官方发行物。
 
 ## 主题制作
 

@@ -1,7 +1,7 @@
 import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import {afterEach,describe,expect,test,vi} from "vitest";
 import {resetRouteSnapshots} from "../src/store/routeSnapshot";
-import type {PluginDetail} from "../src/domain/plugins";
+import type {LocalPluginCatalogEntry,PluginCatalogEntry,PluginDetail} from "../src/domain/plugins";
 import {usePluginLayout} from "../src/store/pluginLayout";
 
 const detail:PluginDetail={id:"clock",publisher:"example",name:"Clock",version:"1.0.0",digest:"a".repeat(64),permissions:["data:write"],
@@ -12,19 +12,24 @@ const detail:PluginDetail={id:"clock",publisher:"example",name:"Clock",version:"
   actions:[{kind:"connect",label:"连接已有服务"},{kind:"uninstall",label:"卸载并保留数据"}]};
 let list:PluginDetail[]=[detail];
 const calls:unknown[]=[];
-vi.mock("../src/store/runtime",()=>({api:{
-  plugins:async()=>({plugins:structuredClone(list)}),
-  pluginCatalog:async()=>({catalog:[{id:"search",name:"搜索与网页阅读",description:"独立搜索与网页提取服务",status:"not-published",publisher:"aldebaran",requirements:["独立 search-gateway 服务"]}]}),
-  localPluginCatalog:async()=>({packages:[
+const boardMocks=vi.hoisted(()=>({
+  catalog:[{id:"search",name:"搜索与网页阅读",description:"独立搜索与网页提取服务",status:"not-published",publisher:"aldebaran",requirements:["独立 search-gateway 服务"]}] as PluginCatalogEntry[],
+  local:[
     {id:"terminal",name:"持久终端",description:"后台终端",publisher:"aldebaran",version:"0.1.0",sha256:"c".repeat(64),status:"available",requirements:["独立 terminal-gateway 私有 Socket"],source:"apps/terminal-gateway/aldera"},
     {id:"cockpit",name:"Cockpit 管理台",description:"独立管理台",publisher:"aldebaran",status:"missing",requirements:["已运行的 Cockpit 服务"],source:"apps/cockpit-gateway/aldera"},
     {id:"containers",name:"容器管理",description:"独立管理容器",publisher:"aldebaran",status:"invalid",requirements:["Docker 主机"],source:"apps/container-gateway/aldera"},
-  ]}),
+  ] as LocalPluginCatalogEntry[],
+}));
+vi.mock("../src/store/runtime",()=>({api:{
+  plugins:async()=>({plugins:structuredClone(list)}),
+  pluginCatalog:async()=>({catalog:structuredClone(boardMocks.catalog)}),
+  localPluginCatalog:async()=>({packages:structuredClone(boardMocks.local)}),
   pluginAction:async(payload:Record<string,unknown>)=>{calls.push(payload);if(payload.action==="uninstall")list=[];return {plugins:structuredClone(list),...(list[0]?{plugin:structuredClone(list[0])}:{} )};},
 }}));
 vi.mock("../src/store/stores",()=>({notify:vi.fn()}));
 const {default:Plugins}=await import("../src/screens/Plugins");
-afterEach(()=>{cleanup();resetRouteSnapshots();calls.length=0;list=[detail];usePluginLayout.setState({prefs:{},order:{}});vi.clearAllMocks();});
+const baseBoard=structuredClone(boardMocks);
+afterEach(()=>{cleanup();resetRouteSnapshots();calls.length=0;list=[detail];boardMocks.catalog=structuredClone(baseBoard.catalog);boardMocks.local=structuredClone(baseBoard.local);usePluginLayout.setState({prefs:{},order:{}});vi.clearAllMocks();});
 
 describe("插件中心",()=>{
   test("已安装详情显示缺失环境、占用和日志，连接表单只提交一次",async()=>{
@@ -86,6 +91,18 @@ describe("插件中心",()=>{
     expect(within(local).getByText(/apps\/terminal-gateway\/aldera/)).toBeTruthy();
     fireEvent.click(within(local).getByRole("button",{name:"安装"}));
     await waitFor(()=>expect(calls).toContainEqual({action:"local-install",id:"terminal",digest:"c".repeat(64)}));
+  });
+
+  test("本地包与官方签名摘要一致时合并到官方栏，不再重复列出",async()=>{
+    boardMocks.catalog=[{id:"terminal",name:"持久终端",description:"后台终端",status:"available",publisher:"aldebaran",version:"0.1.0",sha256:"c".repeat(64),requirements:["独立 terminal-gateway 私有 Socket"]}];
+    boardMocks.local=[{id:"terminal",name:"持久终端",description:"后台终端",publisher:"aldebaran",version:"0.1.0",sha256:"c".repeat(64),status:"available",requirements:["独立 terminal-gateway 私有 Socket"],source:"apps/terminal-gateway/aldera"}];
+    render(<Plugins/>);
+    await screen.findByRole("button",{name:/Clock/});
+    fireEvent.click(screen.getByRole("button",{name:/发现/}));
+    const official=screen.getByRole("region",{name:"官方签名目录"});
+    expect(within(official).getByRole("button",{name:"安装"})).toBeTruthy();
+    expect(screen.queryByRole("region",{name:"本地插件包"})).toBeNull();
+    expect(screen.getByText(/1 个接入包与官方签名版本一致/)).toBeTruthy();
   });
 
   test("有活动操作时先说明影响并选择取消或安全结束；清除数据另行确认",async()=>{

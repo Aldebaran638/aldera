@@ -17,6 +17,7 @@ const home = path.join(scratch, "home");
 for (const dir of [job, agent, home]) fs.mkdirSync(dir);
 for (const name of [
 	"server",
+	"catalog",
 	"apps/terminal-gateway/src",
 	"apps/terminal-gateway/plugin.json",
 	"tools/prepare-service.mjs",

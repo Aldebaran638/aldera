@@ -31,7 +31,7 @@ test("plugin list, catalog and actions require same-origin authenticated access"
 	assert.deepEqual(await list.json(), { plugins: [detail] });
 	assert.equal(details.mock.callCount(), 1);
 	const catalog = await (await fetch(`${base}/api/apps/plugins/catalog`)).json();
-	assert.ok(catalog.catalog.some(entry => entry.id === "search" && entry.status === "not-published" && Array.isArray(entry.requirements)));
+	assert.ok(catalog.catalog.some(entry => entry.id === "search" && entry.status === "available" && /^[a-f0-9]{64}$/.test(entry.sha256 ?? "") && Array.isArray(entry.requirements)));
 	const local = await fetch(`${base}/api/apps/plugins/local-catalog`);
 	assert.equal(local.status, 200);
 	assert.ok(Array.isArray((await local.json()).packages));
