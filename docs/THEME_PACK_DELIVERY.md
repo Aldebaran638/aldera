@@ -19,4 +19,12 @@
 })();
 ```
 
+## 导入、验证与恢复（源码部署）
+
+主题是与主页面同权限的脚本，并非沙箱插件。只安装自己审查过的文件，禁止读取令牌、访问网络或加载第三方脚本。`validate` 只检查结构，不提供安全隔离。
+
+1. 在解压目录的 `theme.js` 把 `my-custom-theme` 改成 `sea-glass`，名称改为 `海玻璃`。将 `dark: {}, light: {}` 换成 `dark: {"--accent":"#64e4cb"}, light: {"--accent":"#006653"}`。运行 `node --check theme.js`。
+2. 确认没有同名主题后，把文件复制为 Aldera 仓库的 `themes/sea-glass.js`。在 `frontend/src/theme/themeCatalog.ts` 的 `bundledThemes` 数组末尾加上 `,"sea-glass"`（在 `]` 之前）。在仓库根执行 `npm run build:frontend`，用新构建启动隔离实例。已有托管实例请走受管更新，不要覆盖正在使用的文件。
+3. 刷新，打开主题菜单，点「海玻璃」。检查深浅两种模式的强调色、刷新后仍选中，再点「深蓝」恢复。调试时可用 `window.PiThemeEngine.getActive().id` 查看当前 ID，默认值为 `deep-blue`。若列表缺项，检查脚本请求、校验错误及「恢复已删除的主题」。新建按钮用于导出 ZIP，不是上传入口。
+
 **交付前自检：** `node --check theme.js` 无报错；`PiThemeEngine.validate(plugin)` 无错误和警告；本地加载后主题能出现在列表，切换深浅模式均正常。编辑包的 `theme-source.json` 只是参考：要保留的运动钩子应写成 JS 函数，不能把 `{ "source": "…" }` 复制到成品里。

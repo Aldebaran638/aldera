@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
@@ -14,7 +15,9 @@ const REFERENCES = [
 	["frontend/src/theme/themeTypes.ts", "reference/theme-types.ts"],
 	["frontend/src/theme/defaultTheme.ts", "reference/default-theme.ts"],
 	["frontend/src/components/chat/chat.css", "reference/chat.css"],
+	// Current provider icons are inline in defaultTheme.ts; older distributions also ship PNG references.
 	...["anthropic", "deepseek", "gemini", "hunyuan", "meta", "minimax", "moonshot", "openai", "qwen", "zhipu"]
+		.filter(v => existsSync(path.join(ROOT, `frontend/public/icons/providers/${v}-96.png`)))
 		.map(v => [`frontend/public/icons/providers/${v}-96.png`, `reference/icons/providers/${v}-96.png`]),
 ];
 

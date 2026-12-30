@@ -1,1 +1,12 @@
-<!doctype html><meta charset="utf-8"><title>Example Clock</title><main><h1>Example Clock</h1><p>This page is an isolated plugin entry.</p><button id="close">Close</button><script>document.querySelector("#close").onclick=()=>parent.postMessage({type:"plugin-close"},"*");</script></main>
+<!doctype html><meta charset="utf-8"><title>Example Clock</title>
+<style>body{color-scheme:light dark;background:Canvas;color:CanvasText;font:1rem system-ui;font-variant-numeric:tabular-nums}button{min-height:44px;transition:opacity .15s}button:active{opacity:.7}</style>
+<main><h1>Example Clock</h1><p id="time"></p><button id="close" disabled>Close</button></main>
+<script>
+  document.querySelector('#time').textContent = new Date().toLocaleString();
+  window.addEventListener('message', event => {
+    if (event.source !== parent || event.data !== 'aldera:page:v1' || event.ports.length !== 1) return;
+    const button = document.querySelector('#close');
+    button.disabled = false;
+    button.onclick = () => event.ports[0].postMessage('close');
+  });
+</script>
