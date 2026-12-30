@@ -55,6 +55,12 @@ export class PluginChannel {
 		return this.#request("/invoke", payload, signal);
 	}
 
+	// Browser waits can run for 30s; JPEG responses need a larger, still bounded envelope.
+	async invokeBrowser(payload: string, signal: AbortSignal) {
+		if (Buffer.byteLength(payload) > limit) throw new Error("Plugin request too large");
+		return this.#request("/invoke", payload, signal, 45000, 8 * 1024 * 1024);
+	}
+
 	#allow() {
 		const now = Date.now();
 		if (this.#closed) throw new Error("Plugin disconnected");
@@ -71,7 +77,7 @@ export class PluginChannel {
 		if (++this.#failures >= 3) this.#retryAt = Date.now() + 10000;
 	}
 
-	async #request(route: string, body?: string, signal?: AbortSignal): Promise<string> {
+	async #request(route: string, body?: string, signal?: AbortSignal, timeout = this.#timeout, responseLimit = limit): Promise<string> {
 		signal?.throwIfAborted();
 		this.#allow();
 		const endpoint = this.#endpoint;
@@ -84,7 +90,7 @@ export class PluginChannel {
 				headers: { Authorization: `Bearer ${this.#token}`, "Content-Type": "application/json" },
 			});
 			this.#pending.add(req);
-			const timer = setTimeout(() => finish("Plugin timeout"), this.#timeout);
+			const timer = setTimeout(() => finish("Plugin timeout"), timeout);
 			const finish = (error?: string, result = "") => {
 				if (!this.#pending.delete(req)) return;
 				clearTimeout(timer);
@@ -106,7 +112,7 @@ export class PluginChannel {
 				const chunks: Buffer[] = [];
 				res.on("data", (chunk: Buffer) => {
 					size += chunk.length;
-					if (size > limit) return finish("Plugin response too large");
+					if (size > responseLimit) return finish("Plugin response too large");
 					chunks.push(chunk);
 				});
 				res.on("end", () => finish(undefined, Buffer.concat(chunks).toString()));

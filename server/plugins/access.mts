@@ -138,7 +138,9 @@ export class PluginAccess {
 			try {
 				const signal = AbortSignal.any([grant.controller.signal, call.controller.signal, ...(cancel ? [cancel] : [])]);
 				signal.throwIfAborted();
-				const payload = JSON.stringify({ tool, input, sessionId: owner.sessionId, node: owner.node, actor: owner.actor });
+				// The browser gateway retains its namespaced v1 wire contract, not model-supplied names.
+				const wireTool = plugin === "browser" ? `browser.${tool}` : tool;
+				const payload = JSON.stringify({ tool: wireTool, input, sessionId: owner.sessionId, node: owner.node, actor: owner.actor });
 				const refusal = await approve(signal);
 				if (refusal !== undefined) throw new Error(refusal);
 				check(false);
@@ -146,7 +148,7 @@ export class PluginAccess {
 				call.phase = "invoked";
 				let result: string;
 				try {
-					result = await grant.connection.channel.invoke(payload, signal);
+					result = plugin === "browser" ? await grant.connection.channel.invokeBrowser(payload, signal) : await grant.connection.channel.invoke(payload, signal);
 				} catch {
 					throw new Error("Plugin outcome unknown; not replayed");
 				}

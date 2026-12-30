@@ -1,9 +1,11 @@
 // Session metadata freezes declarations only. Authorization and connections stay in the server.
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { browserActions } from "../browser/browser-tools.mts";
 import type { AgentSession, ToolUseAction } from "./pi.mts";
 import type { Declaration, PluginAccess, PluginSession } from "../plugins/access.mts";
 
+const screenshot = Type.Object({ data: Type.String({ minLength: 4, pattern: "^/9j/[A-Za-z0-9+/=]*$" }), mimeType: Type.Literal("image/jpeg") });
 const entryType = "aldera-plugin-tools-v1";
 const id = Type.String({ pattern: "^[a-z][a-z0-9-]{0,47}$" });
 const schema = Type.Array(Type.Object({
@@ -25,15 +27,23 @@ export function pluginActions(session: AgentSession, host: Host) {
 		node: "host", actor: "ai", sessionId: session.sessionId });
 	const owner = scope();
 	const actions = new Map<string, ToolUseAction>();
-	for (const declaration of snapshot(session, owner, host.access)) {
-		const name = `plugin.${declaration.plugin}.${declaration.tool}`;
+	const declarations = snapshot(session, owner, host.access);
+	const browser = declarations.some(item => item.plugin === "browser") ? new Map(browserActions(owner.sessionId)) : undefined;
+	for (const declaration of declarations) {
+		const native = declaration.plugin === "browser" ? browser?.get(`browser.${declaration.tool}`) : undefined;
+		const name = native ? `browser.${declaration.tool}` : `plugin.${declaration.plugin}.${declaration.tool}`;
 		const dispatch = host.access.bind(owner, declaration, () => ({ ...scope(), current: host.current(), planning: host.planning() }));
 		actions.set(name, {
-			description: declaration.description,
-			parameters,
-			execute: (input, signal) => {
+			description: native?.description ?? declaration.description,
+			parameters: native?.parameters ?? parameters,
+			execute: async (input, signal) => {
 				const copy = structuredClone(input);
-				return dispatch(copy, pending => host.approve(name, copy, pending), signal);
+				const result = await dispatch(copy, pending => host.approve(name, copy, pending), signal);
+				if (!native) return result;
+				if (name !== "browser.screenshot") return { content: [{ type: "text", text: result }] };
+				const image: unknown = JSON.parse(result);
+				if (!Value.Check(screenshot, image)) throw new Error("Invalid browser screenshot");
+				return { content: [{ type: "image", data: image.data, mimeType: image.mimeType }] };
 			},
 		});
 	}

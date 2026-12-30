@@ -10,9 +10,10 @@ const REF = Type.Object({ ref: Type.String({ pattern: "^r\\d+$" }), pageId: Type
 
 const text = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 
-/** Build the six browser.* actions for one session (sessionId is captured, never from model input). */
-export function browserActions(sessionId: string, host: BrowserBackend = browserHost): [string, ToolUseAction][] {
-	return [
+/** Preserve the nine frozen signatures. Only an explicit backend may execute without a plugin binding. */
+export function browserActions(sessionId: string, backend?: BrowserBackend): [string, ToolUseAction][] {
+	const host = backend ?? browserHost;
+	const actions: [string, ToolUseAction][] = [
 		["browser.open", {
 			description: "Open a URL in this session's tab of the shared host browser (logins are shared across sessions; tabs are not). Creates a tab if pageId is omitted, otherwise navigates that tab. Returns the page id and URL. Use browser.snapshot to read the page.",
 			parameters: URLS,
@@ -63,10 +64,16 @@ export function browserActions(sessionId: string, host: BrowserBackend = browser
 			description: "List this session's tabs (id, url, title, active) — never other sessions'. With action=activate or close and a pageId, switch or close that tab. action=list only reads.",
 			parameters: Type.Object({ action: Type.Union([Type.Literal("list"), Type.Literal("activate"), Type.Literal("close")]), pageId: Type.Optional(Type.String()) }, { additionalProperties: false }),
 			execute: async (input: any) => {
-				if (input.action === "activate") { host.activateSync(sessionId, input.pageId); return text(host.state(sessionId)); }
+				if (input.action === "activate") { await host.activateSync(sessionId, input.pageId); return text(host.state(sessionId)); }
 				if (input.action === "close") { await host.close(sessionId, input.pageId); return text(host.state(sessionId)); }
-				return text(host.list(sessionId));
+				return text(await host.list(sessionId));
 			},
 		}],
 	];
+	// Mobile registers these before overlaying session-bound actions in pluginActions.
+	// A missing declaration must never select the legacy local browser.
+	if (!backend) {
+		for (const [, action] of actions) action.execute = async () => { throw new Error("Browser plugin unavailable or permission revoked"); };
+	}
+	return actions;
 }
