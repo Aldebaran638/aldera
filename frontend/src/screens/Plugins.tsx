@@ -1,4 +1,4 @@
-// Plugin center: installed management, official discovery and local bundle import.
+// Plugin center: installed management, signed/local installation board and local bundle import.
 import {useCallback,useEffect,useState} from "react";
 import {api} from "../store/runtime";
 import {useRequest} from "../hooks/useRequest";
@@ -11,19 +11,21 @@ import {SegmentedControl} from "../components/common/Atoms";
 import {ListRow} from "../components/common/Atoms";
 import {StatusBadge} from "../components/common/Status";
 import {PluginDetail} from "../components/plugins/PluginDetail";
-import {formatBytes,type PluginActionPayload,type PluginCatalogEntry,type ReleaseReview,type PluginDetail as Detail} from "../domain/plugins";
+import {formatBytes,type PluginActionPayload,type PluginCatalogEntry,type LocalPluginCatalogEntry,type ReleaseReview,type PluginDetail as Detail} from "../domain/plugins";
 import "./screens.css";
 import "../components/plugins/plugins.css";
 
 type Tab="installed"|"discover";
-type Loaded={plugins:Detail[];catalog?:PluginCatalogEntry[]};
+type Loaded={plugins:Detail[];catalog?:PluginCatalogEntry[];catalogError:boolean;local?:LocalPluginCatalogEntry[];localError:boolean};
 const STATE_TEXT:Record<Detail["state"],string>={disabled:"未启动",starting:"启动中",ready:"运行中",offline:"离线",stopping:"正在停止"};
 
 export default function Plugins(){
   const [revision,setRevision]=useState(0);
   const load=useCallback(async(signal:AbortSignal):Promise<Loaded>=>{
-    const [list,catalog]=await Promise.all([api.plugins(signal),api.pluginCatalog(signal).catch(()=>undefined)]);
-    return {plugins:list.plugins,catalog:catalog?.catalog};
+    const [list,catalog,local]=await Promise.allSettled([api.plugins(signal),api.pluginCatalog(signal),api.localPluginCatalog(signal)]);
+    if(list.status==="rejected")throw list.reason;
+    return {plugins:list.value.plugins,catalogError:catalog.status==="rejected",catalog:catalog.status==="fulfilled"?catalog.value.catalog:undefined,
+      localError:local.status==="rejected",local:local.status==="fulfilled"?local.value.packages:undefined};
   },[]);
   const {data,error,loading}=useRequest(load,revision,true);
   const [tab,setTab]=useRouteState<Tab>("plugins-tab","installed");
@@ -40,7 +42,7 @@ export default function Plugins(){
   },[]);
   const run=async(payload:PluginActionPayload)=>{
     setBusy(true);
-    try{const result=await api.pluginAction(payload);setRevision(value=>value+1);notify(payload.action==="install"?"已安装插件":payload.action==="uninstall"?"已卸载插件":"已更新插件");return !!result.plugin||payload.action!=="install";}
+    try{const result=await api.pluginAction(payload);setRevision(value=>value+1);notify(payload.action==="install"||payload.action==="catalog-install"||payload.action==="local-install"?"已安装插件":payload.action==="uninstall"?"已卸载插件":"已更新插件");return payload.action==="install"||payload.action==="catalog-install"||payload.action==="local-install"?!!result.plugin:true;}
     catch(cause){notify(cause instanceof Error?cause.message:"插件操作失败");return false;}
     finally{setBusy(false);}
   };
@@ -58,6 +60,7 @@ export default function Plugins(){
   };
   const plugins=data?.plugins??[];
   const catalog=data?.catalog??[];
+  const local=data?.local??[];
   const current=selected?plugins.find(item=>item.id===selected):undefined;
   return <section className="screen plugins-screen" style={{fontVariantNumeric:"tabular-nums"}}>
     <header className="screen-head screen-head-row"><h1>插件</h1>
@@ -70,7 +73,7 @@ export default function Plugins(){
       <Input type="file" accept=".json,application/json" aria-label="导入本地接入包" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void importFile(file);}}/></FormField></div>
     {error&&<p role="alert" className="error">{error} <Button onClick={()=>setRevision(value=>value+1)}>重试</Button></p>}
     {loading&&!data&&<p className="muted">正在读取…</p>}
-    <SegmentedControl label="插件视图" value={tab} onChange={setTab} options={[{value:"installed",text:"已安装",count:plugins.length},{value:"discover",text:"发现",count:catalog.length}]}/>
+    <SegmentedControl label="插件视图" value={tab} onChange={setTab} options={[{value:"installed",text:"已安装",count:plugins.length},{value:"discover",text:"发现",count:catalog.length+local.length}]}/>
     {data&&tab==="installed"&&(plugins.length===0
       ?<p className="muted">还没有插件。导入本地接入包，或等待官方接入包发布。</p>
       :<ul className="plugin-list">{plugins.map(plugin=><li key={plugin.id}>
@@ -79,17 +82,44 @@ export default function Plugins(){
           right={<StatusBadge tone={plugin.state==="ready"?"ok":plugin.state==="offline"?"err":plugin.state==="disabled"?"muted":"warn"}>{STATE_TEXT[plugin.state]}</StatusBadge>}
           onClick={()=>setSelected(plugin.id)}/>
       </li>)}</ul>)}
-    {data&&tab==="discover"&&<>
-      {!data.catalog&&<p role="alert">目录不可用或校验失败 <Button onClick={()=>setRevision(value=>value+1)}>重试</Button></p>}
-      <ul className="plugin-list">{catalog.map(entry=>{
-        const installed=plugins.find(item=>item.id===entry.id);
-        const digest=entry.sha256;
-        return <li key={entry.id}>
-          <ListRow title={entry.name} subtitle={entry.description} meta={<span className="plugin-row-meta">{entry.publisher} · {entry.version?`v${entry.version}`:"尚未发布接入包"}</span>}
-            right={digest&&!installed?<Button disabled={busy} onClick={()=>void run({action:"catalog-install",id:entry.id,digest})}>安装</Button>:<StatusBadge tone="muted">{installed?"已安装":"待发布"}</StatusBadge>}/>
-        </li>;
-      })}</ul>
-    </>}
+    {data&&tab==="discover"&&<div className="plugin-board">
+      <section className="plugin-board-section" aria-label="官方签名目录">
+        <header className="plugin-board-head"><h3>官方签名目录</h3><span className="plugin-row-meta">公钥校验</span></header>
+        <p className="plugin-board-note">只提供平台公钥验证通过的发布包；未发布条目不能安装，也不会自动下载。</p>
+        {data.catalogError&&<p role="alert" className="plugin-board-alert">官方目录不可用或校验失败 <Button onClick={()=>setRevision(value=>value+1)}>重试</Button></p>}
+        {!data.catalogError&&!data.catalog&&<p className="plugin-board-note">正在读取官方目录…</p>}
+        {data.catalog&&<ul className="plugin-list">{catalog.map(entry=>{
+          const installed=plugins.find(item=>item.id===entry.id);
+          const digest=entry.sha256,req=entry.requirements??[];
+          const current=!!digest&&installed?.digest===digest;
+          const fromOther=!!installed&&!current;
+          return <li key={entry.id}>
+            <ListRow title={entry.name} subtitle={<span className="plugin-board-copy"><span>{entry.description}</span>{req.length>0&&<span className="plugin-board-req">环境：{req.join(" · ")}</span>}</span>}
+              meta={<span className="plugin-row-meta">{entry.publisher} · {entry.version?`v${entry.version}`:"尚未发布接入包"}</span>}
+              right={!digest?<StatusBadge tone="muted">待发布</StatusBadge>:current?<StatusBadge tone="ok">已安装</StatusBadge>:fromOther?<StatusBadge tone="warn">已安装其他来源</StatusBadge>:<Button disabled={busy} onClick={()=>void run({action:"catalog-install",id:entry.id,digest})}>安装</Button>}/>
+          </li>;
+        })}</ul>}
+      </section>
+      <section className="plugin-board-section" aria-label="本地插件包">
+        <header className="plugin-board-head"><h3>本地插件包</h3><span className="plugin-row-meta">已检出源码</span></header>
+        <p className="plugin-board-note">从当前仓库 apps/*/aldera 读取。安装只保存接入包并显示环境要求，不连接服务、不启用，也不授予页面或 AI 权限。</p>
+        {data.localError&&<p role="alert" className="plugin-board-alert">本地插件目录读取失败 <Button onClick={()=>setRevision(value=>value+1)}>重试</Button></p>}
+        {!data.localError&&!data.local&&<p className="plugin-board-note">正在读取本地插件…</p>}
+        {data.local&&<ul className="plugin-list">{local.map(entry=>{
+          const installed=plugins.find(item=>item.id===entry.id),req=entry.requirements;
+          const current=!!entry.sha256&&installed?.digest===entry.sha256;
+          const right=entry.status==="missing"?<StatusBadge tone="muted">需获取插件</StatusBadge>:
+            entry.status==="invalid"?<StatusBadge tone="err">本地包不可用</StatusBadge>:
+            current?<StatusBadge tone="ok">已安装</StatusBadge>:
+            installed?<StatusBadge tone="warn">已安装其他版本</StatusBadge>:
+            <Button disabled={busy||!entry.sha256} onClick={()=>entry.sha256&&void run({action:"local-install",id:entry.id,digest:entry.sha256})}>安装</Button>;
+          return <li key={entry.id}>
+            <ListRow title={entry.name} subtitle={<span className="plugin-board-copy"><span>{entry.description}</span>{req.length>0&&<span className="plugin-board-req">环境：{req.join(" · ")}</span>}</span>}
+              meta={<span className="plugin-row-meta">{entry.publisher}{entry.version?` · v${entry.version}`:""} · 来源：{entry.source}</span>} right={right}/>
+          </li>;
+        })}</ul>}
+      </section>
+    </div>}
     {data&&tab==="installed"&&plugins.map(item=>{
       const next=catalog.find(entry=>entry.id===item.id&&entry.publisher===item.publisher)?.sha256;
       if(!item.previous&&(!next||next===item.digest))return null;

@@ -24,12 +24,16 @@ export const pluginEntrySchema=z.object({plugin:z.string(),entry:z.string(),titl
 export type PluginEntry=z.infer<typeof pluginEntrySchema>;
 export const pluginListSchema=z.object({plugins:z.array(pluginDetailSchema)});
 export const pluginActionResultSchema=pluginListSchema.extend({plugin:pluginDetailSchema.optional()});
-export const pluginCatalogSchema=z.object({catalog:z.array(z.object({id:z.string(),name:z.string(),description:z.string(),status:z.enum(["not-published","available"]),publisher:z.string(),version:z.string().optional(),sha256:z.string().optional()}))});
+const catalogItemSchema=z.object({id:z.string(),name:z.string(),description:z.string(),status:z.enum(["not-published","available"]),publisher:z.string(),version:z.string().optional(),sha256:z.string().optional(),requirements:z.array(z.string()).default([])});
+export const pluginCatalogSchema=z.object({catalog:z.array(catalogItemSchema)});
 export type PluginCatalogEntry=z.infer<typeof pluginCatalogSchema>["catalog"][number];
+export const localPluginCatalogSchema=z.object({packages:z.array(z.object({id:z.string(),name:z.string(),description:z.string(),publisher:z.string(),version:z.string().optional(),sha256:z.string().optional(),status:z.enum(["available","missing","invalid"]),requirements:z.array(z.string()),source:z.string()}))});
+export type LocalPluginCatalogEntry=z.infer<typeof localPluginCatalogSchema>["packages"][number];
 export const releaseReviewSchema=z.object({id:z.string(),version:z.string(),digest:z.string(),expected:z.string(),added:z.array(permissionSchema)});
 export type ReleaseReview=z.infer<typeof releaseReviewSchema>;
 export type PluginActionPayload=
   | {action:"catalog-install";id:string;digest:string}
+  | {action:"local-install";id:string;digest:string}
   | {action:"switch-release";id:string;digest:string;expected:string;rollback:boolean;approved:string[]}
   | {action:"install";filename:string;data:string}
   | {action:"connect";id:string;transport:"http";origin:string;token:string;remember?:boolean}

@@ -2,6 +2,7 @@
 import type { Endpoint } from "../../plugins/channel.mts";
 import { localBundle } from "../../plugins/local-bundle.mts";
 import { catalog, catalogBundle } from "../../plugins/official-catalog.mts";
+import { localCatalog, localPackage } from "../../plugins/local-catalog.mts";
 import { plugins } from "../../plugins/runtime.mts";
 import { readJson } from "../http.mts";
 import type { AppResult, NativeRequestContext } from "../types.mts";
@@ -49,7 +50,8 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 		} catch { return { code: 503, body: { error: "无法确认容器状态，请刷新核对，不要重复操作" } }; }
 	}
 	const page = /^\/api\/apps\/plugins\/([a-z0-9-]+)\/pages\/([a-z0-9-]+)$/.exec(url.pathname);
-	if (!page && url.pathname !== "/api/apps/plugins" && url.pathname !== "/api/apps/plugins/catalog" && url.pathname !== "/api/apps/plugins/action") return undefined;
+	if (!page && url.pathname !== "/api/apps/plugins" && url.pathname !== "/api/apps/plugins/catalog" &&
+		url.pathname !== "/api/apps/plugins/local-catalog" && url.pathname !== "/api/apps/plugins/action") return undefined;
 	if (mode !== "authenticated") return { code: 401, body: { error: ADMIN } };
 	try {
 		if (page) {
@@ -61,6 +63,7 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 			return { code: 200, body: { plugins: plugins.details() }, headers: { "Cache-Control": "no-store" } };
 		}
 		if (url.pathname === "/api/apps/plugins/catalog") return { code: 200, body: { catalog: catalog() } };
+		if (url.pathname === "/api/apps/plugins/local-catalog") return { code: 200, body: { packages: localCatalog() }, headers: { "Cache-Control": "no-store" } };
 		if (req.method !== "POST") return { code: 405, body: { error: "请求不支持" } };
 		const body = await readJson(req, 6_500_000);
 		if (!body) return { code: 400, body: { error: "请求格式不对" } };
@@ -69,6 +72,12 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 		if (action === "catalog-install") {
 			const { pin, bytes } = catalogBundle(id, body.digest);
 			plugins.install(pin.source, bytes, pin);
+		} else if (action === "local-install") {
+			if (!/^[a-z][a-z0-9-]{0,47}$/.test(id) || typeof body.digest !== "string" || !/^[a-f0-9]{64}$/.test(body.digest)) throw new Error("Invalid plugin package");
+			const pkg = localPackage(id);
+			if (pkg.pin.sha256 !== body.digest) throw new Error("Plugin integrity mismatch");
+			plugins.install(pkg.source, pkg.bytes, pkg.pin);
+			id = pkg.pin.id;
 		} else if (action === "review-release" || action === "switch-release") {
 			const artifact = body.rollback === true ? plugins.store.previous(id) : catalogBundle(id, body.digest);
 			if (action === "review-release") return { code: 200, body: plugins.review(artifact) };

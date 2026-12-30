@@ -31,7 +31,10 @@ test("plugin list, catalog and actions require same-origin authenticated access"
 	assert.deepEqual(await list.json(), { plugins: [detail] });
 	assert.equal(details.mock.callCount(), 1);
 	const catalog = await (await fetch(`${base}/api/apps/plugins/catalog`)).json();
-	assert.ok(catalog.catalog.some(entry => entry.id === "search" && entry.status === "not-published"));
+	assert.ok(catalog.catalog.some(entry => entry.id === "search" && entry.status === "not-published" && Array.isArray(entry.requirements)));
+	const local = await fetch(`${base}/api/apps/plugins/local-catalog`);
+	assert.equal(local.status, 200);
+	assert.ok(Array.isArray((await local.json()).packages));
 	const installPayload = { action: "install", filename: "test.json", data: Buffer.from("[]").toString("base64") };
 	assert.equal((await fetch(`${base}/api/apps/plugins/action`, { method: "POST", body: JSON.stringify(installPayload) })).status, 400);
 	const encoded = Buffer.from(JSON.stringify([["plugin.json", JSON.stringify({})], ["ui/clock.html", "x"]])).toString("base64");
@@ -68,4 +71,5 @@ test("plugin list, catalog and actions require same-origin authenticated access"
 	t.after(() => anonymous.close());
 	assert.equal((await fetch(`http://127.0.0.1:${anonymous.address().port}/api/apps/plugins`)).status, 401);
 	assert.equal((await fetch(`http://127.0.0.1:${anonymous.address().port}/api/apps/plugins/catalog`)).status, 401);
+	assert.equal((await fetch(`http://127.0.0.1:${anonymous.address().port}/api/apps/plugins/local-catalog`)).status, 401);
 });

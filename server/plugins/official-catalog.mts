@@ -4,13 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-export type CatalogEntry = { id: string; name: string; description: string; status: "not-published"; publisher: string };
+export type CatalogEntry = { id: string; name: string; description: string; status: "not-published"; publisher: string; requirements: string[] };
 export const OFFICIAL_CATALOG: readonly CatalogEntry[] = [
-	{ id: "browser", name: "浏览器", publisher: "aldebaran", status: "not-published", description: "真实浏览器、共享登录态、人工接管与页面操作工具" },
-	{ id: "search", name: "搜索与网页阅读", publisher: "aldebaran", status: "not-published", description: "独立搜索与网页提取服务，通过标准工具接入" },
-	{ id: "terminal", name: "持久终端", publisher: "aldebaran", status: "not-published", description: "后台终端、完成通知与重连；可按容器拆分" },
-	{ id: "cockpit", name: "Cockpit 管理台", publisher: "aldebaran", status: "not-published", description: "独立管理台入口与额度连接" },
-	{ id: "containers", name: "容器管理", publisher: "aldebaran", status: "not-published", description: "独立管理受管开发容器" },
+	{ id: "browser", name: "浏览器", publisher: "aldebaran", status: "not-published", description: "真实浏览器、共享登录态、人工接管与页面操作工具", requirements: ["独立 browser-gateway 服务", "Chromium 或 Edge"] },
+	{ id: "search", name: "搜索与网页阅读", publisher: "aldebaran", status: "not-published", description: "独立搜索与网页提取服务，通过标准工具接入", requirements: ["独立 search-gateway 服务", "搜索渠道密钥"] },
+	{ id: "terminal", name: "持久终端", publisher: "aldebaran", status: "not-published", description: "后台终端、完成通知与重连；可按容器拆分", requirements: ["独立 terminal-gateway 私有 Socket", "终端节点令牌"] },
+	{ id: "cockpit", name: "Cockpit 管理台", publisher: "aldebaran", status: "not-published", description: "独立管理台入口与额度连接", requirements: ["已运行的 Cockpit 服务", "cockpit-gateway 与主机授权"] },
+	{ id: "containers", name: "容器管理", publisher: "aldebaran", status: "not-published", description: "独立管理受管开发容器", requirements: ["Docker 主机与固定开发镜像", "container-gateway Socket"] },
 ];
 
 const indexSchema = Type.Array(Type.Object({

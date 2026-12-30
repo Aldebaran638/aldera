@@ -14,7 +14,12 @@ let list:PluginDetail[]=[detail];
 const calls:unknown[]=[];
 vi.mock("../src/store/runtime",()=>({api:{
   plugins:async()=>({plugins:structuredClone(list)}),
-  pluginCatalog:async()=>({catalog:[{id:"search",name:"搜索与网页阅读",description:"独立搜索与网页提取服务",status:"not-published",publisher:"aldebaran"}]}),
+  pluginCatalog:async()=>({catalog:[{id:"search",name:"搜索与网页阅读",description:"独立搜索与网页提取服务",status:"not-published",publisher:"aldebaran",requirements:["独立 search-gateway 服务"]}]}),
+  localPluginCatalog:async()=>({packages:[
+    {id:"terminal",name:"持久终端",description:"后台终端",publisher:"aldebaran",version:"0.1.0",sha256:"c".repeat(64),status:"available",requirements:["独立 terminal-gateway 私有 Socket"],source:"apps/terminal-gateway/aldera"},
+    {id:"cockpit",name:"Cockpit 管理台",description:"独立管理台",publisher:"aldebaran",status:"missing",requirements:["已运行的 Cockpit 服务"],source:"apps/cockpit-gateway/aldera"},
+    {id:"containers",name:"容器管理",description:"独立管理容器",publisher:"aldebaran",status:"invalid",requirements:["Docker 主机"],source:"apps/container-gateway/aldera"},
+  ]}),
   pluginAction:async(payload:Record<string,unknown>)=>{calls.push(payload);if(payload.action==="uninstall")list=[];return {plugins:structuredClone(list),...(list[0]?{plugin:structuredClone(list[0])}:{} )};},
 }}));
 vi.mock("../src/store/stores",()=>({notify:vi.fn()}));
@@ -66,13 +71,21 @@ describe("插件中心",()=>{
     fireEvent.click(screen.getByRole("button",{name:"关闭插件详情"}));
   });
 
-  test("发现页列出官方入口且清楚标为待发布",async()=>{
+  test("发现看板分开官方签名与本地包，只安装不授权",async()=>{
     render(<Plugins/>);
     await screen.findByRole("button",{name:/Clock/});
     fireEvent.click(screen.getByRole("button",{name:/发现/}));
-    expect(await screen.findByText("搜索与网页阅读")).toBeTruthy();
-    expect(screen.getByText("待发布")).toBeTruthy();
-    expect(screen.getByText(/尚未发布接入包/)).toBeTruthy();
+    const official=screen.getByRole("region",{name:"官方签名目录"});
+    const local=screen.getByRole("region",{name:"本地插件包"});
+    expect(within(official).getByText("搜索与网页阅读")).toBeTruthy();
+    expect(within(official).getByText("待发布")).toBeTruthy();
+    expect(within(official).getByText(/尚未发布接入包/)).toBeTruthy();
+    expect(within(official).getByText(/独立 search-gateway 服务/)).toBeTruthy();
+    expect(within(local).getByText("需获取插件")).toBeTruthy();
+    expect(within(local).getByText("本地包不可用")).toBeTruthy();
+    expect(within(local).getByText(/apps\/terminal-gateway\/aldera/)).toBeTruthy();
+    fireEvent.click(within(local).getByRole("button",{name:"安装"}));
+    await waitFor(()=>expect(calls).toContainEqual({action:"local-install",id:"terminal",digest:"c".repeat(64)}));
   });
 
   test("有活动操作时先说明影响并选择取消或安全结束；清除数据另行确认",async()=>{

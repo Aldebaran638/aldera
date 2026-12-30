@@ -1,7 +1,7 @@
 import {aiUsageSchema,ideaFileSchema,networkSchema,promptCatalogSchema,qwenUsageSchema,skillCatalogSchema,skillBodySchema,toolFeedbackSchema,labBatchesSchema,labBatchActionSchema,labPreviewTicketSchema,appsSchema,sessionToolsSchema,sessionRequestsSchema,sessionTraceSchema} from "../domain/apps";
 import {labReviewSchema,labReviewPreviewSchema} from "../domain/labReview";
 import {labReportSchema} from "../domain/labReport";
-import {releaseReviewSchema,pluginActionResultSchema,pluginCatalogSchema,pluginListSchema,type PluginActionPayload} from "../domain/plugins";
+import {releaseReviewSchema,pluginActionResultSchema,pluginCatalogSchema,localPluginCatalogSchema,pluginListSchema,type PluginActionPayload} from "../domain/plugins";
 import {labTrialSchema,labTrialStartSchema} from "../domain/labTrial";
 export type SkillWritePayload={action:"read"|"edit"|"import"|"copy"|"move"|"enable"|"trash"|"restore"|"drop";scope?:"user"|"project";name?:string;fromScope?:"user"|"project";fromName?:string;toScope?:"user"|"project";toName?:string;description?:string;body?:string;hidden?:boolean;sourceDir?:string;enabled?:boolean;key?:string};
 import {labConfig,type LabConfig} from "../domain/labSamples";
@@ -42,6 +42,7 @@ export function createApi(getToken: () => string, request: typeof fetch = (...ar
     labWrite:(action:"save"|"check",body:LabConfig)=>json(action==="save"?"/api/apps/lab":"/api/apps/lab/check",labConfig,{body}),
     plugins:(signal?:AbortSignal)=>json("/api/apps/plugins",pluginListSchema,{signal}),
     pluginCatalog:(signal?:AbortSignal)=>json("/api/apps/plugins/catalog",pluginCatalogSchema,{signal}),
+    localPluginCatalog:(signal?:AbortSignal)=>json("/api/apps/plugins/local-catalog",localPluginCatalogSchema,{signal}),
     reviewRelease:(id:string,rollback:boolean,digest?:string)=>json("/api/apps/plugins/action",releaseReviewSchema,{body:{action:"review-release",id,rollback,digest}}),
     pluginAction:(payload:PluginActionPayload)=>json("/api/apps/plugins/action",pluginActionResultSchema,{body:payload}),
     apps: (signal?:AbortSignal)=>json("/api/apps",appsSchema.extend({pages:z.array(z.object({plugin:z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),entry:z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),title:z.string().max(80)})).optional()}),{signal}),
