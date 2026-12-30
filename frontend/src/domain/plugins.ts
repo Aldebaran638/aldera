@@ -10,7 +10,7 @@ export const pluginDetailSchema=z.object({
   service:z.object({kind:z.string(),mode:z.enum(["managed","external"]),transport:z.enum(["socket","http"]),runtime:z.string(),realtime:z.boolean(),health:z.string(),entry:z.string().optional()}),
   tools:z.array(z.object({id:z.string(),description:z.string(),effect:z.enum(["read","write"]),permissions:z.array(permissionSchema),granted:z.boolean()})),
   entries:z.array(z.object({id:z.string(),title:z.string(),slot:z.string(),page:z.string(),bridge:z.enum(["browser-session"]).optional(),permissions:z.array(permissionSchema),granted:z.boolean()})),
-  state:pluginStateSchema,
+  state:pluginStateSchema,remembered:z.boolean(),
   missingEnvironment:z.array(z.object({code:z.string(),message:z.string()})),
   data:z.object({bytes:z.number(),files:z.number()}),
   logs:z.array(logSchema),
@@ -32,10 +32,10 @@ export type PluginActionPayload=
   | {action:"catalog-install";id:string;digest:string}
   | {action:"switch-release";id:string;digest:string;expected:string;rollback:boolean;approved:string[]}
   | {action:"install";filename:string;data:string}
-  | {action:"connect";id:string;transport:"http";origin:string;token:string}
-  | {action:"connect";id:string;transport:"socket";socketPath:string;token:string}
+  | {action:"connect";id:string;transport:"http";origin:string;token:string;remember?:boolean}
+  | {action:"connect";id:string;transport:"socket";socketPath:string;token:string;remember?:boolean}
   | {action:"disable"|"uninstall";id:string;mode?:"safe"|"cancel"}
-  | {action:"start"|"probe"|"reconnect"|"clear-data";id:string}
+  | {action:"start"|"probe"|"reconnect"|"remember"|"forget"|"clear-data";id:string}
   | {action:"grant-entry";id:string;entry:string;approved:string[]}
   | {action:"revoke-entry";id:string;entry:string}
   | {action:"grant-tool";id:string;tool:string;approved:string[]}

@@ -2643,7 +2643,7 @@ async function restoreTerminal(owner: Owner) {
 }
 
 handoff.listen({
-	terminalRuntime: plugins,
+	pluginRuntime: plugins,
 	async probe() {
 		if (!server.listening) await new Promise<void>((resolve, reject) => {
 			server.once("listening", resolve);
@@ -2654,8 +2654,9 @@ handoff.listen({
 		const terminals = await owners(plugins.access);
 		const known = registry.list().filter((record) => !sessions.has(record.file));
 		// Queue ahead of phone reconnects, but probe must return before the guardian can promote us.
-		if (files.length || terminals.length || known.length) void withExclusive(async () => {
+		if (files.length || terminals.length || known.length || plugins.hasRemembered()) void withExclusive(async () => {
 			if (!await handoff.confirmColdStart()) return;
+			await plugins.restoreRemembered();
 			// Recovery first: reopening sessions must not change which records are claimed or in what order.
 			await generations.recover(files, prepareGeneration, (session, point, text) => handoff.recover(session, point, text));
 			for (const owner of terminals) {
@@ -2734,6 +2735,7 @@ handoff.listen({
 	},
 });
 server.listen(socket ? {path:socket} : {port:PORT,host:HOST}, () => {
+	if (!handoff.managed) void plugins.restoreRemembered();
 	const ifaces = Object.values(os.networkInterfaces()).flat().filter(i => i !== undefined).filter(i => i.family === "IPv4" && !i.internal);
 	const line = (s: string) => console.log(s);
 	line("┌────────────────────────────────────────────────────────");

@@ -8,8 +8,8 @@ export type PluginSession = PluginScope & { sessionId: string };
 export type Declaration = { plugin: string; tool: string; description: string; generation: string };
 type Target = PluginScope & ({ kind: "session"; sessionId: string } | { kind: "new-sessions" });
 type Connection = { socket?: string; page: (id: string) => string | undefined; manifest: PluginManifest; channel: PluginChannel; node: string; signal: AbortSignal; ready: () => boolean };
-type Grant = { sessions: Set<string>; target: Target; declaration: Declaration; controller: AbortController; connection: Connection };
-type TransferGrant = { target: Target; generation: string; tool: string; sessions: string[] };
+type Grant = { sessions: Set<string>; target: Target; declaration: Declaration; permissions: readonly string[]; controller: AbortController; connection: Connection };
+export type TransferGrant = { plugin: string; target: Target; generation: string; tool: string; permissions: string[]; sessions: string[] };
 type Call = { plugin: string; label: string; phase: "approve" | "invoked"; controller: AbortController; done: Promise<void>; finish: () => void };
 export type PluginActivity = { kind: "command" | "approval" | "stream" | "takeover" | "transfer"; label: string };
 export type CallContext = PluginSession & { planning: boolean; current: boolean };
@@ -39,19 +39,21 @@ export class PluginAccess {
 		return this.issue(target, plugin, tool, approved, randomUUID(), []);
 	}
 
-	/** Hand over only live terminal grants, never reconstruct a decision from a transcript. */
-	terminalGrants(): TransferGrant[] {
+	/** Snapshot live decisions for this exact plugin installation; never reconstruct them from a transcript. */
+	pluginGrants(plugin?: string): TransferGrant[] {
 		const grants: TransferGrant[] = [];
 		for (const [generation, grant] of this.#grants) {
-			if (grant.declaration.plugin !== "terminal" || !grant.connection.ready()) continue;
-			grants.push({ generation, target: grant.target, tool: grant.declaration.tool, sessions: [...grant.sessions] });
+			if (plugin && grant.declaration.plugin !== plugin) continue;
+			grants.push({ plugin: grant.declaration.plugin, target: grant.target, generation, tool: grant.declaration.tool,
+				permissions: [...grant.permissions], sessions: [...grant.sessions] });
 		}
 		return grants;
 	}
 
-	restoreTerminalGrants(grants: TransferGrant[]) {
-		for (const { target, tool, generation, sessions } of grants) {
-			this.issue(target, "terminal", tool, ["process:pty"], generation, sessions);
+	restorePluginGrants(plugin: string, grants: readonly TransferGrant[]) {
+		for (const { plugin: owner, target, tool, generation, permissions, sessions } of grants) {
+			if (owner !== plugin) throw new Error("Plugin grant mismatch");
+			this.issue(target, plugin, tool, permissions, generation, sessions);
 		}
 	}
 
@@ -71,7 +73,7 @@ export class PluginAccess {
 		}
 		const controller = new AbortController();
 		const declaration = { plugin, tool, description: action.description, generation };
-		this.#grants.set(generation, { sessions: new Set(sessions), target: { ...target }, controller, connection, declaration });
+		this.#grants.set(generation, { sessions: new Set(sessions), target: { ...target }, permissions: [...approved], controller, connection, declaration });
 		const revoke = () => this.revoke(generation);
 		connection.signal.addEventListener("abort", revoke, { once: true });
 		controller.signal.addEventListener("abort", () => connection.signal.removeEventListener("abort", revoke), { once: true });

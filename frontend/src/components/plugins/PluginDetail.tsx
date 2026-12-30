@@ -40,7 +40,7 @@ export function PluginDetail({plugin,busy,onClose,onAction}:{plugin:Detail;busy:
       <div className="plugin-detail-state"><StatusBadge tone={STATE_TONE[plugin.state]}>{STATE_LABEL[plugin.state]}</StatusBadge>
         <span>版本 {plugin.version}</span><span>{plugin.service.mode==="managed"?"平台托管":"连接已有服务"} · {plugin.service.transport==="socket"?"私有 Socket":"认证 HTTP"}</span></div>
       {plugin.missingEnvironment.length>0&&<ul className="plugin-issues" aria-label="缺失环境">{plugin.missingEnvironment.map(item=><li key={item.code}>{item.message}</li>)}</ul>}
-      <p className="plugin-detail-meta">数据占用：{formatBytes(plugin.data.bytes)} · {plugin.data.files} 个文件</p>
+      <p className="plugin-detail-meta">数据占用：{formatBytes(plugin.data.bytes)} · {plugin.data.files} 个文件{plugin.remembered?" · 已记住，重启后恢复":""}</p>
       <section className="plugin-section"><h4>权限</h4>{plugin.permissions.length?<div className="plugin-chips">{plugin.permissions.map(item=><span className="plugin-chip" key={item}>{item}</span>)}</div>:<p className="muted">无额外权限</p>}</section>
       <section className="plugin-section"><h4>AI 工具权限</h4>
         {plugin.tools.length===0&&<p className="muted">没有声明 AI 工具</p>}
@@ -82,7 +82,7 @@ export function PluginDetail({plugin,busy,onClose,onAction}:{plugin:Detail;busy:
             ?<span className="plugin-confirm" key={action.kind}><Button variant="danger" disabled={busy} onClick={()=>void run({action:"clear-data",id:plugin.id})}>确认清除数据</Button><Button onClick={()=>setConfirm(undefined)}>取消</Button></span>
             :<Button key={action.kind} variant="danger" disabled={busy} onClick={()=>setConfirm("clear")}>{action.label}</Button>;
           if(action.kind==="disable")return <Button key={action.kind} disabled={busy} onClick={()=>plugin.activity.length?setActivityAction("disable"):void run({action:"disable",id:plugin.id,mode:"safe"})}>{action.label}</Button>;
-          const kind=action.kind as "start"|"probe"|"reconnect";
+          const kind=action.kind as "start"|"probe"|"reconnect"|"remember"|"forget";
           return <Button key={action.kind} disabled={busy} onClick={()=>void onAction({action:kind,id:plugin.id})}>{action.label}</Button>;
         })}
       </div>

@@ -80,7 +80,7 @@ PI_MOBILE_HOST=127.0.0.1 PI_MOBILE_PORT=4780 npm start
 | Cockpit | `apps/cockpit-gateway` | 已运行的 Cockpit、私有 grant 和适配器令牌 |
 | 容器管理 | `apps/container-gateway` | Docker、固定镜像 `pi-mobile-dev:1`、私有 Socket |
 
-前三个为子模块，按需执行如 `git submodule update --init -- apps/browser-gateway`。查看该版本的 README 和 `aldera/plugin.json`，缺少清单就不要安装，不能拿其他版本冒充。后两个目录随源码提供但不会自动运行。连接用后端能访问的 `http://127.0.0.1:端口`、HTTPS 来源或私有 Socket；不要填写网页路径。入口、管理与 AI 工具分别批准，新工具在新会话验证。停用、卸载不会停止外部服务；重装需重新审批。
+前三个为子模块，按需执行如 `git submodule update --init -- apps/browser-gateway`。查看该版本的 README 和 `aldera/plugin.json`，缺少清单就不要安装，不能拿其他版本冒充。后两个目录随源码提供但不会自动运行。连接用后端能访问的 `http://127.0.0.1:端口`、HTTPS 来源或私有 Socket；不要填写网页路径。入口、管理与 AI 工具分别批准，新工具在新会话验证。连接时可勾选记住连接和已批准的入口/工具权限，冷启动才会自动恢复；正常安全更新由主体接回当前连接，停用、撤权、卸载或重装不会恢复。服务离线时保留已批准入口，恢复后继续使用并重新验证授权。停用、卸载不会停止外部服务；重装需重新审批。
 
 ## 4. 主题制作
 

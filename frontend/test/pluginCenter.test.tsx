@@ -7,7 +7,7 @@ import {usePluginLayout} from "../src/store/pluginLayout";
 const detail:PluginDetail={id:"clock",publisher:"example",name:"Clock",version:"1.0.0",digest:"a".repeat(64),permissions:["data:write"],
   service:{kind:"service",mode:"external",transport:"http",runtime:"remote",realtime:false,health:"/health"},
   tools:[{id:"set",description:"Set clock",effect:"write",permissions:["data:write"],granted:false}],entries:[],
-  state:"disabled",missingEnvironment:[{code:"not-connected",message:"还没有连接到已有服务"}],data:{bytes:2048,files:2},
+  state:"disabled",remembered:false,missingEnvironment:[{code:"not-connected",message:"还没有连接到已有服务"}],data:{bytes:2048,files:2},
   logs:[{at:"2026-12-30T00:00:00.000Z",level:"info",message:"已安装版本 1.0.0"}],activity:[],
   actions:[{kind:"connect",label:"连接已有服务"},{kind:"uninstall",label:"卸载并保留数据"}]};
 let list:PluginDetail[]=[detail];

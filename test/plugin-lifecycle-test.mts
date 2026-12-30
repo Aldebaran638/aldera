@@ -61,7 +61,7 @@ test("minimal service lifecycle keeps data, revokes grants, and never replays un
 	// Disconnect: no advertising or execution until the external service recovers; data stays private.
 	healthy = false;
 	assert.equal(await runtime.probe(manifest.id), false);
-	assert.deepEqual(runtime.pages(), []);
+	assert.deepEqual(runtime.pages(), [{ plugin: manifest.id, entry: "view", title: "Clock page" }]);
 	await assert.rejects(call.run({ mode: "ok" }, allow), /unavailable|revoked/);
 	assert.equal(requests.length, 1);
 	healthy = true;

@@ -59,7 +59,7 @@ function checkpoint(session: AgentSession, leaf: string, ticket?: string): Check
 type Command =
 	| { kind: "probe"; id: number }
 	| { kind: "drain"; id: number; ticket?: string }
-	| { kind: "restore"; id: number; checkpoint: Checkpoint[]; terminal?: ReturnType<PluginRuntime["terminalHandoff"]> }
+	| { kind: "restore"; id: number; checkpoint: Checkpoint[]; terminal?: unknown }
 	| { kind: "activate"; ticket?: string }
 	| { kind: "cancel"; ticket?: string; reason: string };
 
@@ -331,7 +331,7 @@ export class Handoff {
 		notify: (session: AgentSession, message: string) => void;
 		queue: (file: string) => string[] | undefined;
 		restore: (point: Checkpoint) => Promise<AgentSession>;
-		terminalRuntime?: PluginRuntime;
+		pluginRuntime?: PluginRuntime;
 		restoreTerminals: () => Promise<void>;
 		activated: () => void;
 		/** Optional: drop dialogs a switch can rebuild, once, before waiting for safe boundaries. */
@@ -412,7 +412,12 @@ export class Handoff {
 				if (cmd.kind === "restore") {
 					// A private candidate can inspect shells but must never deliver notices before promotion.
 					this.frozen = true;
-					await handlers.terminalRuntime?.restoreTerminalHandoff(cmd.terminal);
+					// The supervisor forwards this field opaquely for compatibility with older workers.
+					if (cmd.terminal && typeof cmd.terminal === "object" && "schema" in cmd.terminal && cmd.terminal.schema === 1 && "plugins" in cmd.terminal) {
+						await handlers.pluginRuntime?.restorePluginHandoff(cmd.terminal as ReturnType<PluginRuntime["pluginHandoff"]>);
+					} else if (cmd.terminal) {
+						await handlers.pluginRuntime?.restoreTerminalHandoff(cmd.terminal as Parameters<PluginRuntime["restoreTerminalHandoff"]>[0]);
+					}
 					for (const point of cmd.checkpoint) {
 						const session = await handlers.restore(point);
 						if (session.sessionManager.getLeafId() !== point.leaf) throw new Error("Session changed during reload");
@@ -421,7 +426,7 @@ export class Handoff {
 					}
 					await handlers.restoreTerminals();
 				}
-				const terminal = cmd.kind === "drain" ? handlers.terminalRuntime?.terminalHandoff() : undefined;
+				const terminal = cmd.kind === "drain" ? handlers.pluginRuntime?.pluginHandoff() : undefined;
 				process.send?.({ id: cmd.id, sessions, terminal });
 			} catch (error) {
 				process.send?.({ id: cmd.id, error: String(error) });

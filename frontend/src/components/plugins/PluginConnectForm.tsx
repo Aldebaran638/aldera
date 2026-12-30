@@ -11,8 +11,10 @@ export function PluginConnectForm({id,disabled,onSubmit}:{id:string;disabled:boo
   const [origin,setOrigin]=useState("");
   const [socketPath,setSocketPath]=useState("");
   const [token,setToken]=useState("");
+  const [remember,setRemember]=useState(false);
   const ready=!!token&&(transport==="http"?!!origin.trim():!!socketPath.trim());
-  return <form className="plugin-connect" style={{fontVariantNumeric:"tabular-nums"}} onSubmit={event=>{event.preventDefault();if(!ready||disabled)return;onSubmit(transport==="http"?{id,action:"connect",transport,origin:origin.trim(),token}:{id,action:"connect",transport,socketPath:socketPath.trim(),token});}}>
+  return <form className="plugin-connect" style={{fontVariantNumeric:"tabular-nums"}} onSubmit={event=>{event.preventDefault();if(!ready||disabled)return;onSubmit(transport==="http"?{id,action:"connect",transport,origin:origin.trim(),token,...remember?{remember:true}:{}}:{id,action:"connect",transport,socketPath:socketPath.trim(),token,...remember?{remember:true}:{}});}}>
+    <label className="plugin-remember"><input type="checkbox" checked={remember} onChange={event=>setRemember(event.target.checked)}/>记住连接和已批准的入口/工具权限，服务重启后自动恢复</label>
     <SegmentedControl label="连接方式" value={transport} onChange={setTransport} options={[{value:"http",text:"HTTPS / 本机 HTTP"},{value:"socket",text:"私有 Socket"}]}/>
     {transport==="http"
       ? <FormField label="服务地址"><Input aria-label="服务地址" value={origin} onChange={event=>setOrigin(event.target.value)} placeholder="https://… 或 http://127.0.0.1:…" autoComplete="url"/></FormField>

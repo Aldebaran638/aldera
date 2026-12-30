@@ -46,7 +46,7 @@ test("lost execute reply, worker exit, frozen candidate, one completion, no repl
 	const command = witness.status(sessionId, id).command;
 	assert.ok(command && command.state === "running");
 	await assert.rejects(runtime.disable("terminal"), /活动终端/);
-	const worker = async (terminal: ReturnType<PluginRuntime["terminalHandoff"]>) => {
+	const worker = async (terminal: ReturnType<PluginRuntime["pluginHandoff"]>) => {
 		const child = fork(new URL("./fixtures/terminal-worker.mts", import.meta.url), [runtime.store.root, generation, command.id], {
 			env: { HOME: dir, PATH: process.env.PATH, PI_OFFLINE: "1", PI_MOBILE_SOCKET: path.join(dir, "worker.sock") },
 		});
@@ -56,7 +56,7 @@ test("lost execute reply, worker exit, frozen candidate, one completion, no repl
 		assert.deepEqual((await once(child, "message"))[0], { id: 1, sessions: [] });
 		return child;
 	};
-	const old = await worker(runtime.terminalHandoff());
+	const old = await worker(runtime.pluginHandoff());
 	old.send({ kind: "activate" });
 	assert.deepEqual((await once(old, "message"))[0], { ids: [] });
 	old.send({ kind: "drain", id: 2 });
@@ -81,6 +81,6 @@ test("lost execute reply, worker exit, frozen candidate, one completion, no repl
 	await once(next, "exit");
 	await runtime.uninstall("terminal");
 	runtime.install(pin.source, bytes, pin);
-	await assert.rejects(runtime.restoreTerminalHandoff(state.terminal), /安装已变化/);
+	await assert.rejects(runtime.restorePluginHandoff(state.terminal), /安装已变化/);
 	assert.deepEqual(runtime.access.openSession(scope), []);
 });

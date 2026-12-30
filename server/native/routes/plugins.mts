@@ -83,9 +83,13 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 			if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) throw new Error("Invalid plugin id");
 			const token = typeof body.token === "string" ? body.token : "";
 			if (!/^[A-Za-z0-9._~-]{16,512}$/.test(token)) throw new Error("Invalid plugin credential");
-			await plugins.connectExternal(id, endpointFrom(body), token);
+			await plugins.connectExternal(id, endpointFrom(body), token, { remember: body.remember === true });
 		} else if (action === "reconnect") {
 			await plugins.reconnect(id);
+		} else if (action === "remember") {
+			plugins.remember(id);
+		} else if (action === "forget") {
+			plugins.forget(id);
 		} else if (action === "start") {
 			await plugins.startManaged(id);
 		} else if (action === "probe") {

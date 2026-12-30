@@ -3,7 +3,8 @@ import { createHmac, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { PluginAccess, type PluginActivity, type StopReport } from "./access.mts";
+import { PluginAccess, type PluginActivity, type StopReport, type TransferGrant } from "./access.mts";
+import { type PluginBinding, type PluginContinuity, readRemembered, writeRemembered } from "./continuity.mts";
 import type { PluginManifest } from "./manifest.mts";
 import { verifyPluginPackage } from "./package.mts";
 import { PluginStore } from "./store.mts";
@@ -11,9 +12,7 @@ import { type Endpoint, PluginChannel } from "./channel.mts";
 import { launchManaged } from "./managed.mts";
 
 type Artifact = ReturnType<PluginStore["previous"]>;
-type Binding = { mode: "managed"; approvedSha256: string } |
-	{ mode: "external"; approvedSha256: string; endpoint: Endpoint; token: string };
-type Live = { node: string; digest: string; pages: Map<string, string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; endpoint?: Endpoint; token?: string; state: "starting" | "ready" | "offline" };
+type Live = { node: string; digest: string; pages: Map<string, string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; endpoint?: Endpoint; token?: string; binding?: PluginBinding; pendingGrants?: TransferGrant[]; established?: boolean; state: "starting" | "ready" | "offline" };
 export type PluginLog = { at: string; level: "info" | "warning" | "error"; message: string };
 export type { PluginActivity };
 const logsLimit = 40;
@@ -39,10 +38,15 @@ export class PluginRuntime {
 	#logs = new Map<string, PluginLog[]>();
 	#extraActivity = new Map<string, Map<string, PluginActivity>>();
 	#externalBindings = new Map<string, { endpoint: Endpoint; token: string }>();
+	#remembered: Record<string, PluginContinuity> = {};
+	#rememberBroken = false;
+	#coldRestored = false;
 
 	constructor(store: PluginStore, managedReleases: readonly string[] = []) {
 		this.store = store;
 		this.#managedReleases = new Set(managedReleases);
+		try { this.#remembered = readRemembered(store.root); }
+		catch { this.#rememberBroken = true; }
 	}
 
 	install(source: string, bytes: Uint8Array, pin: Parameters<PluginStore["install"]>[2]) {
@@ -78,6 +82,7 @@ export class PluginRuntime {
 				} finally { controller.abort(); }
 			});
 			this.#externalBindings.delete(id);
+			this.forget(id);
 			this.note(id, "info", `已切换至 ${artifact.pin.version}，未自动启动`);
 		} finally { this.#updating.delete(id); }
 	}
@@ -116,11 +121,14 @@ export class PluginRuntime {
 				...(this.#extraActivity.get(id)?.values() ?? []),
 			];
 			const actions = [];
+			const remembered = this.isRemembered(id);
 			if (state === "disabled" && manifest.service.mode === "external") {
 				if (this.#externalBindings.has(id)) actions.push({ kind: "reconnect", label: "重新连接" });
 				actions.push({ kind: "connect", label: "连接已有服务" });
 			}
 			if (state === "disabled" && manifest.service.mode === "managed" && approved) actions.push({ kind: "start", label: "启动托管服务" });
+			if ((state === "ready" || state === "offline") && !remembered) actions.push({ kind: "remember", label: "记住连接和授权" });
+			if (remembered) actions.push({ kind: "forget", label: "停止自动恢复" });
 			if (state === "ready" || state === "offline") actions.push({ kind: "probe", label: "重新检查连接" });
 			if (["ready", "offline", "starting", "stopping"].includes(state)) actions.push({ kind: "disable", label: "停用" });
 			if (state === "disabled" && (usage.bytes > 0 || usage.files > 0)) actions.push({ kind: "clear-data", label: "清除数据" });
@@ -133,17 +141,19 @@ export class PluginRuntime {
 					...(manifest.service.entry ? { entry: manifest.service.entry } : {}) },
 				tools: manifest.tools.map(tool => ({ ...tool, granted: this.access.grantedTools(id).includes(tool.id) })),
 				entries: manifest.entries.map(entry => ({ ...entry, granted: this.#live.get(id)?.pages.has(entry.id) ?? false })),
-				state, missingEnvironment, data: usage, activity, logs: [...(this.#logs.get(id) ?? [])], actions,
+				state, remembered, missingEnvironment, data: usage, activity, logs: [...(this.#logs.get(id) ?? [])], actions,
 			};
 		});
 	}
 
 	/** Connect an installed package to a user-operated service. The release digest is local, not user-entered. */
-	async connectExternal(id: string, endpoint: Endpoint, token: string) {
+	async connectExternal(id: string, endpoint: Endpoint, token: string, options: { remember?: boolean } = {}) {
 		const release = this.store.open(id);
 		try {
 			await this.enable(id, { mode: "external", approvedSha256: release.sha256, endpoint, token });
 			this.#externalBindings.set(id, { endpoint, token });
+			if (options.remember) this.remember(id);
+			else this.forget(id);
 			this.note(id, "info", "已连接到已有服务");
 		} catch (error) {
 			this.note(id, "error", "连接已有服务失败");
@@ -179,7 +189,7 @@ export class PluginRuntime {
 		}));
 	}
 
-	async enable(id: string, binding: Binding, node = "host") {
+	async enable(id: string, binding: PluginBinding, node = "host") {
 		if (this.#updating.has(id) || this.#live.has(id) || this.#stopping.has(id)) throw new Error("Disconnect plugin first");
 		const release = this.store.open(id);
 		const { service, dependencies } = release.manifest;
@@ -188,15 +198,18 @@ export class PluginRuntime {
 			throw new Error("Third-party plugins require an external service");
 		}
 		if (dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) throw new Error("Plugin dependency offline");
-		const live: Live = { node, digest: release.sha256, pages: new Map(), manifest: release.manifest, controller: new AbortController(), state: "starting" };
+		const live: Live = { node, digest: release.sha256, pages: new Map(), manifest: release.manifest, controller: new AbortController(), binding, state: "starting" };
 		this.#live.set(id, live);
-		const offline = () => {
+		const stopped = () => {
 			live.state = "offline";
 			live.channel?.close();
 			live.controller.abort();
 		};
+		const timer = setInterval(() => { void this.probe(id); }, 15000);
+		timer.unref();
+		live.controller.signal.addEventListener("abort", () => clearInterval(timer), { once: true });
 		try {
-			const { endpoint, token } = binding.mode === "external" ? binding : await launchManaged(release, this.#managedReleases, live.controller.signal, offline);
+			const { endpoint, token } = binding.mode === "external" ? binding : await launchManaged(release, this.#managedReleases, live.controller.signal, stopped);
 			if (live.controller.signal.aborted || live.state === "offline") throw new Error("Plugin stopped");
 			live.endpoint = endpoint;
 			live.token = token;
@@ -204,15 +217,23 @@ export class PluginRuntime {
 			await live.channel.health();
 			if (live.controller.signal.aborted) throw new Error("Plugin stopped");
 			live.state = "ready";
+			live.established = true;
+			this.#applyPending(id, live);
 			this.note(id, "info", "已连接");
-			const timer = setInterval(() => { void this.probe(id); }, 15000);
-			timer.unref();
-			live.controller.signal.addEventListener("abort", () => clearInterval(timer), { once: true });
 		} catch {
-			offline();
+			if (binding.mode === "managed") stopped();
+			else live.state = "offline";
 			this.note(id, "error", "启动失败");
 			throw new Error("Plugin failed to start");
 		}
+	}
+
+	#applyPending(id: string, live: Live) {
+		const grants = live.pendingGrants;
+		if (!grants || live.state !== "ready") return;
+		live.pendingGrants = undefined;
+		try { this.access.restorePluginGrants(id, grants); }
+		catch { this.note(id, "error", "授权未能恢复，请重新批准"); }
 	}
 
 	async probe(id: string) {
@@ -223,6 +244,8 @@ export class PluginRuntime {
 			await live.channel.health();
 			if (this.#live.get(id) !== live) return false;
 			live.state = "ready";
+			live.established = true;
+			this.#applyPending(id, live);
 			if (before === "offline") this.note(id, "info", "服务连接恢复");
 			return true;
 		} catch {
@@ -240,17 +263,19 @@ export class PluginRuntime {
 			throw new Error("Page grant denied");
 		}
 		live.pages.set(entry, randomUUID());
+		this.#touchRemembered(id);
 	}
 
 	revokePage(id: string, entry: string) {
 		this.#live.get(id)?.pages.delete(entry);
+		this.#touchRemembered(id);
 	}
 
 	/** Every approved UI entry, in a single slot-tagged registration shared by all hosts. */
 	entries() {
 		const entries = [];
 		for (const [plugin, live] of this.#live) {
-			if (this.#stopping.has(plugin) || live.state !== "ready" || live.manifest.dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) continue;
+			if (this.#stopping.has(plugin) || !["ready", "offline"].includes(live.state) || live.manifest.dependencies.some(dep => !["ready", "offline"].includes(this.#live.get(dep.id)?.state ?? ""))) continue;
 			for (const entry of live.manifest.entries) {
 				if (live.pages.has(entry.id)) entries.push({ plugin, entry: entry.id, title: entry.title, slot: entry.slot, ...(entry.bridge ? { bridge: entry.bridge } : {}) });
 			}
@@ -290,9 +315,10 @@ export class PluginRuntime {
 			const live = this.#live.get(id);
 			if (!live) {
 				this.access.revokePlugin(id);
+				this.forget(id);
 				return { interrupted: 0, uncertain: 0 };
 			}
-			if (id === "terminal" && live.channel && !live.controller.signal.aborted) {
+			if (id === "terminal" && live.established && live.channel && !live.controller.signal.aborted) {
 				const busy = await live.channel.invoke('{"op":"busy"}').catch(() => undefined);
 				if (busy !== "false" || this.#extraActivity.get(id)?.size) {
 					throw new Error(busy === undefined ? "Plugin：无法确认终端状态，请先恢复连接" : "Plugin：请先关闭活动终端并确认命令结果");
@@ -300,6 +326,7 @@ export class PluginRuntime {
 			}
 			const report = await this.access.retire(id, graceMs);
 			this.#live.delete(id);
+			this.forget(id);
 			live.channel?.close();
 			live.controller.abort();
 			this.#extraActivity.delete(id);
@@ -343,28 +370,72 @@ export class PluginRuntime {
 		return { endpoint: live.endpoint, token: live.token };
 	}
 
-	/** Private supervisor IPC only. Never persist or expose this to a tool, page, or log. */
-	terminalHandoff() {
-		const live = this.#live.get("terminal");
-		if (!live) return;
-		if (!live.token || live.endpoint?.transport !== "socket" || !this.access.terminalNode() || this.#stopping.has("terminal")) {
-			throw new Error("终端连接尚未就绪，无法交接");
+	/** Private supervisor IPC only. Never expose transport credentials to a tool, page or log. */
+	pluginHandoff() {
+		const plugins: Record<string, PluginContinuity> = {};
+		for (const [id, live] of this.#live) {
+			if (this.#stopping.has(id) || !live.endpoint || !live.token || !live.binding) continue;
+			const release = this.store.open(id);
+			if (release.sha256 !== live.digest) continue;
+			const { ino, birthtimeMs } = fs.statSync(release.versionDir);
+			plugins[id] = { schema: 1, digest: live.digest, install: { ino, birthtimeMs }, binding: live.binding,
+				pages: [...live.pages.keys()], grants: this.access.pluginGrants(id) };
 		}
-		const release = this.store.open("terminal");
-		const { ino, birthtimeMs } = fs.statSync(release.versionDir);
-		return { digest: live.digest, ino, birthtimeMs, endpoint: live.endpoint, token: live.token,
-			panel: live.pages.has("panel"), grants: this.access.terminalGrants() };
+		return { schema: 1 as const, plugins };
 	}
 
-	async restoreTerminalHandoff(state: ReturnType<PluginRuntime["terminalHandoff"]>) {
-		if (!state) return;
-		const release = this.store.open("terminal");
+	async restorePluginHandoff(state: ReturnType<PluginRuntime["pluginHandoff"]>) {
+		for (const [id, entry] of Object.entries(state.plugins)) await this.#restoreContinuity(id, entry, false);
+	}
+
+	async #restoreContinuity(id: string, saved: PluginContinuity, cold: boolean) {
+		const release = this.store.open(id);
 		const { ino, birthtimeMs } = fs.statSync(release.versionDir);
-		if (release.sha256 !== state.digest || ino !== state.ino || birthtimeMs !== state.birthtimeMs) throw new Error("终端安装已变化");
-		await this.enable("terminal", { mode: "external", approvedSha256: state.digest, endpoint: state.endpoint, token: state.token });
-		this.#externalBindings.set("terminal", { endpoint: state.endpoint, token: state.token });
-		if (state.panel) this.grantPage("terminal", "panel", ["process:pty"]);
-		this.access.restoreTerminalGrants(state.grants);
+		if (release.sha256 !== saved.digest || ino !== saved.install.ino || birthtimeMs !== saved.install.birthtimeMs) {
+			throw new Error("插件安装已变化");
+		}
+		let live = this.#live.get(id);
+		if (!live) {
+			try { await this.enable(id, saved.binding); }
+			catch { /* An external service may still be offline; keep its approved binding. */ }
+			live = this.#live.get(id);
+			if (!live) throw new Error("Plugin failed to restore");
+		}
+		live.established = true;
+		if (saved.binding.mode === "external") this.#externalBindings.set(id, { endpoint: saved.binding.endpoint, token: saved.binding.token });
+		for (const entryId of saved.pages) {
+			if (!live.manifest.entries.some(entry => entry.id === entryId) || live.pages.has(entryId)) continue;
+			live.pages.set(entryId, randomUUID());
+		}
+		if (saved.grants.length) {
+			if (live.state === "ready") this.access.restorePluginGrants(id, saved.grants);
+			else live.pendingGrants = saved.grants;
+		}
+		if (cold) this.note(id, "info", live.state === "ready" ? "已从记住的连接恢复" : "已恢复连接，服务暂时离线");
+	}
+
+	hasRemembered() { return !this.#coldRestored && (this.#rememberBroken || Object.keys(this.#remembered).length > 0); }
+
+	/** Cold boot restores only explicit remembered state; candidates do not call this before activation. */
+	async restoreRemembered() {
+		if (this.#coldRestored) return;
+		this.#coldRestored = true;
+		if (this.#rememberBroken) { console.error("插件自动恢复记录无效，未自动连接"); return; }
+		for (const [id, saved] of Object.entries(this.#remembered)) {
+			try { await this.#restoreContinuity(id, saved, true); }
+			catch {
+				this.note(id, "error", "记住的连接无法恢复，请重新连接");
+				if (!this.store.list().some(item => item.id === id)) this.forget(id);
+			}
+		}
+	}
+
+	/** Compatibility with a supervisor/worker built before generic plugin continuity. */
+	async restoreTerminalHandoff(state: { digest: string; ino: number; birthtimeMs: number; endpoint: Endpoint; token: string; panel: boolean; grants: { target: Parameters<PluginAccess["restorePluginGrants"]>[1][number]["target"]; generation: string; tool: string; sessions: string[] }[] }) {
+		if (!state) return;
+		await this.#restoreContinuity("terminal", { schema: 1, digest: state.digest, install: { ino: state.ino, birthtimeMs: state.birthtimeMs },
+			binding: { mode: "external", approvedSha256: state.digest, endpoint: state.endpoint, token: state.token },
+			pages: state.panel ? ["panel"] : [], grants: state.grants.map(grant => ({ ...grant, plugin: "terminal", permissions: ["process:pty"] })) }, false);
 	}
 
 	/** A distinct Socket directory and credential for each operator-provisioned container. */
@@ -389,10 +460,12 @@ export class PluginRuntime {
 			throw new Error("Invalid plugin tool grant");
 		}
 		this.access.grant({ kind: "new-sessions", principal: "*", workspace: "*", node: live.node, actor: "ai" }, id, tool, approved);
+		this.#touchRemembered(id);
 	}
 
 	revokeTool(id: string, tool: string) {
 		this.access.revokeTool(id, tool);
+		this.#touchRemembered(id);
 	}
 
 	/** A plugin integration can mark its own active work (for example takeover or transfer). */
@@ -404,6 +477,35 @@ export class PluginRuntime {
 
 	clearActivity(id: string, key: string) {
 		this.#extraActivity.get(id)?.delete(key);
+	}
+
+	isRemembered(id: string) {
+		const release = this.store.list().some(item => item.id === id) ? this.store.open(id) : undefined;
+		return !!release && this.#remembered[id]?.digest === release.sha256;
+	}
+
+	/** Explicit opt-in: persist the current connection and approved state in a private host file. */
+	remember(id: string) {
+		const live = this.#live.get(id);
+		if (!live?.endpoint || !live.token || !live.binding) throw new Error("Connect plugin before remembering it");
+		const release = this.store.open(id);
+		if (release.sha256 !== live.digest) throw new Error("Plugin release changed");
+		const { ino, birthtimeMs } = fs.statSync(release.versionDir);
+		this.#remembered[id] = { schema: 1, digest: live.digest, install: { ino, birthtimeMs }, binding: live.binding,
+			pages: [...live.pages.keys()], grants: this.access.pluginGrants(id).filter(grant => grant.target.kind === "new-sessions") };
+		writeRemembered(this.store.root, this.#remembered);
+	}
+
+	forget(id: string) {
+		if (!(id in this.#remembered)) return;
+		delete this.#remembered[id];
+		writeRemembered(this.store.root, this.#remembered);
+	}
+
+	#touchRemembered(id: string) {
+		if (!this.isRemembered(id)) return;
+		try { this.remember(id); }
+		catch { this.note(id, "error", "未能保存自动恢复状态"); }
 	}
 
 	/** Data deletion is explicit and only allowed while the plugin is stopped. */
@@ -420,6 +522,7 @@ export class PluginRuntime {
 		const report = await this.disable(id, graceMs);
 		if (this.#updating.has(id)) throw new Error("Plugin update in progress");
 		this.#externalBindings.delete(id);
+		this.forget(id);
 		this.access.revokePlugin(id);
 		const data = this.store.uninstall(id);
 		this.#logs.delete(id);

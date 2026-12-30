@@ -10,7 +10,7 @@ const handoff = new Handoff();
 let link: TerminalLink;
 let sessionId: string;
 handoff.listen({
-	terminalRuntime: runtime, probe: async () => {}, blockers: () => undefined, notify() {}, queue: () => undefined,
+	pluginRuntime: runtime, probe: async () => {}, blockers: () => undefined, notify() {}, queue: () => undefined,
 	async restore() { throw new Error("Unexpected model checkpoint"); },
 	async restoreTerminals() {
 		assert.ok(handoff.frozen);
@@ -18,8 +18,8 @@ handoff.listen({
 		sessionId = owner.sessionId;
 		const node = runtime.access.terminalNode(sessionId);
 		assert.ok(node?.panel);
-		assert.equal(runtime.access.terminalGrants()[0].generation, process.argv[3]);
-		assert.deepEqual(runtime.access.terminalGrants()[0].sessions, [sessionId]);
+		assert.equal(runtime.access.pluginGrants("terminal")[0].generation, process.argv[3]);
+		assert.deepEqual(runtime.access.pluginGrants("terminal")[0].sessions, [sessionId]);
 		link = new TerminalLink(node, { sessionId, sessionFile: owner.file, sessionManager: {
 			getCwd: () => owner.cwd, getLeafId: () => null, getBranch: () => [],
 		} }, () => {});
