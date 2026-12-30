@@ -19,7 +19,7 @@ export function PluginLink({page,className,iconOnly}:{page:PageLink;className?:s
   const [open,setOpen]=useState(false);
   const icon=page.plugin==="browser"?"ui.globe":SLOT_ICON[page.slot??"apps"]??"ui.doc";
   return <>
-    <Button className={className} aria-label={iconOnly?page.title:undefined} title={iconOnly?page.title:undefined} onClick={()=>setOpen(true)}>
+    <Button className={className} data-bridge={page.bridge} aria-label={iconOnly?page.title:undefined} title={iconOnly?page.title:undefined} onClick={()=>setOpen(true)}>
       <Icon slot={icon} size={iconOnly?20:16}/>{!iconOnly&&<span>{page.title}</span>}
     </Button>
     {open&&(page.bridge==="browser-session"

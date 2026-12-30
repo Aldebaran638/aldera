@@ -33,7 +33,7 @@ const probe = http.createServer().listen(0, "127.0.0.1");
 await once(probe, "listening");
 const port = probe.address().port;
 await new Promise(resolve => probe.close(resolve));
-const pluginService = http.createServer((req, res) => res.writeHead(req.url === "/health" ? 200 : 404).end());
+const pluginService = http.createServer((req, res) => res.writeHead(req.url === "/health" || req.url === "/healthz" ? 200 : 404).end());
 pluginService.listen(0, "127.0.0.1");
 await once(pluginService, "listening");
 const worker = spawn(process.execPath, [path.join(workspace, "server/server.mts")], {
@@ -121,6 +121,41 @@ try {
     assert.deepEqual(errors, [], `${name}: page errors`);
     await page.close();
   }
+  await post({ action: "disable", id: "clock" });
+  const filename = "browser.plugin.json";
+  const data = fs.readFileSync(path.join(workspace, "apps/browser-gateway/aldera", filename), "base64");
+  await post({ action: "install", filename, data });
+  await post({ action: "connect", id: "browser", transport: "http", origin: `http://127.0.0.1:${pluginService.address().port}`, token: "fixture-plugin-token" });
+  await post({ action: "grant-entry", id: "browser", entry: "browser", approved: ["network:request"] });
+  const phone = await browser.newPage();
+  phone.setDefaultTimeout(5000);
+  const chat = `${base}/?token=${token}#/chat?cwd=${encodeURIComponent(cwd)}&session=${encodeURIComponent(sessionFile)}`;
+  await phone.goto(chat);
+  const globe = phone.locator('.composer-tools button[aria-label="浏览器"]');
+  await globe.waitFor({ state: "attached" });
+  for (const width of [390, 360, 320, 412, 768, 1440]) {
+    await phone.setViewportSize({ width, height: 820 });
+    assert.ok(await globe.locator('svg circle').isVisible(), `${width}: globe hidden`);
+    const tools = phone.locator('.composer-tools');
+    assert.ok(await tools.evaluate(row => row.scrollWidth <= row.clientWidth), `${width}: toolbar overflow`);
+    await tools.screenshot({ path: path.join(shots, `globe-${width}.png`) });
+    await globe.click();
+    await phone.frameLocator('.plugin-browser-frame').locator('#close').click();
+    await phone.locator('#browser-modal').waitFor({ state: 'detached' });
+    console.log(`PASS ${width}: toolbar globe, open and close browser iframe`);
+  }
+  for (const pref of ['plus', 'hidden']) {
+    await phone.evaluate(key => localStorage.setItem('pi-plugin-entry-layout', JSON.stringify({ prefs: { 'browser.browser': { [key]: true } } })), pref);
+    await phone.setViewportSize({ width: 360, height: 820 });
+    await phone.reload();
+    await phone.locator('#btn-attach').click();
+    await phone.getByText('浏览设备文件').waitFor();
+    if (pref === 'plus') await phone.getByRole('button', { name: '浏览器' }).waitFor();
+    assert.equal(await globe.count(), 0);
+    assert.equal(await phone.getByRole('button', { name: '浏览器' }).count(), pref === 'plus' ? 1 : 0);
+  }
+  await phone.close();
+  console.log('PASS manual tray and hide preferences');
   console.log("PASS Chromium layout smoke at 320/390/844 landscape/768/1440/1920: send reachable, no overflow, modal/back, offline stable");
 } finally {
   await browser?.close();
