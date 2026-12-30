@@ -131,3 +131,27 @@ test("normal worker handoff carries every plugin, pages and session grants and c
 	stale.plugins.clock!.install.ino++;
 	await assert.rejects(rejected.restorePluginHandoff(stale), /插件安装已变化/);
 });
+
+test("revoking a remembered entry or tool updates cold state without disabling the connection", async t => {
+	const { origin, calls } = await service(t);
+	const store = fixture(t);
+	const first = new PluginRuntime(store);
+	first.install(pin.source, bytes, pin);
+	await first.connectExternal("clock", { transport: "http", origin }, "fixture-secret-token", { remember: true });
+	first.grantPage("clock", "view", []);
+	first.grantTool("clock", "now", []);
+	first.revokePage("clock", "view");
+	const afterPage = new PluginRuntime(store);
+	await afterPage.restoreRemembered();
+	assert.equal(afterPage.details()[0].state, "ready");
+	assert.deepEqual(afterPage.entries(), []);
+	assert.equal(afterPage.details()[0].tools[0]?.granted, true);
+	afterPage.revokeTool("clock", "now");
+	const afterTool = new PluginRuntime(store);
+	await afterTool.restoreRemembered();
+	assert.equal(afterTool.details()[0].state, "ready");
+	assert.equal(afterTool.details()[0].tools[0]?.granted, false);
+	assert.deepEqual(afterTool.access.pluginGrants("clock"), []);
+	assert.equal(calls(), 0);
+	await afterTool.disable("clock", 0);
+});
