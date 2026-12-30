@@ -6,7 +6,7 @@ import http from "node:http";
 import test from "node:test";
 import { appResponse } from "../server/apps.mts";
 import { PluginRuntime, plugins } from "../server/plugins/runtime.mts";
-import { enabledApps, DEFAULT_GRANT } from "../server/native/catalog.mts";
+import { enabledApps } from "../server/native/catalog.mts";
 import { clock, fixture, release } from "./plugin-fixture.mts";
 
 test("page access requires approval, exact HTML comes from installed release, and disable drops it", async t => {
@@ -53,7 +53,7 @@ test("unavailable pages are not advertised and HTML responses carry a sandbox po
 	const open = t.mock.method(plugins, "openPage", () => undefined as { title: string; html: string } | undefined);
 	t.mock.method(plugins, "status", () => []);
 	const server = http.createServer(async (req, res) => {
-		const result = await appResponse(req, new URL(req.url ?? "/", "http://localhost"), "authenticated", DEFAULT_GRANT + ".missing");
+		const result = await appResponse(req, new URL(req.url ?? "/", "http://localhost"), "authenticated");
 		res.writeHead(result.code, { ...(result.headers ?? {}), ...(result.type ? { "Content-Type": result.type } : {}) }).end(
 			result.type ? String(result.body) : JSON.stringify(result.body));
 	});
@@ -61,13 +61,13 @@ test("unavailable pages are not advertised and HTML responses carry a sandbox po
 	await once(server, "listening");
 	t.after(() => server.close());
 	const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated", DEFAULT_GRANT + ".missing") });
+	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated") });
 	assert.equal((await fetch(`${base}/api/apps/plugins/clock/pages/view`)).status, 403);
-	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated", DEFAULT_GRANT + ".missing") });
+	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated") });
 	const entry = { plugin: "clock", entry: "view", title: "Clock page", slot: "apps" };
 	pages.mock.mockImplementation(() => [entry]);
 	open.mock.mockImplementation(() => ({ title: "Clock page", html: "<p>page</p>" }));
-	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated", DEFAULT_GRANT + ".missing"), pages: [{ plugin: "clock", entry: "view", title: "Clock page" }], entries: [entry] });
+	assert.deepEqual(await (await fetch(`${base}/api/apps`)).json(), { apps: enabledApps("authenticated"), pages: [{ plugin: "clock", entry: "view", title: "Clock page" }], entries: [entry] });
 	const frame = await fetch(`${base}/api/apps/plugins/clock/pages/view`);
 	assert.equal(frame.status, 200);
 	assert.match(frame.headers.get("content-security-policy") ?? "", /sandbox/);

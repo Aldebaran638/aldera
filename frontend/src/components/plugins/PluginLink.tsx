@@ -3,7 +3,7 @@ import {useCallback,useState} from "react";
 import type {IconSlot} from "../common/Icon";
 import {useAnimatedClose} from "../../hooks/useAnimatedClose";
 import {useRequest} from "../../hooks/useRequest";
-import {api} from "../../store/runtime";
+import {api,navigate} from "../../store/runtime";
 import {Button} from "../common/Controls";
 import {Icon} from "../common/Icon";
 import {IconButton} from "../common/IconButton";
@@ -17,6 +17,7 @@ const SLOT_ICON:Record<string,IconSlot>={apps:"ui.doc",composer:"ui.doc",plus:"u
 
 export function PluginLink({page,className,iconOnly}:{page:PageLink;className?:string;iconOnly?:boolean}){
   const [open,setOpen]=useState(false);
+  if(page.plugin==="cockpit"&&page.entry==="manage")return <Button className={className} onClick={()=>navigate({screen:"cockpit"})}><Icon slot="ui.cockpit" size={16}/><span>{page.title}</span></Button>;
   const icon=page.plugin==="browser"?"ui.globe":SLOT_ICON[page.slot??"apps"]??"ui.doc";
   return <>
     <Button className={className} data-bridge={page.bridge} aria-label={iconOnly?page.title:undefined} title={iconOnly?page.title:undefined} onClick={()=>setOpen(true)}>
@@ -37,6 +38,6 @@ function PluginPage({page,onClose}:{page:PageLink;onClose:()=>void}){
     <header className="plugin-page-head"><strong>{title} · {plugin}</strong>
       <IconButton aria-label="关闭插件" onClick={requestClose}><Icon slot="ui.x" size={16}/></IconButton>
     </header>
-    {error?<p role="alert" style={{fontVariantNumeric:"tabular-nums"}}>{error}</p>:data?<PluginSandbox title={data.title} html={data.html} onClose={requestClose}/>:<p role="status" style={{fontVariantNumeric:"tabular-nums"}}>正在打开…</p>}
+    {error?<p role="alert" style={{fontVariantNumeric:"tabular-nums"}}>{error}</p>:data?<PluginSandbox title={data.title} html={data.html} onClose={requestClose} management={plugin==="containers"&&entry==="manage"?data.management:undefined}/>:<p role="status" style={{fontVariantNumeric:"tabular-nums"}}>正在打开…</p>}
   </ModalSheet>;
 }

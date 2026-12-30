@@ -1,0 +1,7 @@
+{
+  "id":"containers", "name":"容器管理", "publisher":"aldebaran", "version":"0.1.0",
+  "protocol":{"min":1,"max":1}, "dependencies":[], "data":{"version":1},
+  "service":{"kind":"node-agent","mode":"external","transport":"socket","runtime":"remote","realtime":false,"credentialRef":"container-token","health":"/healthz"},
+  "permissions":["node:manage"], "tools":[],
+  "entries":[{"id":"manage","title":"容器管理","slot":"apps","page":"ui/manage.html","permissions":["node:manage"]}]
+}

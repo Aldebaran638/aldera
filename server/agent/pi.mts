@@ -1,11 +1,11 @@
 // The only host dependency on the installed, compiled Pi SDK.
 import {DefaultResourceLoader as SdkLoader} from '@aldebaran638/pi-runtime';
-import {webTools} from './web-tools.mts';
 
 // Replace the legacy user extension only for Mobile, including loader reloads.
 export class DefaultResourceLoader extends SdkLoader {
   constructor(options: NonNullable<ConstructorParameters<typeof SdkLoader>[0]>) {
-    super({...options, extensionFactories:[...(options.extensionFactories??[]),webTools],
+    super({...options,
+
       extensionsOverride(base){
         const loaded=options.extensionsOverride?.(base)??base;
         return {...loaded,extensions:loaded.extensions.filter(e=>!/(^|\/)pi-web-fetch(\/|$)/.test(e.resolvedPath))};

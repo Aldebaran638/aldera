@@ -1,7 +1,6 @@
 // Built-in application registrations. Kept separate from the page shell and from backend routing.
 import type {NativeApp,NativeAppGroup} from "./types";
 import {labApp} from "./apps/lab";
-import {cockpitApp} from "./apps/cockpit";
 import {usageApp} from "./apps/usage";
 import {promptsApp} from "./apps/prompts";
 import {skillsApp} from "./apps/skills";
@@ -16,7 +15,6 @@ export const GROUP_TITLES:Record<NativeAppGroup,string>={work:"工作台",observ
 
 export const nativeApps:readonly NativeApp[]=[
   labApp,
-  cockpitApp,
   usageApp,
   promptsApp,
   skillsApp,

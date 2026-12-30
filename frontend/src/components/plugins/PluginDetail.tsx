@@ -54,7 +54,7 @@ export function PluginDetail({plugin,busy,onClose,onAction}:{plugin:Detail;busy:
         {orderedEntries.map(({entry,index,key})=><div key={entry.id} className="plugin-decl-row">
           <div className="plugin-decl"><strong>{entry.title}</strong><span>{entry.slot} · {entry.id}{entry.granted?" · 已授权":""}</span></div>
           <div className="plugin-decl-controls">
-            <Button disabled={busy} onClick={()=>void onAction(entry.granted?{action:"revoke-entry",id:plugin.id,entry:entry.id}:{action:"grant-entry",id:plugin.id,entry:entry.id,approved:entry.permissions})}>{entry.granted?"撤下入口":"显示入口"}</Button>
+            <Button disabled={busy} onClick={()=>void onAction(entry.granted?{action:"revoke-entry",id:plugin.id,entry:entry.id}:{action:"grant-entry",id:plugin.id,entry:entry.id,approved:entry.permissions})}>{plugin.id==="cockpit"?(entry.granted?"撤销授权":entry.id==="manage"?"允许管理账号和号池":"允许读取额度"):entry.granted?"撤下入口":"显示入口"}</Button>
             <Button disabled={index===0} aria-label={`${entry.title} 上移`} onClick={()=>move(orderedEntries.map(item=>item.key),index,-1)}>上移</Button>
             <Button disabled={index===orderedEntries.length-1} aria-label={`${entry.title} 下移`} onClick={()=>move(orderedEntries.map(item=>item.key),index,1)}>下移</Button>
             <Button disabled={busy} onClick={()=>setPref(key,{hidden:!prefs[key]?.hidden})}>{prefs[key]?.hidden?"显示图标":"隐藏图标"}</Button>

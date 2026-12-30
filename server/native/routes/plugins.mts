@@ -1,7 +1,7 @@
 // Plugin management and sandboxed page routes. Only authenticated same-origin callers reach them.
 import type { Endpoint } from "../../plugins/channel.mts";
 import { localBundle } from "../../plugins/local-bundle.mts";
-import { OFFICIAL_CATALOG } from "../../plugins/official-catalog.mts";
+import { catalog, catalogBundle } from "../../plugins/official-catalog.mts";
 import { plugins } from "../../plugins/runtime.mts";
 import { readJson } from "../http.mts";
 import type { AppResult, NativeRequestContext } from "../types.mts";
@@ -34,6 +34,20 @@ function endpointFrom(body: Record<string, unknown>): Endpoint {
 
 export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<AppResult | undefined> {
 	const { req, url, mode } = ctx;
+	if (url.pathname === "/api/apps/plugins/containers/manage") {
+		if (mode !== "authenticated" || !req.headers.authorization?.startsWith("Bearer ")) return { code: 403, body: { error: ADMIN } };
+		if (req.method !== "POST" || req.headers["content-type"] !== "application/json") return { code: 405, body: { error: "请求不支持" } };
+		const { lease, op, name, id, confirmed } = await readJson(req, 1024) ?? {};
+		if (typeof lease !== "string" || (op !== "list" && op !== "create" && op !== "start" && op !== "stop") ||
+			(op !== "list" && (typeof name !== "string" || !/^[a-z][a-z0-9-]{2,40}$/.test(name))) ||
+			((op === "start" || op === "stop") && (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id))) || (op === "stop" && confirmed !== true)) {
+			return { code: 400, body: { error: "请核对容器和操作" } };
+		}
+		try {
+			const body = await plugins.manageContainers(lease, JSON.stringify({ op, name, id }));
+			return { code: 200, body };
+		} catch { return { code: 503, body: { error: "无法确认容器状态，请刷新核对，不要重复操作" } }; }
+	}
 	const page = /^\/api\/apps\/plugins\/([a-z0-9-]+)\/pages\/([a-z0-9-]+)$/.exec(url.pathname);
 	if (!page && url.pathname !== "/api/apps/plugins" && url.pathname !== "/api/apps/plugins/catalog" && url.pathname !== "/api/apps/plugins/action") return undefined;
 	if (mode !== "authenticated") return { code: 401, body: { error: ADMIN } };
@@ -46,13 +60,22 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 		if (url.pathname === "/api/apps/plugins") {
 			return { code: 200, body: { plugins: plugins.details() }, headers: { "Cache-Control": "no-store" } };
 		}
-		if (url.pathname === "/api/apps/plugins/catalog") return { code: 200, body: { catalog: OFFICIAL_CATALOG } };
+		if (url.pathname === "/api/apps/plugins/catalog") return { code: 200, body: { catalog: catalog() } };
 		if (req.method !== "POST") return { code: 405, body: { error: "请求不支持" } };
 		const body = await readJson(req, 6_500_000);
 		if (!body) return { code: 400, body: { error: "请求格式不对" } };
 		const action = body.action;
 		let id = typeof body.id === "string" ? body.id : "";
-		if (action === "install") {
+		if (action === "catalog-install") {
+			const { pin, bytes } = catalogBundle(id, body.digest);
+			plugins.install(pin.source, bytes, pin);
+		} else if (action === "review-release" || action === "switch-release") {
+			const artifact = body.rollback === true ? plugins.store.previous(id) : catalogBundle(id, body.digest);
+			if (action === "review-release") return { code: 200, body: plugins.review(artifact) };
+			if (body.digest !== artifact.pin.sha256 || typeof body.expected !== "string" || !Array.isArray(body.approved) ||
+				!body.approved.every(key => typeof key === "string")) throw new Error("Invalid release approval");
+			await plugins.changeRelease(artifact, body.expected, body.approved);
+		} else if (action === "install") {
 			const { source, bytes, pin } = localBundle(String(body.filename ?? ""), String(body.data ?? ""));
 			plugins.install(source, bytes, pin);
 			id = pin.id;

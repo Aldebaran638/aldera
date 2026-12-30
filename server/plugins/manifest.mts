@@ -9,7 +9,7 @@ const label = Type.String({ minLength: 1, maxLength: 80, pattern: "^[^\\x00-\\x1
 const revision = Type.Integer({ minimum: 1, maximum: 65535 });
 const permission = Type.Union([
 	Type.Literal("workspace:read"), Type.Literal("workspace:write"), Type.Literal("network:request"),
-	Type.Literal("process:pty"), Type.Literal("data:write"), Type.Literal("node:manage"),
+	Type.Literal("process:pty"), Type.Literal("cockpit:manage"), Type.Literal("quota:read"), Type.Literal("data:write"), Type.Literal("node:manage"),
 ]);
 const permissions = Type.Array(permission, { uniqueItems: true, maxItems: 6 });
 const service = Type.Object({

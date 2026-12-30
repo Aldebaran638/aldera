@@ -1,8 +1,52 @@
-// Official integration entries. Until a release is published, the UI must not offer installation.
+// A signed local mirror: neither the phone nor a bundle chooses the source or trust key.
+import { createPublicKey, verify } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
 export type CatalogEntry = { id: string; name: string; description: string; status: "not-published"; publisher: string };
 export const OFFICIAL_CATALOG: readonly CatalogEntry[] = [
 	{ id: "browser", name: "浏览器", publisher: "aldebaran", status: "not-published", description: "真实浏览器、共享登录态、人工接管与页面操作工具" },
 	{ id: "search", name: "搜索与网页阅读", publisher: "aldebaran", status: "not-published", description: "独立搜索与网页提取服务，通过标准工具接入" },
 	{ id: "terminal", name: "持久终端", publisher: "aldebaran", status: "not-published", description: "后台终端、完成通知与重连；可按容器拆分" },
 	{ id: "cockpit", name: "Cockpit 管理台", publisher: "aldebaran", status: "not-published", description: "独立管理台入口与额度连接" },
+	{ id: "containers", name: "容器管理", publisher: "aldebaran", status: "not-published", description: "独立管理受管开发容器" },
 ];
+
+const indexSchema = Type.Array(Type.Object({
+	id: Type.String(), publisher: Type.String(), version: Type.String({ pattern: "^\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}$" }),
+	sha256: Type.String({ pattern: "^[a-f0-9]{64}$" }), source: Type.String(),
+}, { additionalProperties: false }), { maxItems: OFFICIAL_CATALOG.length });
+
+function readMirror(file: string, limit: number) {
+	const root = process.env.ALDERA_CATALOG_DIR;
+	if (!root || !path.isAbsolute(root)) throw new Error("Missing catalog");
+	const address = path.join(root, file);
+	const stat = fs.lstatSync(address);
+	if (!stat.isFile() || stat.size > limit) throw new Error("Invalid catalog file");
+	return fs.readFileSync(address);
+}
+
+export function catalog() {
+	if (!process.env.ALDERA_CATALOG_DIR) return OFFICIAL_CATALOG;
+	const key = createPublicKey(process.env.ALDERA_CATALOG_PUBLIC_KEY ?? "");
+	const bytes = readMirror("index.json", 65536);
+	if (key.asymmetricKeyType !== "ed25519" || !verify(null, bytes, key, readMirror("index.sig", 64))) throw new Error("Untrusted catalog");
+	const pins: unknown = JSON.parse(bytes.toString());
+	if (!Value.Check(indexSchema, pins) || new Set(pins.map(pin => pin.id)).size !== pins.length) throw new Error("Invalid catalog");
+	for (const pin of pins) {
+		if (!OFFICIAL_CATALOG.some(entry => entry.id === pin.id && entry.publisher === pin.publisher) ||
+			pin.source !== `${pin.id}-${pin.version}.json`) throw new Error("Untrusted catalog source");
+	}
+	return OFFICIAL_CATALOG.map(entry => {
+		const pin = pins.find(item => item.id === entry.id);
+		return pin ? { ...entry, ...pin, status: "available" as const } : entry;
+	});
+}
+
+export function catalogBundle(id: string, digest: unknown) {
+	const entry = catalog().find(item => item.id === id);
+	if (entry?.status !== "available" || entry.sha256 !== digest) throw new Error("Unavailable catalog release");
+	const { publisher, version, source, sha256 } = entry;
+	return { pin: { id, publisher, version, source, sha256 }, bytes: readMirror(source, 4194304) };
+}

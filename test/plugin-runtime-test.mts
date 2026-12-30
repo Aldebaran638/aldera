@@ -29,6 +29,40 @@ for (const transport of ["socket", "http"] as const) {
 	});
 }
 
+test("search plugin external binding invokes and stops without replay", async t => {
+	const manifest = JSON.parse(fs.readFileSync(new URL("../apps/search-gateway/aldera/plugin.json", import.meta.url), "utf8"));
+	const { pin, bytes } = release(manifest);
+	const runtime = new PluginRuntime(fixture(t));
+	let calls = 0;
+	const server = http.createServer((req, res) => {
+		if (req.url === "/healthz") { res.writeHead(200).end("{}"); return; }
+		if (req.url === "/invoke") { calls++; res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ status: 200, body: { enabled: false, model: "", auto: false, threshold: 12000 } })); return; }
+		res.writeHead(404).end();
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const addr = server.address();
+	assert.ok(addr && typeof addr !== "string");
+	const origin = `http://127.0.0.1:${addr.port}`;
+	t.after(async () => { await runtime.disable("search"); server.close(); });
+	runtime.store.install(pin.source, bytes, pin);
+	await runtime.connectExternal("search", { transport: "http", origin }, "fixture-search-token");
+	const raw = await runtime.invoke("search", JSON.stringify({ tool: "reading_settings", input: { op: "get" } }));
+	assert.match(raw, /enabled/);
+	assert.equal(calls, 1);
+	await runtime.disable("search");
+	await assert.rejects(runtime.invoke("search", "{}"), /Plugin unavailable/);
+	const saved = runtime.store.open("search").data;
+	fs.writeFileSync(path.join(saved, "preference"), "kept");
+	const removed = await runtime.uninstall("search", 0);
+	assert.equal(removed.data, saved);
+	assert.equal(runtime.status().length, 0);
+	runtime.store.install(pin.source, bytes, pin);
+	await runtime.connectExternal("search", { transport: "http", origin }, "fixture-search-token");
+	assert.equal((await runtime.probe("search")), true);
+	await runtime.disable("search");
+	assert.equal(fs.readFileSync(path.join(saved, "preference"), "utf8"), "kept");
+});
 test("a valid release and user activation cannot authorize third-party host execution", async t => {
 	const manifest = { ...clock, service: { ...clock.service, mode: "managed", runtime: "node22", entry: "service/start.mjs" } } as const;
 	const approved = release(manifest, script);

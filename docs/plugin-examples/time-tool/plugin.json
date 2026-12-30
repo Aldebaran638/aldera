@@ -1,0 +1,13 @@
+{
+  "id": "example-time-tool",
+  "publisher": "aldera",
+  "name": "Example Time Tool",
+  "version": "1.0.0",
+  "protocol": { "min": 1, "max": 1 },
+  "dependencies": [],
+  "service": { "kind": "service", "mode": "external", "transport": "http", "realtime": false, "credentialRef": "time-token", "health": "/health", "runtime": "remote" },
+  "data": { "version": 1 },
+  "permissions": [],
+  "entries": [],
+  "tools": [{ "id": "now", "description": "Read the current time", "effect": "read", "permissions": [] }]
+}

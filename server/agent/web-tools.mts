@@ -1,13 +1,11 @@
 // Mobile web tools: expose only public results, not routing, billing or key metadata.
-import {readFileSync} from 'node:fs';
-import {homedir} from 'node:os';
-import {join} from 'node:path';
 import {Type} from 'typebox';
 import type {ExtensionAPI,ExtensionContext} from './pi.mts';
-import {readingSettings} from './web-reading.mts';
+import { loadReadingSettings } from './web-reading.mts';
 
 const page={url:Type.String({minLength:1,maxLength:4096}),prompt:Type.Optional(Type.String({maxLength:4000}))};
 const result=(text:string)=>({content:[{type:'text' as const,text}],details:{}});
+
 
 type RequestFailure={ok:false;status:number;code:string;message:string;retryable:boolean;retryAfterSeconds?:number};
 type RequestResult={ok:true;data:unknown}|RequestFailure;
@@ -31,29 +29,7 @@ function errorText(failure:RequestFailure):string{
  if(failure.retryAfterSeconds!==undefined)parts.push(`retryAfter=${failure.retryAfterSeconds}秒`);
  return `${failure.message}（${parts.join('，')}）`;
 }
-async function request(path:'search'|'fetch',body:Record<string,string>,signal?:AbortSignal):Promise<RequestResult>{
- const config:unknown=JSON.parse(readFileSync(join(homedir(),'.config/search-gateway/config.json'),'utf8'));
- const token=isRecord(config)&&typeof config.token==='string'?config.token:'';
- if(!token)return {ok:false,status:0,code:'not_configured',message:'本地搜索网关未配置',retryable:false};
- const timeout=AbortSignal.timeout(45000);
- let response:Response;
- try{
-  response=await fetch(`http://127.0.0.1:4785/v1/${path}`,{method:'POST',redirect:'error',
-   signal:signal?AbortSignal.any([timeout,signal]):timeout,
-   headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
- }catch(error){
-  if(signal?.aborted)throw error;
-  const timedOut=error instanceof Error&&(error.name==='TimeoutError'||error.name==='AbortError');
-  return timedOut
-   ?{ok:false,status:0,code:'timeout',message:'本地搜索网关响应超时',retryable:true}
-   :{ok:false,status:0,code:'gateway_unreachable',message:'无法连接本地搜索网关',retryable:true};
- }
- const raw=await response.text().catch(()=> '');
- let parsed:unknown=null;
- if(raw){try{parsed=JSON.parse(raw);}catch{parsed=null;}}
- if(response.ok)return {ok:true,data:parsed};
- return failureFromResponse(parsed,response.status);
-}
+type Requester=(path:'search'|'fetch',body:Record<string,string>,signal?:AbortSignal)=>Promise<RequestResult>;
 
 export type ReadingExtraction =
  | {state:'extracted';model:string}
@@ -160,8 +136,8 @@ function capFullText(text:string,maxTokens:number|undefined,label='原文'):{tex
  return {text:capped.text,truncatedReason:`达到 maxTokens=${maxTokens} 上限（${label}约 ${capped.before} tokens）`};
 }
 
-export function webTools(pi:ExtensionAPI){
- pi.registerTool({name:'web_search',label:'搜索网页',description:'Search the public web by keywords. Returns titles, URLs and snippets.',
+export function registerWebTools(register:(tool:Parameters<ExtensionAPI["registerTool"]>[0])=>void, request:Requester){
+ register({name:'web_search',label:'搜索网页',description:'Search the public web by keywords. Returns titles, URLs and snippets.',
   parameters:Type.Object({query:Type.String({minLength:1,maxLength:1000})},{additionalProperties:false}),
   async execute(_id,{query},signal){
    try{
@@ -182,11 +158,11 @@ export function webTools(pi:ExtensionAPI){
  const keywords=Type.Optional(Type.Union([Type.String({minLength:1,maxLength:200}),Type.Array(Type.String({minLength:1,maxLength:100}),{minItems:1,maxItems:10})]));
  const maxTokens=Type.Optional(Type.Integer({minimum:1,maximum:200000}));
  const page={url:Type.String({minLength:1,maxLength:4096}),prompt:Type.Optional(Type.String({maxLength:4000})),mode,keywords,maxTokens};
- pi.registerTool({name:'web_fetch',label:'读取网页',description:'Read public web pages. Provide url or pages (up to 10), not both. Each page uses mode full (default, cleaned text, no AI), keyword (keywords matched paragraphs, no AI), or extract (explicit AI extraction/summary; optional prompt). maxTokens caps each page output and reports truncation. Never include credentials or private links.',
+ register({name:'web_fetch',label:'读取网页',description:'Read public web pages. Provide url or pages (up to 10), not both. Each page uses mode full (default, cleaned text, no AI), keyword (keywords matched paragraphs, no AI), or extract (explicit AI extraction/summary; optional prompt). maxTokens caps each page output and reports truncation. Never include credentials or private links.',
   parameters:Type.Object({url:Type.Optional(page.url),prompt:page.prompt,pages:Type.Optional(Type.Array(Type.Object(page,{additionalProperties:false}),{minItems:1,maxItems:10})),mode,keywords,maxTokens},{additionalProperties:false}),
   async execute(_id,input,signal,_update,ctx){
    if(input.pages && (input.url!==undefined||input.prompt!==undefined) || !input.pages&&!input.url)return result('请提供 url 或 pages，批量问题写在每一项内');
-   const settings=readingSettings();
+   const settings=await loadReadingSettings();
    const pages=input.pages??[{url:input.url!,prompt:input.prompt}];
    const output:string[]=[];
    for(let index=0;index<pages.length;index++){

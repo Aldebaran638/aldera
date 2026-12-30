@@ -1,4 +1,4 @@
-import {Suspense,useCallback,useEffect,useRef,useState} from "react";
+import {lazy,Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {api,navigate} from "../store/runtime";
 import {useAuthStore} from "../store/stores";
 import {SidebarSection} from "../components/navigation/SidebarLists";
@@ -88,9 +88,12 @@ export function AppLinks({apps}:Props){
   if(!body)return null;
   return <SidebarSection title="应用" name="apps"><nav className="sidebar-links" aria-label="应用">{body}</nav></SidebarSection>;
 }
+const Cockpit=lazy(()=>import("./Cockpit"));
 export function AppPage({apps,screen}:Props&{screen:string}){
   const app=apps.apps?.find(row=>row.screen===screen);
+  const Page=screen==="cockpit"&&apps.entries?.some(e=>e.plugin==="cockpit"&&e.entry==="manage")
+    ? Cockpit : app?.kind==="page"?app.Page:undefined;
   return <PageStage id={`app-${screen}`} className={`app-page${screen === "lab" ? " lab-host" : ""}`}>
-    {app?.kind==="page"?<Suspense fallback={<p role="status">正在加载应用…</p>}><app.Page/></Suspense>:<p role="status">{app?"应用请从侧栏打开":"应用未启用"}</p>}
+    {Page?<Suspense fallback={<p role="status">正在加载应用…</p>}><Page/></Suspense>:<p role="status">{app?"应用请从侧栏打开":"应用未启用"}</p>}
   </PageStage>;
 }

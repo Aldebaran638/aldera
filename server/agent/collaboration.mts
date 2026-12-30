@@ -7,16 +7,16 @@
 // and TerminalControls (terminal.open/execute/read/write/close on top of
 // PersistentTerminals) so behavior is identical to the TUI. Only the display
 // layer differs.
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
-import { interrupted, TerminalLink } from "../../apps/terminal-gateway/src/index.ts";
+import { interrupted, TerminalLink } from "./terminal-link.mts";
 import { targetsHost } from "../platform/host-guard.mts";
 import { stripVTControlCharacters } from "node:util";
 import { type Static, Type } from "typebox";
 import type { AgentSession, AgentSessionEvent } from "./pi.mts";
 import type { ThinkingLevel } from "./pi.mts";
-import { PersistentTerminals, type TerminalInfo } from "./pi.mts";
+import type { TerminalInfo } from "./pi.mts";
 import { createToolUse, type ToolUseAction } from "./pi.mts";
 import { CollaborationControls } from "./pi.mts";
 import {
@@ -313,7 +313,18 @@ export class MobileCollaboration {
 	private handoff?: Handoff;
 	readonly ui: MobileUIContext;
 	readonly permissionStore: ProjectPermissionStore;
-	private terminals: PersistentTerminals | TerminalLink;
+	private link?: TerminalLink;
+	private terminalConnection?: AbortSignal;
+
+	private get terminals() {
+		if (!this.link || this.pluginAccess.terminalNode()?.signal !== this.terminalConnection) throw new Error("终端插件未连接");
+		return this.link;
+	}
+
+	private get panel() {
+		if (!this.pluginAccess.terminalNode()?.panel) throw new Error("终端面板未授权");
+		return this.terminals;
+	}
 	private attached = false;
 	private readonly sessionRules = new Map<string, PermissionRule[]>();
 	private readonly queued = new Set<string>();
@@ -351,10 +362,6 @@ export class MobileCollaboration {
 			this.ui.question(request, { signal }),
 		);
 		this.permissionStore = new ProjectPermissionStore(agentDir);
-		this.terminals = new PersistentTerminals(() => {
-			this.pushTasksSoon();
-			this.refresh();
-		});
 	}
 
 	get permissionMode(): PermissionMode {
@@ -368,7 +375,12 @@ export class MobileCollaboration {
 
 	async attach(session: AgentSession, handoff: Handoff): Promise<void> {
 		this.handoff = handoff;
-		if (session !== this.session) this.queued.clear();
+		if (session !== this.session) {
+			this.queued.clear();
+			this.link?.detach();
+			this.link = undefined;
+			this.terminalConnection = undefined;
+		}
 		this.session = session;
 		const workspace = session.sessionManager.getCwd();
 		const projectRoot = getPermissionProjectRoot(workspace);
@@ -380,17 +392,7 @@ export class MobileCollaboration {
 		const saved = record?.type === "custom" ? (record.data as { mode?: unknown } | undefined)?.mode : undefined;
 		this.mode = saved === "strict" || saved === "ask" || saved === "allow" ? saved : "ask";
 		this.modeFromSession = saved !== undefined;
-		if (handoff.managed) {
-			const link = new TerminalLink(dirname(process.env.PI_MOBILE_SOCKET!), session, () => {
-				if (!this.attached || this.leaving) return;
-				this.pushTasksSoon();
-				this.refresh();
-			});
-			this.terminals = link;
-			try { await link.attach(); } catch { this.ui.notify(interrupted, "error"); }
-		}
 		browserHost.setEmitter(session.sessionId, (state) => this.getSend()("browser-state", { ...state }));
-		this.reconcileNotices();
 		const sessionId = session.sessionId;
 		const browserToolActions = browserActions(sessionId);
 		const terminalActions: [string, ToolUseAction][] = [
@@ -442,7 +444,7 @@ export class MobileCollaboration {
 					parameters: ID,
 					execute: (input) => {
 						const params = input as Static<typeof ID>;
-						return this.interruptTerminal(params.id);
+						return this.terminals.write(sessionId, params.id, "\x03").then(() => ({ ok: true }));
 					},
 				},
 			],
@@ -499,13 +501,13 @@ export class MobileCollaboration {
 			return task;
 		};
 		const extensions = pluginActions(session, {
-			principal: this.agentDir, access: this.pluginAccess,
+			principal: this.agentDir, access: this.pluginAccess, terminals: new Map(terminalActions),
 			current: () => this.session === session && !this.leaving && !handoff.frozen && !handoff.owns(session),
 			planning: () => this.collaboration.active,
 			approve: (action, input, signal) => queueApproval("tool_use", { action, input }, signal),
 		});
+		await this.syncTerminals();
 		const actions = new Map<string, ToolUseAction>([
-			...terminalActions,
 			...browserToolActions,
 			...this.collaboration.actions(session)
 				.filter(([name]) => name !== "plan.submit")
@@ -709,15 +711,36 @@ export class MobileCollaboration {
 		}
 	}
 
-	get terminalLost() { return this.terminals instanceof TerminalLink && this.terminals.lost; }
-
-	get canTransferTerminals() {
-		return this.terminals instanceof TerminalLink ? this.terminals.transferable : !this.terminals.active;
+	async syncTerminals() {
+		const session = this.session;
+		if (!session?.sessionFile || this.leaving) return;
+		const node = this.pluginAccess.terminalNode(session.sessionId);
+		if (this.terminalConnection !== node?.signal) {
+			this.link?.detach();
+			this.link = undefined;
+			this.terminalConnection = node?.signal;
+			if (node) {
+				const link = new TerminalLink(node, session, () => {
+					if (!this.attached || this.leaving || this.link !== link) return;
+					this.pushTasksSoon();
+					this.refresh();
+				});
+				this.link = link;
+				try { await link.attach(); } catch { this.ui.notify(interrupted, "error"); }
+				this.reconcileNotices();
+			}
+		}
+		if (this.attached) this.pushTasks();
 	}
+
+	get terminalLost() { return this.link?.lost ?? false; }
+
+	get canTransferTerminals() { return this.link?.transferable ?? true; }
 
 	detach() {
 		this.leaving = true;
-		if (this.terminals instanceof TerminalLink) this.terminals.detach();
+		this.link?.detach();
+		this.link = undefined;
 	}
 
 	/** Push the current terminal list for this session to the phone. */
@@ -729,7 +752,7 @@ export class MobileCollaboration {
 			this.getSend()("terminals", { terminals: [] });
 			return;
 		}
-		const terminals = this.terminals.list(session.sessionId).map((terminal) => this.describeTerminal(terminal));
+		const terminals = this.link && this.pluginAccess.terminalNode()?.panel ? this.link.list(session.sessionId).map(terminal => this.describeTerminal(terminal)) : [];
 		this.getSend()("terminals", { terminals });
 	}
 
@@ -835,8 +858,8 @@ export class MobileCollaboration {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No active session" };
 		try {
-			const info = this.terminals.status(session.sessionId, id);
-			const output = await this.terminals.preview(session.sessionId, id);
+			const info = this.panel.status(session.sessionId, id);
+			const output = await this.panel.preview(session.sessionId, id);
 			const truncated = output.length > 100_000;
 			return {
 				ok: true,
@@ -870,10 +893,10 @@ export class MobileCollaboration {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No active session" };
 		try {
-			const info = this.terminals.status(session.sessionId, id);
+			const info = this.panel.status(session.sessionId, id);
 			return {
 				ok: true,
-				text: await this.terminals.preview(session.sessionId, id),
+				text: await this.panel.preview(session.sessionId, id),
 				state: info.state,
 				commandState: info.command?.state,
 				exitCode: info.command?.state === "finished" ? info.command.exitCode : info.state === "exited" ? info.exitCode : undefined,
@@ -889,7 +912,7 @@ export class MobileCollaboration {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No active session" };
 		try {
-			await this.terminals.write(session.sessionId, id, data);
+			await this.panel.write(session.sessionId, id, data);
 			return { ok: true };
 		} catch (error) {
 			return { ok: false, error: String(error) };
@@ -901,9 +924,9 @@ export class MobileCollaboration {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No active session" };
 		try {
-			const info = this.terminals.status(session.sessionId, id);
+			const info = this.panel.status(session.sessionId, id);
 			if (info.state !== "open") return { ok: false, error: `Terminal is ${info.state}` };
-			await this.terminals.write(session.sessionId, id, "\x03");
+			await this.panel.write(session.sessionId, id, "\x03");
 			return { ok: true };
 		} catch (error) {
 			return { ok: false, error: String(error) };
@@ -915,7 +938,7 @@ export class MobileCollaboration {
 		const session = this.session;
 		if (!session) return { ok: false, error: "No active session" };
 		try {
-			await this.terminals.close(session.sessionId, id);
+			await this.panel.close(session.sessionId, id);
 			this.pushTasksSoon();
 			return { ok: true };
 		} catch (error) {
@@ -936,12 +959,14 @@ export class MobileCollaboration {
 		if (!description || !description.trim()) return { ok: false, error: "Terminal description is required" };
 		if (!command || !command.trim()) return { ok: false, error: "Command is required" };
 		try {
-			const info = await this.terminals.open(
+			const grant = this.pluginAccess.terminalNode()?.panel;
+			const info = await this.panel.open(
 				session.sessionId,
 				{ name: name.trim(), description: description.trim(), cwd: session.sessionManager.getCwd() },
 				session.settingsManager.getShellPath(),
 			);
-			await this.terminals.execute(session.sessionId, info.id, command.trim());
+			if (grant !== this.pluginAccess.terminalNode()?.panel) throw new Error("终端授权已变化，未执行命令");
+			await this.panel.execute(session.sessionId, info.id, command.trim());
 			this.pushTasksSoon();
 			return { ok: true, id: info.id, state: info.state };
 		} catch (error) {
@@ -1163,9 +1188,9 @@ export class MobileCollaboration {
 	}
 
 	async shutdown(fromSignal: boolean): Promise<boolean> {
-		if (this.terminals.active && !fromSignal) {
+		if (this.active && !fromSignal) {
 			const stop = "Close terminals and exit";
-			const answer = await this.ui.select(`Exit with ${this.terminals.active} terminal(s) open?`, [
+			const answer = await this.ui.select(`Exit with ${this.active} terminal(s) open?`, [
 				"Return",
 				stop,
 			]);
@@ -1174,16 +1199,17 @@ export class MobileCollaboration {
 		this.leaving = true;
 		this.ui.discardAll();
 		this.collaboration.shutdown();
-		await this.terminals.closeAll();
+		if (!fromSignal) await this.link?.closeAll();
+		this.detach();
 		return true;
 	}
 
 	get running(): number {
-		return this.terminals.running;
+		return this.link?.running ?? 0;
 	}
 
 	get active(): number {
-		return this.terminals.active;
+		return this.link?.active ?? 0;
 	}
 
 	private describeTerminal(terminal: TerminalInfo): TerminalTaskInfo {
@@ -1210,7 +1236,7 @@ export class MobileCollaboration {
 		if (this.leaving || this.handoff?.frozen) return;
 		this.collaboration.markAnswersDelivered(ids);
 		try {
-			this.terminals.markReported(ids);
+			this.link?.markReported(ids);
 		} catch (error) {
 			this.ui.notify(String(error), "error");
 		}
@@ -1278,7 +1304,7 @@ export class MobileCollaboration {
 
 	private takeNotice(session: AgentSession) {
 		if (this.leaving || this.handoff?.frozen || this.session !== session || !this.attached) return undefined;
-		const pending = this.terminals.completions(session.sessionId).filter((result) => !this.queued.has(result.id));
+		const pending = (this.link?.completions(session.sessionId) ?? []).filter((result) => !this.queued.has(result.id));
 		const answers = this.collaboration.answers(session, this.queued);
 		if (pending.length === 0 && answers.length === 0) return undefined;
 		const ids = [...pending.map((result) => result.id), ...answers.map((answer) => answer.id)];

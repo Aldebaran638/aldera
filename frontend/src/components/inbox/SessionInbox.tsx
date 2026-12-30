@@ -25,7 +25,7 @@ export function QuestionBar({open}:{open:()=>void}){
   </button>;
 }
 
-export function SessionInbox({sessionFile,close,tasks,terminal}:{sessionFile:string;close:()=>void;tasks:()=>void;terminal:(id:string)=>void}){
+export function SessionInbox({sessionFile,close,tasks,terminal}:{sessionFile:string;close:()=>void;tasks:()=>void;terminal?:(id:string)=>void}){
   const board=useChatStore(s=>s.board);
   const questions=useOverlayStore(s=>s.questions);
   const dialog=useOverlayStore(s=>s.dialog);
@@ -58,7 +58,7 @@ export function SessionInbox({sessionFile,close,tasks,terminal}:{sessionFile:str
         </>}
         {inboxEntries.length>0&&<><h3>插件</h3><PluginSlot slot="inbox" entries={inboxEntries} className="inbox-item plugin-slot-inbox"/></>}
         {noticeEntries.length>0&&<><h3>完成通知</h3><PluginSlot slot="notification" entries={noticeEntries} className="inbox-item plugin-slot-inbox"/></>}
-        {terminals.length>0&&<><h3>后台终端</h3>{terminals.map(item=><button key={item.id} className="inbox-item" onClick={()=>terminal(item.id)}>
+        {terminal&&terminals.length>0&&<><h3>后台终端</h3>{terminals.map(item=><button key={item.id} className="inbox-item" onClick={()=>terminal(item.id)}>
           <span>{item.name}</span><small>运行中</small></button>)}</>}
       </div>
   </ModalSheet>;

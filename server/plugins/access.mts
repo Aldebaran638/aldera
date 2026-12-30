@@ -7,8 +7,9 @@ export type PluginScope = { principal: string; workspace: string; node: string; 
 export type PluginSession = PluginScope & { sessionId: string };
 export type Declaration = { plugin: string; tool: string; description: string; generation: string };
 type Target = PluginScope & ({ kind: "session"; sessionId: string } | { kind: "new-sessions" });
-type Connection = { manifest: PluginManifest; channel: PluginChannel; node: string; signal: AbortSignal; ready: () => boolean };
+type Connection = { socket?: string; page: (id: string) => string | undefined; manifest: PluginManifest; channel: PluginChannel; node: string; signal: AbortSignal; ready: () => boolean };
 type Grant = { sessions: Set<string>; target: Target; declaration: Declaration; controller: AbortController; connection: Connection };
+type TransferGrant = { target: Target; generation: string; tool: string; sessions: string[] };
 type Call = { plugin: string; label: string; phase: "approve" | "invoked"; controller: AbortController; done: Promise<void>; finish: () => void };
 export type PluginActivity = { kind: "command" | "approval" | "stream" | "takeover" | "transfer"; label: string };
 export type CallContext = PluginSession & { planning: boolean; current: boolean };
@@ -24,10 +25,40 @@ export class PluginAccess {
 		this.#lookup = lookup;
 	}
 
+	terminalNode(sessionId?: string) {
+		const live = this.#lookup("terminal");
+		if (!live?.socket || !live.ready() || live.node !== "host" || live.manifest.service.kind !== "node-agent" ||
+			!live.manifest.permissions.includes("process:pty") || this.#retiring.has("terminal")) return;
+		const panel = live.manifest.entries.some(entry => entry.id === "panel" && entry.permissions.includes("process:pty")) ? live.page("panel") : undefined;
+		if (sessionId && !panel && ![...this.#grants.values()].some(grant => grant.declaration.plugin === "terminal" && grant.sessions.has(sessionId))) return;
+		return { target: live.node, socket: live.socket, signal: live.signal, channel: live.channel, panel };
+	}
+
 	/** Platform-only. A decision names an exact tool and the permissions the user reviewed. */
 	grant(target: Target, plugin: string, tool: string, approved: readonly string[]) {
+		return this.issue(target, plugin, tool, approved, randomUUID(), []);
+	}
+
+	/** Hand over only live terminal grants, never reconstruct a decision from a transcript. */
+	terminalGrants(): TransferGrant[] {
+		const grants: TransferGrant[] = [];
+		for (const [generation, grant] of this.#grants) {
+			if (grant.declaration.plugin !== "terminal" || !grant.connection.ready()) continue;
+			grants.push({ generation, target: grant.target, tool: grant.declaration.tool, sessions: [...grant.sessions] });
+		}
+		return grants;
+	}
+
+	restoreTerminalGrants(grants: TransferGrant[]) {
+		for (const { target, tool, generation, sessions } of grants) {
+			this.issue(target, "terminal", tool, ["process:pty"], generation, sessions);
+		}
+	}
+
+	private issue(target: Target, plugin: string, tool: string, approved: readonly string[], generation: string, sessions: string[]) {
 		const connection = this.#lookup(plugin);
 		const action = connection?.manifest.tools.find(t => t.id === tool);
+		if (plugin === "terminal" && (!this.terminalNode() || !action?.permissions.includes("process:pty"))) throw new Error("Invalid terminal grant");
 		if (this.#retiring.has(plugin) || !connection?.ready() || target.node !== connection.node || !action || action.permissions.some(p => !approved.includes(p))) {
 			throw new Error("Plugin grant rejected");
 		}
@@ -38,10 +69,9 @@ export class PluginAccess {
 				throw new Error("Revoke overlapping grant first");
 			}
 		}
-		const generation = randomUUID();
 		const controller = new AbortController();
 		const declaration = { plugin, tool, description: action.description, generation };
-		this.#grants.set(generation, { sessions: new Set(), target: { ...target }, controller, connection, declaration });
+		this.#grants.set(generation, { sessions: new Set(sessions), target: { ...target }, controller, connection, declaration });
 		const revoke = () => this.revoke(generation);
 		connection.signal.addEventListener("abort", revoke, { once: true });
 		controller.signal.addEventListener("abort", () => connection.signal.removeEventListener("abort", revoke), { once: true });
@@ -119,6 +149,29 @@ export class PluginAccess {
 
 	/** Capture the originating session before any queue or approval wait. */
 	bind(session: PluginSession, declaration: Declaration, current: () => CallContext) {
+		const { sessionId, node, actor } = session;
+		const { plugin, tool } = declaration;
+		return this.authorize(session, declaration, current, async (channel, input, signal) => {
+			if (plugin === "terminal") throw new Error("Terminal requires a session link");
+			const wireTool = plugin === "browser" ? `browser.${tool}` : tool;
+			const payload = JSON.stringify({ tool: wireTool, input, sessionId, node, actor });
+			try {
+				return plugin === "browser" ? await channel.invokeBrowser(payload, signal) : await channel.invoke(payload, signal);
+			} catch {
+				throw new Error("Plugin outcome unknown; not replayed");
+			}
+		});
+	}
+
+	/** Terminal operations share the private session socket with the phone, not the generic JSON endpoint. */
+	bindTerminal(session: PluginSession, declaration: Declaration, current: () => CallContext,
+		execute: (input: Record<string, unknown>, signal: AbortSignal) => unknown) {
+		if (declaration.plugin !== "terminal") throw new Error("Invalid terminal declaration");
+		return this.authorize(session, declaration, current, (_, input, signal) => execute(input, signal));
+	}
+
+	private authorize<T>(session: PluginSession, declaration: Declaration, current: () => CallContext,
+		execute: (channel: PluginChannel, input: Record<string, unknown>, signal: AbortSignal) => T) {
 		const owner = { ...session };
 		const { plugin, tool, generation } = declaration;
 		const check = (invoked: boolean) => {
@@ -132,26 +185,19 @@ export class PluginAccess {
 		};
 		return async (input: Record<string, unknown>, approve: (signal: AbortSignal) => Promise<string | undefined>, cancel?: AbortSignal) => {
 			const grant = check(false);
+			const args = structuredClone(input);
 			const done = Promise.withResolvers<void>();
 			const call: Call = { plugin, label: `${plugin}.${tool}`, phase: "approve", controller: new AbortController(), done: done.promise, finish: done.resolve };
 			this.#calls.add(call);
 			try {
 				const signal = AbortSignal.any([grant.controller.signal, call.controller.signal, ...(cancel ? [cancel] : [])]);
 				signal.throwIfAborted();
-				// The browser gateway retains its namespaced v1 wire contract, not model-supplied names.
-				const wireTool = plugin === "browser" ? `browser.${tool}` : tool;
-				const payload = JSON.stringify({ tool: wireTool, input, sessionId: owner.sessionId, node: owner.node, actor: owner.actor });
 				const refusal = await approve(signal);
 				if (refusal !== undefined) throw new Error(refusal);
 				check(false);
 				signal.throwIfAborted();
 				call.phase = "invoked";
-				let result: string;
-				try {
-					result = plugin === "browser" ? await grant.connection.channel.invokeBrowser(payload, signal) : await grant.connection.channel.invoke(payload, signal);
-				} catch {
-					throw new Error("Plugin outcome unknown; not replayed");
-				}
+				const result = await execute(grant.connection.channel, args, signal);
 				check(true);
 				signal.throwIfAborted();
 				return result;

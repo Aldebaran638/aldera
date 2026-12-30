@@ -211,7 +211,7 @@ async function update(ticket) {
 		// No new user work can enter the old worker once it acknowledges the handoff.
 		console.log("Waiting for safe turn boundaries");
 		const checkpoint = await request(old, { kind: "drain", ticket }, 65000);
-		await request(next, { kind: "restore", checkpoint: checkpoint.sessions });
+		await request(next, { kind: "restore", checkpoint: checkpoint.sessions, terminal: checkpoint.terminal });
 		await unchanged(build);
 		if (active !== old || !old.child.connected || !next.child.connected || stopping)
 			throw new Error("Candidate unavailable");

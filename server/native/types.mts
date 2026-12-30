@@ -24,8 +24,6 @@ export interface NativeRequestContext {
 	req: http.IncomingMessage;
 	url: URL;
 	mode: AppMode;
-	grantPath: string;
-	port: number;
 	lookup?: SessionLookup;
 	onFeedbackToggle?: (enabled: boolean) => void;
 	onPluginsChanged?: () => void;

@@ -1,4 +1,8 @@
 // terminal.interrupt action must exist when terminal.execute reports a running command.
+import test from "node:test";
+import { terminalFixture } from "./terminal-fixture.mts";
+import { fixture } from "./plugin-fixture.mts";
+import { PluginRuntime } from "../server/plugins/runtime.mts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,17 +13,22 @@ import { MobileCollaboration } from "../server/agent/collaboration.mts";
 import { Handoff } from "../server/sessions/handoff.mts";
 
 process.env.PI_OFFLINE = "1";
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "terminal-interrupt-"));
-process.env.PI_CODING_AGENT_DIR = root;
-try {
-	fs.writeFileSync(path.join(root, "models.json"), JSON.stringify({ providers: { fixture: {
-		baseUrl: "http://127.0.0.1:1", api: "openai-completions", apiKey: "fixture", models: [{ id: "local" }],
-	} } }));
-	fs.writeFileSync(path.join(root, "settings.json"), JSON.stringify({ defaultProvider: "fixture", defaultModel: "local" }));
+test("terminal interrupt through authorized plugin", async t => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "terminal-interrupt-"));
+	process.env.PI_CODING_AGENT_DIR = root;
+	const runtime = new PluginRuntime(fixture(t));
+	const { endpoint, token } = await terminalFixture(t, runtime, root);
+	await runtime.connectExternal("terminal", endpoint, token);
+	for (const tool of runtime.details()[0].tools) runtime.grantTool("terminal", tool.id, ["process:pty"]);
 	const manager = SessionManager.create(root, path.join(root, "sessions"));
-	manager.appendMessage({ role: "user", content: "hello", timestamp: Date.now() });
 	const { session } = await createAgentSession({ cwd: root, agentDir: root, sessionManager: manager });
-	const mobile = new MobileCollaboration(root, () => () => {});
+	const notices: string[] = [];
+	session.sendCustomMessage = async message => {
+		notices.push(String(message.content));
+		manager.appendCustomMessageEntry(message.customType, message.content, message.display, message.details);
+	};
+	const mobile = new MobileCollaboration(root, () => () => {}, runtime.access);
+	t.after(() => { mobile.detach(); session.dispose(); });
 	let hooks: Parameters<typeof session.setInteractiveHooks>[0];
 	const install = session.setInteractiveHooks.bind(session);
 	session.setInteractiveHooks = value => { hooks = value; install(value); };
@@ -68,7 +77,14 @@ try {
 			await call("terminal.close", { id: item.id }).catch(() => undefined);
 		}
 	}
-	console.log("PASS terminal.interrupt action interrupts running command and leaves shell usable");
-} finally {
-	fs.rmSync(root, { recursive: true, force: true });
-}
+	await delay(100);
+	const notice = hooks.takeNotice?.();
+	if (notice?.customType === "terminal-command-finished") {
+		notices.push(String(notice.content));
+		manager.appendCustomMessageEntry(notice.customType, notice.content, notice.display, notice.details);
+	}
+	assert.equal(notices.filter(text => text.includes("after-interrupt-42")).length, 1);
+	mobile.activate();
+	await delay(100);
+	assert.equal(hooks.takeNotice?.()?.customType === "terminal-command-finished", false);
+});

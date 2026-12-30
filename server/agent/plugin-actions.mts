@@ -2,7 +2,8 @@
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { browserActions } from "../browser/browser-tools.mts";
-import type { AgentSession, ToolUseAction } from "./pi.mts";
+import { registerWebTools } from "./web-tools.mts";
+import type { AgentSession, ToolUseAction, ExtensionAPI } from "./pi.mts";
 import type { Declaration, PluginAccess, PluginSession } from "../plugins/access.mts";
 
 const screenshot = Type.Object({ data: Type.String({ minLength: 4, pattern: "^/9j/[A-Za-z0-9+/=]*$" }), mimeType: Type.Literal("image/jpeg") });
@@ -16,6 +17,7 @@ const parameters = Type.Object({ args: Type.Record(Type.String(), Type.Unknown()
 
 type Host = {
 	principal: string;
+	terminals: ReadonlyMap<string, ToolUseAction>;
 	access: PluginAccess;
 	current: () => boolean;
 	planning: () => boolean;
@@ -29,10 +31,44 @@ export function pluginActions(session: AgentSession, host: Host) {
 	const actions = new Map<string, ToolUseAction>();
 	const declarations = snapshot(session, owner, host.access);
 	const browser = declarations.some(item => item.plugin === "browser") ? new Map(browserActions(owner.sessionId)) : undefined;
+	const search = declarations.filter(item => item.plugin === "search");
+	if (search.length) {
+		const registrations: Parameters<ExtensionAPI["registerTool"]>[0][] = [];
+		registerWebTools(tool => registrations.push(tool), async (path, input, signal) => {
+			const declaration = search.find(item => item.tool === (path === "search" ? "web-search" : "web-fetch"));
+			if (!declaration) return { ok: false, status: 0, code: "not_configured", message: "搜索插件工具未授权", retryable: false };
+			const dispatch = host.access.bind(owner, declaration, () => ({ ...scope(), current: host.current(), planning: host.planning() }));
+			const wire = await dispatch(input, pending => host.approve(`plugin.search.${declaration.tool}`, input, pending), signal);
+			const parsed: unknown = JSON.parse(wire);
+			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ok: false, status: 0, code: "invalid_response", message: "搜索插件返回内容格式异常", retryable: false };
+			const envelope = parsed as { status?: unknown; body?: unknown };
+			const status = typeof envelope.status === "number" ? envelope.status : 500;
+			return status === 200 ? { ok: true, data: envelope.body } : { ok: false, status, code: "gateway_error", message: "搜索服务请求失败", retryable: status >= 500 };
+		});
+		for (const declaration of search) {
+			const registration = registrations.find(item => item.name === (declaration.tool === "web-search" ? "web_search" : "web_fetch"));
+			if (!registration) continue;
+			actions.set(registration.name, {
+				description: registration.description,
+				parameters: registration.parameters,
+				execute: registration.execute,
+			});
+		}
+	}
 	for (const declaration of declarations) {
-		const native = declaration.plugin === "browser" ? browser?.get(`browser.${declaration.tool}`) : undefined;
-		const name = native ? `browser.${declaration.tool}` : `plugin.${declaration.plugin}.${declaration.tool}`;
+		if (declaration.plugin === "terminal") {
+			const name = `terminal.${declaration.tool}`;
+			const action = host.terminals.get(name);
+			if (!action) continue;
+			const run = host.access.bindTerminal(owner, declaration, () => ({ ...scope(), current: host.current(), planning: host.planning() }), action.execute);
+			actions.set(name, { ...action, execute: (input, signal) => run(input, pending => host.approve(name, input, pending), signal) });
+			continue;
+		}
+		const native = declaration.plugin === "browser" ? browser?.get(`browser.${declaration.tool}`) :
+			declaration.plugin === "search" ? actions.get(declaration.tool) : undefined;
+		const name = native ? declaration.tool : `plugin.${declaration.plugin}.${declaration.tool}`;
 		const dispatch = host.access.bind(owner, declaration, () => ({ ...scope(), current: host.current(), planning: host.planning() }));
+		if (declaration.plugin === "search") continue;
 		actions.set(name, {
 			description: native?.description ?? declaration.description,
 			parameters: native?.parameters ?? parameters,

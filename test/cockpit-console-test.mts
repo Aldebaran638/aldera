@@ -1,3 +1,5 @@
+import {connect} from './cockpit-fixture.mts';
+import {plugins} from '../server/plugins/runtime.mts';
 // End-to-end broker with private fixture credentials. No contact with a real Cockpit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,7 +33,7 @@ test("Pi console: grant, pairing, scoped requests, no retry after desktop takeov
 			return res.end(
 				'<meta name="pi-embed" content="1"><script src="/assets/test.js"></script><link href="/assets/test.css">',
 			);
-		if (req.url?.startsWith("/assets/")) return res.end("fixture");
+		if (req.url?.startsWith("/assets/")) return res.end("x".repeat(300000));
 		if (req.url === "/api/pair") {
 			assert.equal(
 				JSON.parse(text).code,
@@ -43,6 +45,7 @@ test("Pi console: grant, pairing, scoped requests, no retry after desktop takeov
 		}
 		assert.equal(req.headers.authorization, `Bearer ${token}`);
 		if (!valid) return res.writeHead(401).end();
+		if (req.url === "/api/accounts") return res.end(JSON.stringify({refresh_token:"private-marker"}));
 		if (req.url === "/api/overview") return res.end("{}");
 		assert.equal(req.url, "/api/platforms/codex/import");
 		assert.equal(req.method, "POST");
@@ -59,8 +62,6 @@ test("Pi console: grant, pairing, scoped requests, no retry after desktop takeov
 			req,
 			new URL(req.url!, "http://localhost"),
 			req.headers.authorization ? "authenticated" : "anonymous",
-			file,
-			address.port,
 		);
 		res.writeHead(result.code).end(JSON.stringify(result.body));
 	});
@@ -96,6 +97,12 @@ test("Pi console: grant, pairing, scoped requests, no retry after desktop takeov
 		return JSON.parse(text);
 	};
 	const open = { kind: "open" };
+	await post(open,403);
+	const {origin,token:adapter} = await connect(t,address.port,file);
+	assert.equal((await fetch(origin+'/healthz')).status,401);
+	await post(open,403);
+	assert.throws(()=>plugins.grantPage('cockpit','manage',['quota:read']));
+	plugins.grantPage('cockpit','manage',['cockpit:manage']);
 	await post(open, 403, { authorization: "" });
 	await post(open, 403, { origin: "https://foreign.invalid" });
 	await writeFile(join(dir, "code"), "manual");
@@ -104,6 +111,7 @@ test("Pi console: grant, pairing, scoped requests, no retry after desktop takeov
 	await unlink(join(dir, "code"));
 	const [a, b] = await Promise.all([post(open), post(open)]);
 	assert.equal(a.lease, b.lease);
+	assert.equal(Buffer.from(a.script,"base64").length,300000);
 	assert.equal(pairs, 1);
 	const call = {
 		kind: "api",
@@ -121,6 +129,7 @@ test("Pi console: grant, pairing, scoped requests, no retry after desktop takeov
 		"/api/mobile/change",
 	])
 		await post({ ...call, path }, 400);
+	await post({kind:"api",lease:a.lease,path:"/api/accounts",method:"GET"},403);
 	assert.equal((await post(call)).body.imported, 1);
 	valid = false;
 	await post(call, 409);
@@ -130,7 +139,13 @@ test("Pi console: grant, pairing, scoped requests, no retry after desktop takeov
 	const next = await post(open);
 	assert.notEqual(next.lease, a.lease);
 	await post(call, 409);
+	plugins.revokePage('cockpit','manage');
+	await post({...call,lease:next.lease},403);
+	plugins.grantPage('cockpit','manage',['cockpit:manage']);
+	await post({...call,lease:next.lease},409);
+	const fresh = await post(open);
+	for (const value of [grant,token,adapter]) assert.ok(!JSON.stringify(plugins.details()).includes(value));
 	await unlink(file);
-	await post({ ...call, lease: next.lease }, 403);
+	await post({ ...call, lease: fresh.lease }, 403);
 	assert.equal(writes, 1);
 });

@@ -15,7 +15,6 @@ import {ModelsPopup,PermissionPopup,permissionModes} from "./Popups";
 import {QueueDock} from "./QueueDock";
 import {Effort,ThinkPicker,clampLevel} from "./ThinkPicker";
 import {ModelMark} from "./ModelPicker";
-import {TerminalPanel} from "../terminal/TerminalPanel";
 import {TerminalPopup} from "./TerminalPopup";
 import {SkillPicker,type SkillChoice} from "./SkillPicker";
 import {PluginSlot} from "../plugins/PluginEntries";
@@ -31,7 +30,7 @@ function findAt(value:string,caret:number):{start:number;query:string}|undefined
   if(start>0&&!/\s/.test(value[start-1]??""))return undefined;
   return {start,query:match[1]??""};
 }
-export function Composer({sessionFile}:{sessionFile:string}){
+export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(id:string)=>void}){
   const [popup,setPopup]=useState<Popup>(), [closing,setClosing]=useState(false);
   // 关弹层也走动画：先挂 .closing 播退场（--dur-exit），再真正卸载
   const exitTimer=useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -93,18 +92,7 @@ export function Composer({sessionFile}:{sessionFile:string}){
     const old=readDraft(sessionFile);setDraft(sessionFile,{files:[...old.files,...newFiles]});
   }),[sessionFile]);
   const dragging=useDragDropFiles(add);
-  // 终端面板自己管开关：从列表弹层选中终端后打开，关闭时先播退场再卸载
-  const [terminalOpen,setTerminalOpen]=useState(false),[terminalClosing,setTerminalClosing]=useState(false);
-  const terminalTimer=useRef<ReturnType<typeof setTimeout>>(undefined);
-  const closeTerminal=useCallback(()=>{
-    setTerminalClosing(true);
-    clearTimeout(terminalTimer.current);
-    terminalTimer.current=setTimeout(()=>{
-      setTerminalOpen(false);setTerminalClosing(false);
-      useOverlayStore.setState({terminalId:undefined,terminalText:""});
-    },motionTokens().exit);
-  },[]);
-  useEffect(()=>()=>clearTimeout(terminalTimer.current),[]);
+  useEffect(()=>{if(!terminal&&popup==="terminal")close();},[terminal,popup,close]);
   // drift 是「会话文件尾 id ≠ 内存尾 id」，切档/改权限这类会写会话文件的操作会在写入瞬间
   // 报一次假漂移，这一行就连带闪一下（刷新图标还变黄）。确认 450ms 仍在才显示：真漂移照旧提示，
   // 写入竞态里的假信号就过去了。
@@ -234,8 +222,9 @@ export function Composer({sessionFile}:{sessionFile:string}){
       <div className="composer-tools">
         <button className={`ct-btn bang mode-${draft.bang}`} id="btn-bang" aria-label="切换指令模式" title="指令模式：! 输出喂模型 / !! 只记日志" onClick={()=>{update({bang:draft.bang===0?1:draft.bang===1?2:0});input.current?.focus();}}><Icon slot={`bang.m${draft.bang}`}/></button>
         <button className="ct-btn plan-btn" id="btn-plan" aria-label="计划模式" aria-pressed={plan} title="计划模式 (Alt+P)" onClick={()=>send({type:"plan-mode"})}><Icon slot={plan?"ui.planOn":"ui.planOff"}/></button>
-        <div className="ct-cell"><button className="ct-btn" id="btn-terminals" aria-label="持久终端" aria-expanded={popup==="terminal"} onClick={()=>toggle("terminal")}><Icon slot="terminal"/>{terminals.length>0&&<small>{terminals.length}</small>}</button></div>
-        <span className="plugin-wide-only"><PluginSlot slot="composer" iconOnly className="ct-btn plugin-slot-btn"/></span>
+        <span className="plugin-wide-only"><PluginSlot slot="composer" iconOnly className="ct-btn plugin-slot-btn" terminal={terminal&&(
+          <div className="ct-cell"><button className="ct-btn" id="btn-terminals" aria-label="持久终端" aria-expanded={popup==="terminal"} onClick={()=>toggle("terminal")}><Icon slot="terminal"/>{terminals.length>0&&<small>{terminals.length}</small>}</button></div>
+        )}/></span>
         <span className="spacer"/>
         <div className="ct-cell"><button className="ct-btn" id="btn-perm" aria-label="权限模式" aria-expanded={popup==="perm"} title="权限模式 (Shift+Tab 轮换)" onClick={()=>toggle("perm")}><span className="perm-ic"><Icon slot={`permModes.${permission}`} className="ic on"/></span></button></div>
         <div className="ct-cell model-cell"><button className="ct-btn" id="btn-model" aria-label="模型" aria-expanded={popup==="model"} onClick={()=>toggle("model")}><ModelMark model={session?.model}/><span className="ct-caption" id="model-btn-label">{session?.model?.name??"模型"}</span></button></div>
@@ -244,17 +233,15 @@ export function Composer({sessionFile}:{sessionFile:string}){
     </div>
     {/* 弹层统一挂在这一层：containing block 固定为输入区宽度，不与按钮格子的定位纠缠 */}
     <div className="composer-popups">
-      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} onClose={close} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button><PluginSlot slot="plus" className="popover-row plugin-slot-plus"/><span className="plugin-narrow-plus"><PluginSlot slot="composer" className="popover-row plugin-slot-plus"/></span></div></PullUpTray>}
-      {popup==="terminal"&&<TerminalPopup closing={closing} onClose={close} onSelect={id=>{
-        useOverlayStore.setState({terminalId:id,terminalText:""});
+      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} onClose={close} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button><PluginSlot slot="plus" className="popover-row plugin-slot-plus" terminal={terminal&&<button className="popover-row" onClick={()=>toggle("terminal")}><Icon slot="terminal"/>持久终端</button>}/><span className="plugin-narrow-plus"><PluginSlot slot="composer" className="popover-row plugin-slot-plus"/></span></div></PullUpTray>}
+      {terminal&&popup==="terminal"&&<TerminalPopup closing={closing} onClose={close} onSelect={id=>{
         close();
-        setTerminalOpen(true);
+        terminal(id);
       }}/>}
       {popup==="perm"&&<PermissionPopup current={permission} close={close} closing={closing}/>}
       {popup==="model"&&<ModelsPopup closing={closing} close={close}/>}
       {popup==="think"&&<ThinkPicker level={effort} model={session?.model} close={close} closing={closing}/>}
     </div>
     {dragging&&<ScreenLayer className="drop-veil" role="status"><Icon slot="ui.attach"/>松开以添加文件</ScreenLayer>}
-    {terminalOpen&&<TerminalPanel closing={terminalClosing} close={closeTerminal}/>}
   </footer>;
 }

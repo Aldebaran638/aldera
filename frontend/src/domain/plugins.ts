@@ -5,7 +5,7 @@ export const pluginStateSchema=z.enum(["disabled","starting","ready","offline","
 const permissionSchema=z.string().max(80);
 const logSchema=z.object({at:z.string(),level:z.enum(["info","warning","error"]),message:z.string().max(200)});
 export const pluginDetailSchema=z.object({
-  id:z.string(),publisher:z.string(),name:z.string(),version:z.string(),digest:z.string(),
+  id:z.string(),publisher:z.string(),name:z.string(),version:z.string(),digest:z.string(),previous:z.string().optional(),
   permissions:z.array(permissionSchema),
   service:z.object({kind:z.string(),mode:z.enum(["managed","external"]),transport:z.enum(["socket","http"]),runtime:z.string(),realtime:z.boolean(),health:z.string(),entry:z.string().optional()}),
   tools:z.array(z.object({id:z.string(),description:z.string(),effect:z.enum(["read","write"]),permissions:z.array(permissionSchema),granted:z.boolean()})),
@@ -24,9 +24,13 @@ export const pluginEntrySchema=z.object({plugin:z.string(),entry:z.string(),titl
 export type PluginEntry=z.infer<typeof pluginEntrySchema>;
 export const pluginListSchema=z.object({plugins:z.array(pluginDetailSchema)});
 export const pluginActionResultSchema=pluginListSchema.extend({plugin:pluginDetailSchema.optional()});
-export const pluginCatalogSchema=z.object({catalog:z.array(z.object({id:z.string(),name:z.string(),description:z.string(),status:z.literal("not-published"),publisher:z.string()}))});
+export const pluginCatalogSchema=z.object({catalog:z.array(z.object({id:z.string(),name:z.string(),description:z.string(),status:z.enum(["not-published","available"]),publisher:z.string(),version:z.string().optional(),sha256:z.string().optional()}))});
 export type PluginCatalogEntry=z.infer<typeof pluginCatalogSchema>["catalog"][number];
+export const releaseReviewSchema=z.object({id:z.string(),version:z.string(),digest:z.string(),expected:z.string(),added:z.array(permissionSchema)});
+export type ReleaseReview=z.infer<typeof releaseReviewSchema>;
 export type PluginActionPayload=
+  | {action:"catalog-install";id:string;digest:string}
+  | {action:"switch-release";id:string;digest:string;expected:string;rollback:boolean;approved:string[]}
   | {action:"install";filename:string;data:string}
   | {action:"connect";id:string;transport:"http";origin:string;token:string}
   | {action:"connect";id:string;transport:"socket";socketPath:string;token:string}

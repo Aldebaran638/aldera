@@ -26,7 +26,8 @@ import { MobileCollaboration } from "./agent/collaboration.mts";
 import { UsageRecorder } from "./usage/ai-usage.mts";
 import { DELIVERY_ENTRY, messageText, recordDeliveries } from "./delivery/delivery-index.mts";
 import { DeliveryStore } from "./delivery/delivery-api.mts";
-import { endpoint, interrupted, owners, type Owner } from "../apps/terminal-gateway/src/index.ts";
+import { interrupted, owners, type Owner } from "./agent/terminal-link.mts";
+import { plugins } from "./plugins/runtime.mts";
 import { Handoff } from "./sessions/handoff.mts";
 import { exportMarkdown } from "./tasks/task-export.mts";
 import { GenerationJournal, type Generation } from "./sessions/generation-journal.mts";
@@ -43,7 +44,7 @@ import { selectWebDirectory } from "./platform/web-directory.mts";
 import { ShortcutStore } from "./platform/shortcuts.mts";
 import { AliasStore } from "./platform/directory-aliases.mts";
 import { CONTAINER_TITLE, ContainerChat, containerFileSize, containerHistory, containerNameOf, containerPath, readContainerFile } from "./containers/container-chat.mts";
-import { ContainerTerminal } from "./containers/container-terminal.mts";
+import { ContainerTerminal, containerOwner, type ContainerOwner } from "./containers/container-terminal.mts";
 import { bindSkillFilter, disabledSkills } from "./skills/skill-session.mts";
 import { historyPage } from "./sessions/history-page.mts";
 import { startCodex, startOpenCodeAutoRefresh } from "./usage/channel-quota.mts";
@@ -306,14 +307,39 @@ function containerState(name: string) {
 	};
 }
 const containerTaskRuns = new Map<string, { state: string }>();
-// 容器会话的持久终端：在容器内起 shell，由服务端保持进程，手机可执行/查看/中断/关闭，
-// 离开聊天重进仍能接回。容器会话无 Collaboration，终端不走协作层，单独走 ContainerTerminal。
-const containerTerminals = new Map<string, ContainerTerminal>();
-function containerTerm(name: string): ContainerTerminal {
-	let term = containerTerminals.get(name);
-	if (term) return term;
-	term = new ContainerTerminal(name);
-	containerTerminals.set(name, term);
+// Bind only identities returned by the authenticated container RPC, never a phone-provided path.
+const terminalRoutes = new WeakMap<WebSocket, { owner: ContainerOwner; term?: ContainerTerminal }>();
+function releaseContainerRoute(ws: WebSocket) {
+	terminalRoutes.get(ws)?.term?.detach();
+	terminalRoutes.delete(ws);
+	stopTermStreams(ws);
+}
+
+async function containerRoute(ws: WebSocket, name: string) {
+	const route = terminalRoutes.get(ws);
+	if (!route || route.owner.name !== name || !plugins.access.terminalNode()?.panel) throw new Error("容器终端未授权或会话已变化");
+	const current = containerOwner(name, await container(name).state());
+	if (terminalRoutes.get(ws) !== route || current?.sessionId !== route.owner.sessionId || current.sessionFile !== route.owner.sessionFile) {
+		throw new Error("容器会话已变化，请重新打开");
+	}
+	if (!route.term?.authorized) {
+		route.term?.detach();
+		const term = new ContainerTerminal(plugins, route.owner, () => {
+			if (terminalRoutes.get(ws)?.term !== term || !term.authorized || ws.readyState !== WebSocket.OPEN) return;
+			try {
+				ws.send(JSON.stringify({ type: "terminals", sessionFile: `container:${name}`, terminals: term.list() }));
+				term.reported();
+			} catch { ws.send(JSON.stringify({ type: "error", sessionFile: `container:${name}`, message: interrupted })); }
+		});
+		route.term = term;
+	}
+	const term = route.term;
+	try { await term.ready; } catch {
+		if (route.term === term) route.term = undefined;
+		term.detach();
+		throw new Error("容器终端管家不可用");
+	}
+	if (terminalRoutes.get(ws)?.term !== term || !term.authorized) throw new Error("容器终端授权已失效");
 	return term;
 }
 async function broadcastContainerState(name: string) {
@@ -324,12 +350,14 @@ async function broadcastContainerState(name: string) {
 	for (const client of clients)
 		if ((client as WebSocket & { viewedKey?: string }).viewedKey === sessionFile) client.send(JSON.stringify(payload));
 }
-async function containerHello(name: string) {
+async function containerHello(ws: WebSocket, name: string) {
+	releaseContainerRoute(ws);
 	const chat = container(name);
 	await chat.ensure();
-	await chat.state();
+	const owner = containerOwner(name, await chat.state());
 	const history = containerHistory(await chat.messages());
 	const tail = history.at(-1) as { historyId?: string } | undefined;
+	if (owner && (ws as WebSocket & { viewedKey?: string }).viewedKey === `container:${name}`) terminalRoutes.set(ws, { owner });
 	return {
 		type: "hello", dev: process.env.DEV === "1", state: containerState(name), history,
 		models: chat.model ? [chat.model] : [],
@@ -338,7 +366,7 @@ async function containerHello(name: string) {
 	};
 }
 // Container chats only support what the container agent exposes; everything else must not fall through to a host session.
-const CONTAINER_ALLOWED = new Set(["hello", "open", "prompt", "prompt-status", "abort", "close", "refresh", "terminals", "terminal-unsubscribe", "terminal-start", "terminal-input", "terminal-signal", "terminal-view", "terminal-close", "terminal-interrupt", "shortcuts-get", "aliases-get", "compact", "model", "thinking", "model-catalog", "extension-ui-response", "task-run"]);
+const CONTAINER_ALLOWED = new Set(["hello", "open", "prompt", "prompt-status", "abort", "close", "refresh", "terminals", "terminal-subscribe", "terminal-unsubscribe", "terminal-start", "terminal-input", "terminal-signal", "terminal-view", "terminal-close", "terminal-interrupt", "shortcuts-get", "aliases-get", "compact", "model", "thinking", "model-catalog", "extension-ui-response", "task-run"]);
 // P3: 实时"正在跑"状态。key = sessionFile(绝对路径)。agent_start 时加入,
 // agent_settled 时移除。与 viewedKey 无关——后台会话的翻转也会广播给所有连接,
 // 驱动会话列表的状态灯(Q2.B)。
@@ -764,6 +792,7 @@ async function prepareGeneration(point: Generation) {
 }
 
 async function openSession(targetCwd: string, sessionFile?: string, mode: "view" | "new" | "background" = "view", replace?: SessionEntry): Promise<string> {
+	if (containerNameOf(targetCwd) || (sessionFile && containerNameOf(sessionFile))) throw new Error("不能在本机打开容器会话");
 	const resolvedCwd = path.resolve(targetCwd);
 	// If the exact same session is already live in the Map, just re-view it —
 	// re-creating would abort any in-flight turn and drop queued follow-ups.
@@ -1342,7 +1371,10 @@ const server = http.createServer(async (req, res) => {
 				// 工具反馈开关一改，已打开的会话立刻重建 tool_use，不等重开。
 				() => { for (const entry of sessions.values()) entry.collab?.syncFeedbackAction(); },
 				// 插件启停、授权和入口变化同步给所有已连接的客户端。
-				() => broadcast({ type: "plugins-changed" }));
+				() => {
+					for (const entry of sessions.values()) void entry.collab?.syncTerminals().catch(() => console.error("终端授权同步失败"));
+					broadcast({ type: "plugins-changed" });
+				});
 			// A page for the sandboxed frame is served as itself, with its own headers; everything else is JSON.
 			const page = result as { code: number; body: unknown; type?: string; headers?: Record<string, string> };
 			if (page.type) {
@@ -1719,7 +1751,7 @@ wss.on("connection", (ws, req) => {
 			disconnected = true;
 			const clientId = wsClientIds.get(ws);
 			if (clientId) browserHost.disconnect(clientId);
-			stopTermStreams(ws);
+			releaseContainerRoute(ws);
 			stopBrowserStreams(ws);
 			clients.delete(ws);
 		};
@@ -1736,13 +1768,20 @@ wss.on("connection", (ws, req) => {
 		if (!msg || typeof msg !== "object") return;
 		if (handoff.frozen) return ws.send(JSON.stringify({type:"error",message:"正在切换后端，请稍后重试"}));
 		const requestId = typeof msg.requestId === "string" && msg.requestId.length <= 120 ? msg.requestId : undefined;
-		// P2: 入站消息先把全局别名重指到该连接查看的会话, 后续 handler 读别名即正确。
-		const vk = (ws as any).viewedKey as string | undefined;
-		if (vk && vk !== viewedKey && sessions.has(vk)) setViewed(vk);
-		// 该连接查看的是哪个容器会话（undefined 表示本机）。容器名从 sessionFile "container:<name>" 解析。
-		const vkContainer = vk ? containerNameOf(vk) : undefined;
 		handoff.operations++;
 		try {
+			const client = ws as WebSocket & { viewedKey?: string };
+			// An offline outbox can reconnect with a container prompt before its first open.
+			if (!client.viewedKey && (msg.type === "prompt" || msg.type === "prompt-status") && typeof msg.sessionFile === "string" && containerNameOf(msg.sessionFile)) {
+				client.viewedKey = msg.sessionFile;
+			}
+			const vk = client.viewedKey;
+			if (vk && vk !== viewedKey && sessions.has(vk)) setViewed(vk);
+			const vkContainer = vk ? containerNameOf(vk) : undefined;
+			if (msg.type !== "open" && msg.sessionFile !== undefined && msg.sessionFile !== vk &&
+				(vkContainer || (typeof msg.sessionFile === "string" && containerNameOf(msg.sessionFile)))) {
+				throw new Error("容器会话不匹配，请重新打开");
+			}
 			if (vkContainer && !CONTAINER_ALLOWED.has(msg.type)) {
 				if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "error", sessionFile: vk, message: "开发容器会话暂不支持这个操作" }));
 				return;
@@ -1751,14 +1790,21 @@ wss.on("connection", (ws, req) => {
                 ws.send(JSON.stringify({type:"browser-result",ok:false,error:"请重新打开会话"}));
                 return;
             }
-            if (/^(terminal-|shell-|terminals$)/.test(msg.type) && !vkContainer &&
-				(!vk || !sessions.has(vk) || (msg.sessionFile && msg.sessionFile !== vk))) throw new Error("终端会话不匹配，请重新打开");
+			const terminalMessage = /^(terminal-|shell-|terminals$)/.test(msg.type);
+			if (terminalMessage && (!vk || disconnected || msg.node !== undefined || msg.container !== undefined || msg.sessionId !== undefined || (!vkContainer && !sessions.has(vk)) ||
+				(msg.sessionFile !== undefined && msg.sessionFile !== vk))) throw new Error("终端会话不匹配，请重新打开");
+			if (vkContainer && terminalMessage && msg.type !== "terminal-unsubscribe" && !plugins.access.terminalNode()?.panel) {
+				if (msg.type === "terminals") return ws.send(JSON.stringify({ type: "terminals", sessionFile: vk, terminals: [] }));
+				throw new Error("容器终端未授权");
+			}
+			const terminalTarget = terminalMessage && msg.type !== "terminal-unsubscribe"
+				? (vkContainer ? await containerRoute(ws, vkContainer) : sessions.get(vk!)?.collab) : undefined;
 			switch (msg.type) {
 				case "hello": {
 					// Container chats answer their own hello; host payloads must never leak a host session here.
 					if (vkContainer) {
 						try {
-							const payload = await containerHello(vkContainer);
+							const payload = await containerHello(ws, vkContainer);
 							if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
 						} catch (error) {
 							if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "error", sessionFile: vk, message: error instanceof Error ? error.message : String(error) }));
@@ -1776,7 +1822,7 @@ wss.on("connection", (ws, req) => {
 				case "refresh": {
 					if (vkContainer) {
 						try {
-							const payload = await containerHello(vkContainer);
+							const payload = await containerHello(ws, vkContainer);
 							if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ...payload, requestId }));
 						} catch (error) {
 							if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "error", requestId, message: "刷新失败:" + (error instanceof Error ? error.message : String(error)) }));
@@ -1909,8 +1955,7 @@ wss.on("connection", (ws, req) => {
 				}
 				case "prompt-status":
 				case "prompt": {
-					const promptContainer = vkContainer ?? (typeof msg.sessionFile === "string" ? containerNameOf(msg.sessionFile) : undefined);
-					if (promptContainer) {
+					if (vkContainer) {
 						const messageId = typeof msg.messageId === "string" ? msg.messageId : undefined;
 						const reply = (status: string) => {
 							if (messageId && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "prompt-receipt", sessionFile: vk, messageId, status }));
@@ -1919,7 +1964,7 @@ wss.on("connection", (ws, req) => {
 						const text = String(msg.text ?? "").trim();
 						if (!text) break;
 						try {
-							await container(promptContainer).prompt(text);
+							await container(vkContainer).prompt(text);
 							if (messageId) reply("saved");
 							else if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "user_prompt", sessionFile: vk, text }));
 						} catch (error) {
@@ -2173,8 +2218,8 @@ wss.on("connection", (ws, req) => {
 					if (!target) { ws.send(JSON.stringify({ type:"error", requestId, message:"cwd required" })); break; }
 					const payload = await withExclusive(async () => {
 						const key = await openSession(target, undefined, "new");
-						stopTermStreams(ws);
-	stopBrowserStreams(ws);
+						releaseContainerRoute(ws);
+						stopBrowserStreams(ws);
 						(ws as any).viewedKey = key;
 						return requestId ? helloPayload(undefined, pagedHistory, key) : undefined;
 					});
@@ -2186,14 +2231,15 @@ wss.on("connection", (ws, req) => {
 						container(vkContainer).stop();
 						for (const client of clients) {
 							if ((client as WebSocket & { viewedKey?: string }).viewedKey !== vk) continue;
+							releaseContainerRoute(client);
 							(client as unknown as { viewedKey?: string }).viewedKey = undefined;
 							client.send(JSON.stringify({ type: "closed", sessionFile: vk, requestId }));
 						}
 						break;
 					}
 					const key = vk ?? viewedKey;
-					stopTermStreams(ws);
-	stopBrowserStreams(ws);
+					releaseContainerRoute(ws);
+					stopBrowserStreams(ws);
 					await withExclusive(async () => { if (key && sessions.has(key)) { setViewed(key); await teardown(); } });
 					if (requestId && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type:"closed", sessionFile:key, requestId }));
 					break;
@@ -2201,10 +2247,12 @@ wss.on("connection", (ws, req) => {
 				case "open": {
 					const openContainer = containerNameOf(typeof msg.cwd === "string" ? msg.cwd : "");
 					if (openContainer) {
+						if (msg.sessionFile !== undefined && msg.sessionFile !== msg.cwd) throw new Error("容器会话不匹配，请重新打开");
+						stopBrowserStreams(ws);
 						try {
 							(ws as WebSocket & { viewedKey?: string }).viewedKey = `container:${openContainer}`;
 							setViewed(undefined);
-							const payload = await containerHello(openContainer);
+							const payload = await containerHello(ws, openContainer);
 							if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ...payload, requestId }));
 						} catch (error) {
 							if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
@@ -2214,8 +2262,10 @@ wss.on("connection", (ws, req) => {
 					if (!msg.cwd) return ws.send(JSON.stringify({ type: "error", message: "cwd required" }));
 					const payload = await withExclusive(async () => {
 						const key = await openSession(msg.cwd, msg.sessionFile);
-						if (key !== (ws as WebSocket & {viewedKey?:string}).viewedKey) stopTermStreams(ws);
-	stopBrowserStreams(ws);
+						if (key !== vk) {
+							releaseContainerRoute(ws);
+							stopBrowserStreams(ws);
+						}
 						(ws as WebSocket & {viewedKey?:string}).viewedKey = key;
 						return helloPayload(undefined, pagedHistory, key);
 					});
@@ -2265,24 +2315,14 @@ wss.on("connection", (ws, req) => {
 				// ---- 持久终端管理(terminal.*) ----
 				case "terminal-close":
 				case "shell-stop": { // shell-stop 是旧名别名
-					if (vkContainer) {
-						const r = await containerTerm(vkContainer).closeTerminal(String(msg.id ?? ""));
-						ws.send(JSON.stringify({ type: "terminal-result", ...r }));
-						break;
-					}
-					const collab = viewedCollab();
+					const collab = terminalTarget;
 					if (!collab) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
 					const r = await collab.closeTerminal(String(msg.id ?? ""));
 					ws.send(JSON.stringify({ type: "terminal-result", ...r }));
 					break;
 				}
 				case "terminal-interrupt": {
-					if (vkContainer) {
-						const r = await containerTerm(vkContainer).interruptTerminal(String(msg.id ?? ""));
-						ws.send(JSON.stringify({ type: "terminal-result", ...r }));
-						break;
-					}
-					const collab = viewedCollab();
+					const collab = terminalTarget;
 					if (!collab) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
 					const r = await collab.interruptTerminal(String(msg.id ?? ""));
 					ws.send(JSON.stringify({ type: "terminal-result", ...r }));
@@ -2297,19 +2337,15 @@ wss.on("connection", (ws, req) => {
 					if (!wsTermStreams.has(ws)) wsTermStreams.set(ws, new Map());
 					const subs = wsTermStreams.get(ws)!;
 					if (subs.has(id)) break;
-					const sessionFile = vk ?? viewedKey;
-					const subContainer = sessionFile ? containerNameOf(sessionFile) : undefined;
-					const collab = !subContainer && sessionFile ? sessions.get(sessionFile)?.collab : undefined;
-					const preview = subContainer
-						? (id: string) => containerTerm(subContainer).previewTerminal(id)
-						: (collab ? (id: string) => collab.previewTerminal(id) : undefined);
+					const sessionFile = vk;
+					if (!terminalTarget) throw new Error("No session open");
 					const sub = { previous: "", timer: null as ReturnType<typeof setInterval> | null };
 					let reading = false;
 					let first = true;
 					const tick = async () => {
-						if (!preview || reading || ws.readyState !== WebSocket.OPEN) return;
+						if (reading || ws.readyState !== WebSocket.OPEN) return;
 						reading = true;
-						const r = await preview(id);
+						const r = await terminalTarget.previewTerminal(id);
 						reading = false;
 						if (subs.get(id) !== sub || ws.readyState !== WebSocket.OPEN) return;
 						if (!r.ok || r.text === undefined) {
@@ -2344,26 +2380,14 @@ wss.on("connection", (ws, req) => {
 					break;
 				}
 				case "terminal-input": {
-					if (vkContainer) {
-						const r = await containerTerm(vkContainer).writeTerminal(String(msg.id ?? ""), String(msg.data ?? ""));
-						if (!r.ok) ws.send(JSON.stringify({ type: "terminal-result", ok: false, error: r.error }));
-						break;
-					}
-					const collab = viewedCollab();
+					const collab = terminalTarget;
 					if (!collab) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
 					const r = await collab.writeTerminal(String(msg.id ?? ""), String(msg.data ?? ""));
 					if (!r.ok) ws.send(JSON.stringify({ type: "terminal-result", ok: false, error: r.error }));
 					break;
 				}
 				case "terminal-signal": {
-					if (vkContainer) {
-						if (String(msg.signal ?? "SIGINT").toUpperCase() === "SIGINT") {
-							const r = await containerTerm(vkContainer).interruptTerminal(String(msg.id ?? ""));
-							if (!r.ok) ws.send(JSON.stringify({ type: "terminal-result", ok: false, error: r.error }));
-						}
-						break;
-					}
-					const collab = viewedCollab();
+					const collab = terminalTarget;
 					if (!collab) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
 					if (String(msg.signal ?? "SIGINT").toUpperCase() === "SIGINT") {
 						const r = await collab.interruptTerminal(String(msg.id ?? ""));
@@ -2373,13 +2397,7 @@ wss.on("connection", (ws, req) => {
 				}
 				case "terminal-view":
 				case "shell-view": { // shell-view 是旧名别名
-					if (vkContainer) {
-						const r = await containerTerm(vkContainer).previewTerminal(String(msg.id ?? ""));
-						if (r.ok) ws.send(JSON.stringify({ type: "terminal-output", sessionFile: vk, ok: true, output: r.text, state: r.state, commandState: r.commandState, exitCode: r.exitCode, command: r.command }));
-						else ws.send(JSON.stringify({ type: "error", message: r.error ?? "Unknown terminal" }));
-						break;
-					}
-					const collab = viewedCollab();
+					const collab = terminalTarget;
 					if (!collab) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
 					const r = await collab.getTerminalOutput(String(msg.id ?? ""));
 					if (r.ok) ws.send(JSON.stringify({ type: "terminal-output", sessionFile: vk, ...r }));
@@ -2389,12 +2407,7 @@ wss.on("connection", (ws, req) => {
 				case "terminals":
 				case "shell-tasks": { // shell-tasks 是旧名别名
 					if (vkContainer) {
-						const terminals = containerTerm(vkContainer).list().map(t => ({
-							id: t.id, name: t.name, description: t.description, cwd: vk,
-							state: t.state, commandState: t.command?.state, command: t.command?.command,
-							exitCode: t.command?.state === "finished" ? t.command.exitCode : t.state === "exited" ? t.exitCode : undefined,
-							signal: undefined, startedAt: Date.now(),
-						}));
+						const terminals = terminalRoutes.get(ws)?.term?.list() ?? [];
 						ws.send(JSON.stringify({ type: "terminals", sessionFile: vk, terminals }));
 						break;
 					}
@@ -2403,34 +2416,16 @@ wss.on("connection", (ws, req) => {
 				}
 				case "terminal-start":
 				case "shell-start": { // shell-start 是旧名别名
-					if (vkContainer) {
-						const r = await containerTerm(vkContainer).startTask(
-							String(msg.name ?? ""),
-							String(msg.description ?? ""),
-							String(msg.command ?? ""),
-						);
-						ws.send(JSON.stringify({ type: "terminal-start-result", ...r }));
-						if (r.ok) {
-							const terminals = containerTerm(vkContainer).list().map(t => ({
-								id: t.id, name: t.name, description: t.description, cwd: vk,
-								state: t.state, commandState: t.command?.state, command: t.command?.command,
-								exitCode: t.command?.state === "finished" ? t.command.exitCode : t.state === "exited" ? t.exitCode : undefined,
-								signal: undefined, startedAt: Date.now(),
-							}));
-							ws.send(JSON.stringify({ type: "terminals", sessionFile: vk, terminals }));
-						}
-						break;
-					}
-					const collab = viewedCollab();
+					const collab = terminalTarget;
 					if (!collab) { ws.send(JSON.stringify({ type: "error", message: "No session open" })); break; }
-					if (session) generations.end(session);
+					if (!vkContainer && session) generations.end(session);
 					const r = await collab.startTask(
 						String(msg.name ?? ""),
 						String(msg.description ?? ""),
 						String(msg.command ?? ""),
 					);
 					ws.send(JSON.stringify({ type: "terminal-start-result", ...r }));
-					if (r.ok) collab.pushTasks();
+					if (r.ok && !vkContainer) viewedCollab()?.pushTasks();
 					break;
 				}
 				// ---- 计划模式 ----
@@ -2637,14 +2632,8 @@ process.on("unhandledRejection", (e) => console.error("unhandled rejection:", e)
 const socket = handoff.managed ? process.env.PI_MOBILE_SOCKET : undefined;
 
 async function restoreTerminal(owner: Owner) {
-	if (!fs.existsSync(owner.file)) {
-		// The session is gone, so nothing can be restored: drop the dead manifest and socket
-		// instead of failing every later update on a terminal nobody can attach to.
-		const stale = endpoint(path.dirname(socket!), owner.file);
-		fs.rmSync(`${stale}.json`, { force: true });
-		fs.rmSync(stale, { force: true });
-		return;
-	}
+	// A node cannot use recovery to open a new file or delete a socket on the platform.
+	if (!registry.list().some(record => record.file === owner.file && record.cwd === owner.cwd) || !fs.existsSync(owner.file)) return;
 	const manager = SessionManager.open(owner.file);
 	if (manager.getSessionId() !== owner.sessionId || manager.getCwd() !== owner.cwd ||
 		(owner.anchor && !manager.getBranch().some(entry => entry.id === owner.anchor))) throw new Error("终端会话分支已变化");
@@ -2654,6 +2643,7 @@ async function restoreTerminal(owner: Owner) {
 }
 
 handoff.listen({
+	terminalRuntime: plugins,
 	async probe() {
 		if (!server.listening) await new Promise<void>((resolve, reject) => {
 			server.once("listening", resolve);
@@ -2661,7 +2651,7 @@ handoff.listen({
 		});
 		await availableModels(await getRuntime());
 		const files = generations.pending();
-		const terminals = owners(path.dirname(socket!));
+		const terminals = await owners(plugins.access);
 		const known = registry.list().filter((record) => !sessions.has(record.file));
 		// Queue ahead of phone reconnects, but probe must return before the guardian can promote us.
 		if (files.length || terminals.length || known.length) void withExclusive(async () => {
@@ -2690,7 +2680,7 @@ handoff.listen({
 		}
 	},
 	async restoreTerminals() {
-		for (const owner of owners(path.dirname(socket!))) await restoreTerminal(owner);
+		for (const owner of await owners(plugins.access)) await restoreTerminal(owner);
 	},
 	activated() {
 		for (const entry of sessions.values()) entry.collab?.activate();
@@ -2792,6 +2782,3 @@ server.listen(socket ? {path:socket} : {port:PORT,host:HOST}, () => {
 		});
 	}
 });
-
-// 容器终端是 server 的子进程（docker exec）；server 退出时主动清理，避免残留。
-process.on("exit", () => { for (const term of containerTerminals.values()) { try { term.closeAll(); } catch { /* 退出中 */ } } });

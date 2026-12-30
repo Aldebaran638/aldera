@@ -61,6 +61,12 @@ export class PluginChannel {
 		return this.#request("/invoke", payload, signal, 45000, 8 * 1024 * 1024);
 	}
 
+	// Base64 console assets exceed the ordinary tool limit. Keep quota requests small and short.
+	async invokeCockpit(payload: string) {
+		if (Buffer.byteLength(payload) > 4 * 1024 * 1024) throw new Error('Plugin request too large');
+		return this.#request('/invoke', payload, undefined, 58000, 12 * 1024 * 1024);
+	}
+
 	#allow() {
 		const now = Date.now();
 		if (this.#closed) throw new Error("Plugin disconnected");

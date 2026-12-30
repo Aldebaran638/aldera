@@ -1,15 +1,19 @@
 // Platform-only lifecycle API. The phone can read status, not supply origins, grants or credentials.
+import { createHmac, randomUUID } from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PluginAccess, type PluginActivity, type StopReport } from "./access.mts";
 import type { PluginManifest } from "./manifest.mts";
+import { verifyPluginPackage } from "./package.mts";
 import { PluginStore } from "./store.mts";
 import { type Endpoint, PluginChannel } from "./channel.mts";
 import { launchManaged } from "./managed.mts";
 
+type Artifact = ReturnType<PluginStore["previous"]>;
 type Binding = { mode: "managed"; approvedSha256: string } |
 	{ mode: "external"; approvedSha256: string; endpoint: Endpoint; token: string };
-type Live = { node: string; digest: string; pages: Set<string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; endpoint?: Endpoint; token?: string; state: "starting" | "ready" | "offline" };
+type Live = { node: string; digest: string; pages: Map<string, string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; endpoint?: Endpoint; token?: string; state: "starting" | "ready" | "offline" };
 export type PluginLog = { at: string; level: "info" | "warning" | "error"; message: string };
 export type { PluginActivity };
 const logsLimit = 40;
@@ -21,6 +25,7 @@ export class PluginRuntime {
 		const live = this.#live.get(id);
 		if (!live?.channel) return undefined;
 		return {
+			socket: live.endpoint?.transport === "socket" ? live.endpoint.socketPath : undefined, page: entry => live.pages.get(entry),
 			manifest: live.manifest, channel: live.channel, node: live.node, signal: live.controller.signal,
 			ready: () => this.#live.get(id) === live && live.state === "ready" && !live.controller.signal.aborted &&
 				live.manifest.dependencies.every(dep => this.#live.get(dep.id)?.state === "ready"),
@@ -29,6 +34,7 @@ export class PluginRuntime {
 
 	// Platform policy is supplied separately from the install pin and user's activation decision.
 	readonly #managedReleases: ReadonlySet<string>;
+	#updating = new Set<string>();
 	#stopping = new Map<string, Promise<StopReport>>();
 	#logs = new Map<string, PluginLog[]>();
 	#extraActivity = new Map<string, Map<string, PluginActivity>>();
@@ -44,6 +50,36 @@ export class PluginRuntime {
 		this.#logs.delete(manifest.id);
 		this.note(manifest.id, "info", `已安装版本 ${manifest.version}`);
 		return manifest;
+	}
+
+	/** Recompute on confirmation: never trust a phone-supplied version or permission diff. */
+	review({ pin, bytes }: Artifact) {
+		const current = this.store.open(pin.id);
+		const { manifest } = verifyPluginPackage(pin.source, bytes, pin, this.store.list().filter(item => item.id !== pin.id));
+		if (manifest.publisher !== current.manifest.publisher) throw new Error("Plugin publisher mismatch");
+		const added = manifest.permissions.filter(permission => !current.manifest.permissions.includes(permission));
+		return { id: pin.id, version: manifest.version, expected: current.sha256, digest: pin.sha256, added };
+	}
+
+	async changeRelease(artifact: Artifact, expected: string, approved: string[]) {
+		const { id, added } = this.review(artifact);
+		if (this.#updating.has(id) || this.stateOf(id) !== "disabled") throw new Error("Plugin：请先安全停用再切换版本");
+		if (approved.length !== added.length || added.some(key => !approved.includes(key))) throw new Error("Plugin：新增权限未批准");
+		this.#updating.add(id);
+		try {
+			await this.store.replace(artifact.bytes, artifact.pin, expected, async candidate => {
+				if (candidate.manifest.service.mode === "external") return;
+				const controller = new AbortController();
+				try {
+					const { endpoint, token } = await launchManaged(candidate, this.#managedReleases, controller.signal, () => controller.abort());
+					const channel = new PluginChannel(candidate.manifest.service, endpoint, token);
+					try { await channel.health(); controller.signal.throwIfAborted(); }
+					finally { channel.close(); }
+				} finally { controller.abort(); }
+			});
+			this.#externalBindings.delete(id);
+			this.note(id, "info", `已切换至 ${artifact.pin.version}，未自动启动`);
+		} finally { this.#updating.delete(id); }
 	}
 
 	/** Append one bounded, metadata-only log entry. Never pass credentials or file contents here. */
@@ -91,7 +127,7 @@ export class PluginRuntime {
 			actions.push({ kind: "uninstall", label: "卸载并保留数据" });
 			return {
 				id, publisher: manifest.publisher, name: manifest.name, version: manifest.version,
-				digest: release.sha256, permissions: [...manifest.permissions],
+				digest: release.sha256, previous: release.previous, permissions: [...manifest.permissions],
 				service: { kind: manifest.service.kind, mode: manifest.service.mode, transport: manifest.service.transport,
 					runtime: manifest.service.runtime, realtime: manifest.service.realtime, health: manifest.service.health,
 					...(manifest.service.entry ? { entry: manifest.service.entry } : {}) },
@@ -144,7 +180,7 @@ export class PluginRuntime {
 	}
 
 	async enable(id: string, binding: Binding, node = "host") {
-		if (this.#live.has(id) || this.#stopping.has(id)) throw new Error("Disconnect plugin first");
+		if (this.#updating.has(id) || this.#live.has(id) || this.#stopping.has(id)) throw new Error("Disconnect plugin first");
 		const release = this.store.open(id);
 		const { service, dependencies } = release.manifest;
 		if (release.sha256 !== binding.approvedSha256 || service.mode !== binding.mode) throw new Error("Plugin binding not approved");
@@ -152,7 +188,7 @@ export class PluginRuntime {
 			throw new Error("Third-party plugins require an external service");
 		}
 		if (dependencies.some(dep => this.#live.get(dep.id)?.state !== "ready")) throw new Error("Plugin dependency offline");
-		const live: Live = { node, digest: release.sha256, pages: new Set(), manifest: release.manifest, controller: new AbortController(), state: "starting" };
+		const live: Live = { node, digest: release.sha256, pages: new Map(), manifest: release.manifest, controller: new AbortController(), state: "starting" };
 		this.#live.set(id, live);
 		const offline = () => {
 			live.state = "offline";
@@ -164,7 +200,7 @@ export class PluginRuntime {
 			if (live.controller.signal.aborted || live.state === "offline") throw new Error("Plugin stopped");
 			live.endpoint = endpoint;
 			live.token = token;
-			live.channel = new PluginChannel(service, endpoint, token);
+			live.channel = new PluginChannel(service, endpoint, token, id === "containers" ? 16000 : undefined);
 			await live.channel.health();
 			if (live.controller.signal.aborted) throw new Error("Plugin stopped");
 			live.state = "ready";
@@ -203,7 +239,7 @@ export class PluginRuntime {
 		if (this.#stopping.has(id) || live?.state !== "ready" || !page || page.permissions.some(permission => !approved.includes(permission))) {
 			throw new Error("Page grant denied");
 		}
-		live.pages.add(entry);
+		live.pages.set(entry, randomUUID());
 	}
 
 	revokePage(id: string, entry: string) {
@@ -232,7 +268,18 @@ export class PluginRuntime {
 		const release = this.store.open(id);
 		if (release.sha256 !== live.digest) return undefined;
 		const page = release.manifest.entries.find(item => item.id === entry);
-		if (page) return { html: release.files.get(page.page), title: page.title };
+		if (!page) return;
+		const management = id === "containers" && entry === "manage" && page.permissions.includes("node:manage") && live.endpoint?.transport === "socket";
+		return { html: release.files.get(page.page), title: page.title, ...(management ? { management: live.pages.get(entry) } : {}) };
+	}
+
+	/** The page lease cannot outlive its authorization or be used against another installation. */
+	async manageContainers(lease: string, payload: string) {
+		const live = this.#live.get("containers");
+		if (!live?.channel || !lease || this.openPage("containers", "manage")?.management !== lease) throw new Error("Page grant denied");
+		const raw = await live.channel.invoke(payload, live.controller.signal);
+		if (this.stateOf("containers") !== "ready" || live.pages.get("manage") !== lease || live.controller.signal.aborted) throw new Error("Page grant expired");
+		return JSON.parse(raw) as unknown;
 	}
 
 	/** Graceful stop: refuse new work, let in-flight calls settle within the grace, then disconnect. */
@@ -244,6 +291,12 @@ export class PluginRuntime {
 			if (!live) {
 				this.access.revokePlugin(id);
 				return { interrupted: 0, uncertain: 0 };
+			}
+			if (id === "terminal" && live.channel && !live.controller.signal.aborted) {
+				const busy = await live.channel.invoke('{"op":"busy"}').catch(() => undefined);
+				if (busy !== "false" || this.#extraActivity.get(id)?.size) {
+					throw new Error(busy === undefined ? "Plugin：无法确认终端状态，请先恢复连接" : "Plugin：请先关闭活动终端并确认命令结果");
+				}
 			}
 			const report = await this.access.retire(id, graceMs);
 			this.#live.delete(id);
@@ -258,11 +311,74 @@ export class PluginRuntime {
 		return stopping.finally(() => { this.#stopping.delete(id); });
 	}
 
+	/** Bind each reply and console lease to this particular human approval. */
+	async cockpit(op: string, input: Record<string, unknown>) {
+		const entry = op === "quota" ? "quota" : "manage";
+		const permission = entry === "manage" ? "cockpit:manage" : "quota:read";
+		const live = this.#live.get("cockpit");
+		const generation = live?.pages.get(entry);
+		if (!generation || !live?.channel || !live.token || this.stateOf("cockpit") !== "ready" ||
+			!live.manifest.entries.some(e => e.id === entry && e.permissions.includes(permission))) throw new Error("Page grant denied");
+		const payload = JSON.stringify({ generation, op, input });
+		const raw = op === "quota" ? await live.channel.invoke(payload) : await live.channel.invokeCockpit(payload);
+		if (this.stateOf("cockpit") !== "ready" || this.#live.get("cockpit")?.pages.get(entry) !== generation || raw.includes(live.token)) {
+			throw new Error("Page grant expired");
+		}
+		const { code, body } = JSON.parse(raw);
+		if (![200, 400, 403, 409, 503].includes(code) || !body || typeof body !== "object") throw new Error("Invalid plugin response");
+		return { code, body };
+	}
+
+	/** Platform-only invocation for host-owned plugin settings, never exposed to clients. */
+	async invoke(id: string, payload: string, signal?: AbortSignal) {
+		const live = this.#live.get(id);
+		if (!live?.channel || this.stateOf(id) !== "ready") throw new Error("Plugin unavailable");
+		return live.channel.invoke(payload, signal);
+	}
+
 	/** Internal host adapter access to an active plugin's service endpoint; never expose to clients/logs. */
 	connection(id: string): { endpoint: Endpoint; token: string } | undefined {
 		const live = this.#live.get(id);
-		if (!live || live.state !== "ready" || !live.endpoint || !live.token || live.controller.signal.aborted) return undefined;
+		if (!live || this.stateOf(id) !== "ready" || !live.endpoint || !live.token || live.controller.signal.aborted) return undefined;
 		return { endpoint: live.endpoint, token: live.token };
+	}
+
+	/** Private supervisor IPC only. Never persist or expose this to a tool, page, or log. */
+	terminalHandoff() {
+		const live = this.#live.get("terminal");
+		if (!live) return;
+		if (!live.token || live.endpoint?.transport !== "socket" || !this.access.terminalNode() || this.#stopping.has("terminal")) {
+			throw new Error("终端连接尚未就绪，无法交接");
+		}
+		const release = this.store.open("terminal");
+		const { ino, birthtimeMs } = fs.statSync(release.versionDir);
+		return { digest: live.digest, ino, birthtimeMs, endpoint: live.endpoint, token: live.token,
+			panel: live.pages.has("panel"), grants: this.access.terminalGrants() };
+	}
+
+	async restoreTerminalHandoff(state: ReturnType<PluginRuntime["terminalHandoff"]>) {
+		if (!state) return;
+		const release = this.store.open("terminal");
+		const { ino, birthtimeMs } = fs.statSync(release.versionDir);
+		if (release.sha256 !== state.digest || ino !== state.ino || birthtimeMs !== state.birthtimeMs) throw new Error("终端安装已变化");
+		await this.enable("terminal", { mode: "external", approvedSha256: state.digest, endpoint: state.endpoint, token: state.token });
+		this.#externalBindings.set("terminal", { endpoint: state.endpoint, token: state.token });
+		if (state.panel) this.grantPage("terminal", "panel", ["process:pty"]);
+		this.access.restoreTerminalGrants(state.grants);
+	}
+
+	/** A distinct Socket directory and credential for each operator-provisioned container. */
+	containerTerminal(name: string) {
+		const node = this.access.terminalNode();
+		const live = this.#live.get("terminal");
+		if (!node?.panel || !live?.token || this.#stopping.has("terminal") || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(name)) {
+			throw new Error("容器终端未授权");
+		}
+		const target = `container:${name}`;
+		const socket = path.join(path.dirname(node.socket), `container-${name}`, "node.sock");
+		const token = createHmac("sha256", live.token).update(target).digest("hex");
+		const channel = new PluginChannel(live.manifest.service, { transport: "socket", socketPath: socket }, token);
+		return { target, socket, channel, signal: node.signal, panel: node.panel };
 	}
 
 	/** One explicit user decision allows a declared tool for AI in future sessions, independent of activation. */
@@ -292,7 +408,7 @@ export class PluginRuntime {
 
 	/** Data deletion is explicit and only allowed while the plugin is stopped. */
 	clearData(id: string) {
-		if (this.#live.has(id) || this.#stopping.has(id)) throw new Error("Plugin must be disabled before clearing data");
+		if (this.#updating.has(id) || this.#live.has(id) || this.#stopping.has(id)) throw new Error("Plugin must be disabled before clearing data");
 		if (!this.store.list().some(item => item.id === id)) throw new Error("No plugin with this id");
 		this.store.clearData(id);
 		this.note(id, "info", "已清除插件数据");
@@ -300,7 +416,10 @@ export class PluginRuntime {
 
 	/** Remove installed code and revoke access; retain private data, never stop an external service. */
 	async uninstall(id: string, graceMs = 1500) {
+		if (this.#updating.has(id)) throw new Error("Plugin update in progress");
 		const report = await this.disable(id, graceMs);
+		if (this.#updating.has(id)) throw new Error("Plugin update in progress");
+		this.#externalBindings.delete(id);
 		this.access.revokePlugin(id);
 		const data = this.store.uninstall(id);
 		this.#logs.delete(id);
@@ -308,4 +427,5 @@ export class PluginRuntime {
 	}
 }
 
-export const plugins = new PluginRuntime(new PluginStore(path.join(os.homedir(), ".pi-mobile", "plugins")));
+export const plugins = new PluginRuntime(new PluginStore(path.join(os.homedir(), ".pi-mobile", "plugins")),
+	process.env.ALDERA_MANAGED_DIGESTS?.split(",").filter(key => /^[a-f0-9]{64}$/.test(key)));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { once } from "node:events";
 import { test } from "node:test";
-import { appResponse, DEFAULT_GRANT, enabledApps, type SessionLookup } from "../server/apps.mts";
+import { appResponse, enabledApps, type SessionLookup } from "../server/apps.mts";
 import { appRequestAllowed, postGuardNativeRoutes, preGuardNativeRoutes } from "../server/native/registry.mts";
 import { handleAppListRoute } from "../server/native/routes/app-list.mts";
 
@@ -14,25 +14,23 @@ test("native route registry separates pre/post guard handlers and preserves requ
 	assert.ok(postGuardNativeRoutes.length >= 9);
 	assert.equal(typeof handleAppListRoute, "function");
 	assert.deepEqual(enabledApps("anonymous"), []);
-	const apps = enabledApps("authenticated", DEFAULT_GRANT + ".fixture-missing");
+	const apps = enabledApps("authenticated");
 	assert.ok(apps.includes("container") && apps.includes("lab") && apps.includes("qwen"));
 	assert.ok(!apps.includes("cockpit"));
 
-	assert.equal(appRequestAllowed(request("GET"), new URL("http://localhost/api/apps"), false), true);
-	assert.equal(appRequestAllowed(request("POST"), new URL("http://localhost/api/apps"), false), false);
-	assert.equal(appRequestAllowed(request("GET"), new URL("http://localhost/api/apps/unknown"), false), true);
-	assert.equal(appRequestAllowed(request("GET"), new URL("http://localhost/api/apps/unknown?x=1"), false), false);
-	assert.equal(appRequestAllowed(request("POST"), new URL("http://localhost/api/apps/feedback"), false), true);
-	assert.equal(appRequestAllowed(request("POST"), new URL("http://localhost/api/apps/cockpit/login"), true), true);
-	assert.equal(appRequestAllowed(request("POST"), new URL("http://localhost/api/apps/cockpit/login"), false), false);
-	assert.equal(appRequestAllowed(request("GET"), new URL("http://localhost/api/apps/cockpit?x=1"), false), false);
+	assert.equal(appRequestAllowed(request("GET"), new URL("http://localhost/api/apps")), true);
+	assert.equal(appRequestAllowed(request("POST"), new URL("http://localhost/api/apps")), false);
+	assert.equal(appRequestAllowed(request("GET"), new URL("http://localhost/api/apps/unknown")), true);
+	assert.equal(appRequestAllowed(request("GET"), new URL("http://localhost/api/apps/unknown?x=1")), false);
+	assert.equal(appRequestAllowed(request("POST"), new URL("http://localhost/api/apps/feedback")), true);
+	assert.equal(appRequestAllowed(request("POST"), new URL("http://localhost/api/apps/cockpit/login")), false);
+	assert.equal(appRequestAllowed(request("GET"), new URL("http://localhost/api/apps/cockpit?x=1")), false);
 });
 
 test("compatibility appResponse keeps auth-independent origin, method, query, and unknown-route behavior", async t => {
-	const grantPath = `${DEFAULT_GRANT}.fixture-missing`;
 	const noLookup: SessionLookup | undefined = undefined;
 	const server = http.createServer(async (req, res) => {
-		const result = await appResponse(req, new URL(req.url!, "http://localhost"), "authenticated", grantPath, 18474, noLookup);
+		const result = await appResponse(req, new URL(req.url!, "http://localhost"), "authenticated", undefined, undefined, noLookup);
 		res.writeHead(result.code, { "Content-Type": "application/json" }).end(JSON.stringify(result.body));
 	});
 	server.listen(0, "127.0.0.1");

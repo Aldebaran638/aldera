@@ -7,6 +7,7 @@ import {readDraft,setDraft,useAuthStore,useChatStore,useNavigationStore} from ".
 import {navigate} from "../src/store/runtime";
 
 const target={cwd:"/mock",sessionFile:"/mock/test.jsonl"};
+const manage={plugin:"cockpit",entry:"manage",title:"Cockpit",slot:"apps"};
 const bundle={lease:'fixture',script:'YQ==',style:'Yg=='};
 function Fixture(){
   const apps=useApplications(),route=useNavigationStore(s=>s.route);
@@ -48,7 +49,7 @@ function setup(apps:string[]){
   const urls:string[]=[];
   vi.stubGlobal("fetch",async (url:string,init?:RequestInit)=>{
     urls.push(url);
-    if(url==="/api/apps")return Response.json({apps});
+    if(url==="/api/apps")return Response.json({apps:apps.filter(id=>id!=="cockpit"),entries:apps.includes("cockpit")?[manage]:[]});
     if(url==="/api/apps/lab"&&init?.method==="POST"){const body=JSON.parse(String(init.body));return Response.json({...body,revision:"saved-rev-123456"});}
     if(url==="/api/apps/lab")return Response.json(initialConfig());
     if(url==="/api/apps/lab/trial")return Response.json({ready:false,problems:["缺少 Skill"],plan:null,planError:"测试不提供真实试跑",lastRun:null});
@@ -99,7 +100,7 @@ test("请求失败时保留上一次结果，并给出重试",async()=>{
     if(url!=="/api/apps")throw Error("unexpected request");
     calls++;
     if(fail)throw Error("network down");
-    return Response.json({apps:["cockpit","qwen"]});
+    return Response.json({apps:["qwen"],entries:[manage]});
   });
   useAuthStore.setState({token:"fixture",connection:"online"});
   const {rerender}=render(<Fixture/>);
@@ -151,7 +152,7 @@ test("回到前台会重新拉取，连续触发只发一次",async()=>{
     calls++;
     // 第二次请求挂住，用来验证并发去重
     if(calls>1)await new Promise<void>(resolve=>{release=resolve;});
-    return Response.json({apps:["cockpit","qwen"]});
+    return Response.json({apps:["qwen"],entries:[manage]});
   });
   useAuthStore.setState({token:"fixture",connection:"online"});
   render(<Fixture/>);

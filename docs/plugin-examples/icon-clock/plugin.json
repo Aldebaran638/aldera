@@ -1,0 +1,13 @@
+{
+  "id": "example-clock",
+  "publisher": "aldera",
+  "name": "Example Clock",
+  "version": "1.0.0",
+  "protocol": { "min": 1, "max": 1 },
+  "dependencies": [],
+  "service": { "kind": "service", "mode": "external", "transport": "http", "realtime": false, "credentialRef": "clock-token", "health": "/health", "runtime": "remote" },
+  "data": { "version": 1 },
+  "permissions": [],
+  "entries": [{ "id": "clock", "title": "Example clock", "slot": "apps", "page": "ui/clock.html", "permissions": [] }],
+  "tools": [{ "id": "now", "description": "Read the current time", "effect": "read", "permissions": [] }]
+}

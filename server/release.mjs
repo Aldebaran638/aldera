@@ -15,8 +15,6 @@ const store = releaseStore(os.homedir(), mobile, core, process.env.PI_MOBILE_POR
 const manifest = path.join(store, "healthy.json");
 const sources = [
 	"server",
-	"apps/terminal-gateway/src",
-	"apps/terminal-gateway/plugin.json",
 	"themes",
 	"docs/requirements.md",
 	"frontend/src",

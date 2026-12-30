@@ -1,8 +1,10 @@
+import {connect} from './cockpit-fixture.mts';
+import {plugins} from '../server/plugins/runtime.mts';
 // Run with node --experimental-strip-types --test test/apps.test.mts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtemp, chmod, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, chmod, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appResponse } from "../server/apps.mts";
@@ -18,6 +20,7 @@ test("shared host grant is rechecked for every device; snapshot is projected and
 	const root = await mkdtemp(join(tmpdir(), "apps-"));
 	process.env.PI_MOBILE_QUOTA_FILE = join(root, "quota.json");
 	process.env.PI_MOBILE_USAGE_FILE = join(root, "usage.jsonl");
+	await writeFile(process.env.PI_MOBILE_USAGE_FILE,JSON.stringify({t:Date.now(),file:'f',entry:'1',provider:'fixture',model:'m',purpose:'chat',status:'ok',usage:{input:17,output:5,cacheRead:0,cacheWrite:0}})+'\n');
 	const path = join(root, "mobile.grant");
 	const grant = `pm1_${"a".repeat(64)}`;
 	await writeFile(path, grant, { mode: 0o600 });
@@ -59,9 +62,9 @@ test("shared host grant is rechecked for every device; snapshot is projected and
 	});
 	const port = await listen(cockpit);
 	let mode: "anonymous" | "authenticated" = "anonymous";
-	let configured = "";
+
 	const mobile = http.createServer(async (req, res) => {
-		const result = await appResponse(req, new URL(req.url!, "http://localhost"), mode, configured, port);
+		const result = await appResponse(req, new URL(req.url!, "http://localhost"), mode);
 		res.writeHead(result.code).end(JSON.stringify(result.body));
 	});
 	t.after(async () => {
@@ -81,14 +84,30 @@ test("shared host grant is rechecked for every device; snapshot is projected and
 	};
 	// 未登录时没有应用；登录后本机用量统计始终可用。
 	assert.deepEqual(await get("A", 200, ""), { apps: [] });
-	configured = path;
-	await get("A", 404);
+
+	await get("A", 403);
 	mode = "authenticated";
-	assert.deepEqual(await get("A", 200, ""), { apps: ["cockpit", "container", "qwen", "opencode-go", "prompts", "network", "tools", "requests", "skills", "feedback", "lab"] });
+	assert.deepEqual(await get("A", 200, ""), { apps: ["container", "qwen", "opencode-go", "prompts", "network", "tools", "requests", "skills", "feedback", "lab"] });
 	await get("A", 403, "/cockpit", "https://foreign.invalid");
+	const {store,origin,token}=await connect(t,port,path);
+	await get('A',403);
+	assert.equal((await get('A',200,'/quota')).cockpit.status,'unavailable');
+	assert.equal(calls,0);
+	plugins.grantPage('cockpit','quota',['quota:read']);
+	await get('A',403);
+	const quota=await get('A',200,'/quota');
+	assert.equal(quota.cockpit.accounts[0].weeklyPercent,90);
+	assert.match(quota.cockpit.accounts[0].id,/^[a-f0-9]{64}$/);
+	assert.doesNotMatch(JSON.stringify(quota),/test@example|hidden/);
+	assert.equal(calls,1);
+	plugins.revokePage('cockpit','quota');
+	plugins.grantPage('cockpit','manage',['cockpit:manage']);
+	assert.equal((await get('A',200,'/quota')).cockpit.accounts.length,0);
+	assert.equal((await get('A',200,'')).pages[0].entry,'manage');
+	calls=0;
 	await get("A", 400, "/cockpit?url=http://other.invalid");
 	await get("A", 404, "/cockpit/delete");
-	assert.equal((await fetch(base + "/cockpit", { method: "POST" })).status, 400);
+	assert.equal((await fetch(base + "/cockpit", { method: "POST", headers:{Authorization:"Bearer A"} })).status, 400);
 	assert.equal(calls, 0);
 	const login = (body: unknown) => fetch(base + "/cockpit/login", {
 		method: "POST", headers: { Authorization: "Bearer A", "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -125,12 +144,29 @@ test("shared host grant is rechecked for every device; snapshot is projected and
 	await chmod(path, 0o600);
 	status = 200;
 	await devices(200);
-	// Revoking removes the entry too: the grant file is the only opt-in.
+	// Lost host grant fails closed, independently of the plugin grant.
 	await rm(path);
-	await devices(404);
+	await devices(403);
+	const data=store.open('cockpit').data;
+	await writeFile(join(data,'retained'),'ok');
+	await plugins.disable('cockpit');
+	assert.equal(quota.local.totalTokensKnown,22);
+	assert.equal((await get('A',200,'/aiusage')).totalKnown.total,22);
+	assert.deepEqual((await get('A',200,'/quota')).local,quota.local);
+	assert.equal((await fetch(origin+'/healthz',{headers:{authorization:`Bearer ${token}`}})).status,200);
+	await devices(403);
 	assert.deepEqual(await (await fetch(base, { headers: { Authorization: "Bearer A" } })).json(), { apps: ["container", "qwen", "opencode-go", "prompts", "network", "tools", "requests", "skills", "feedback", "lab"] });
 	assert.equal(calls, 7);
 	await writeFile(path, grant, { mode: 0o600 });
+	await plugins.reconnect('cockpit');
+	await devices(403);
+	plugins.grantPage('cockpit','manage',['cockpit:manage']);
 	cockpit.close();
 	await devices(503);
+	await plugins.uninstall('cockpit');
+	assert.deepEqual((await get('A',200,'/quota')).local,quota.local);
+	assert.equal(await readFile(join(data,'retained'),'utf8'),'ok');
+	assert.equal(await readFile(path,'utf8'),grant);
+	assert.deepEqual(writes,[change,change]);
+	assert.deepEqual(logins,[start,finish]);
 });

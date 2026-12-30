@@ -55,7 +55,7 @@ for (const file of serverFiles) {
     }
     const target = path.resolve(root, path.dirname(file), ref);
     const targetRel = path.relative(root, target);
-    assert.ok(!/(?:^|\/)apps\/(?:usage-hub|search-gateway|browser-gateway)\//.test(targetRel), `${file} must not import a migrated service implementation: ${ref}`);
+    assert.ok(!/(?:^|\/)apps\/(?:usage-hub|search-gateway|browser-gateway|cockpit-gateway|terminal-gateway)\//.test(targetRel), `${file} must not import a migrated service implementation: ${ref}`);
     if (internalStores.has(path.basename(targetRel))) {
       assert.equal(path.dirname(path.resolve(root, file)), path.dirname(target), `${file} must not cross module boundary into ${ref}`);
     }

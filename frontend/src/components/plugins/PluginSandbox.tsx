@@ -1,4 +1,5 @@
-// No global message listener. Each opaque frame receives only the right to close itself.
+// No global listener. Only the authorized container manager has a scoped command port.
+import {api} from "../../store/runtime";
 import {useLayoutEffect,useMemo,useRef} from "react";
 
 const policy="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'none'; worker-src 'none'; connect-src 'none'";
@@ -10,14 +11,15 @@ export function pluginSrc(html:string){
   return `data:text/html;charset=utf-8,${encodeURIComponent(prefix+safeText)}`;
 }
 
-export function PluginSandbox({html,title,onClose}:{html:string;title:string;onClose:()=>void}){
+type PageProps={title:string;onClose:()=>void;management?:string};
+export function PluginSandbox({html,title,onClose,management}:PageProps&{html:string}){
   const src=useMemo(()=>pluginSrc(html),[html]);
   // Android addJavascriptInterface is visible in subframes despite opaque DOM origins.
   if("PiSessionSocket" in window||"PiMobileAndroid" in window)return <p role="alert" style={{fontVariantNumeric:"tabular-nums"}}>此客户端无法安全隔离插件，请在系统浏览器中打开。</p>;
-  return <IsolatedFrame key={src} src={src} title={title} onClose={onClose}/>;
+  return <IsolatedFrame key={management??src} src={src} title={title} onClose={onClose} management={management}/>;
 }
 
-function IsolatedFrame({src,title,onClose}:{src:string;title:string;onClose:()=>void}){
+function IsolatedFrame({src,title,onClose,management}:PageProps&{src:string}){
   const active=useRef<MessagePort|null>(null);
   const close=useRef(onClose);
   useLayoutEffect(()=>{close.current=onClose;},[onClose]);
@@ -27,8 +29,17 @@ function IsolatedFrame({src,title,onClose}:{src:string;title:string;onClose:()=>
     if(!frame.contentWindow)return;
     const {port1,port2}=new MessageChannel();
     active.current=port1;
-    port1.onmessage=event=>{
+    let busy=false;
+    port1.onmessage=async event=>{
       if(active.current!==port1||!frame.isConnected)return;
+      if(management&&!busy&&!event.ports.length&&event.data&&typeof event.data==="object"){
+        const {op,name,id,confirmed}=event.data;
+        busy=true;
+        try{port1.postMessage(await api.containerManagement(management,{op,name,id,confirmed}));}
+        catch{port1.postMessage({error:"状态未确认，请刷新核对，勿重复操作"});}
+        finally{busy=false;}
+        return;
+      }
       if(event.data!=="close"||event.ports.length){port1.close();return;}
       port1.close();
       close.current();

@@ -1,5 +1,5 @@
 // Unified plugin entry registry: hosts render approved entries by slot; the shell owns icons and layout.
-import {createContext,useContext,type ReactNode} from "react";
+import {Fragment,createContext,useContext,type ReactNode} from "react";
 import {PluginLink} from "./PluginLink";
 import type {PluginEntry,PluginSlot as Slot} from "../../domain/plugins";
 import {entryKey,usePluginLayout} from "../../store/pluginLayout";
@@ -13,7 +13,7 @@ export function usePluginEntries(slot?:Slot,override?:PluginEntry[]){
   const list=override??entries;
   return slot?list.filter(entry=>entry.slot===slot):list;
 }
-export function PluginSlot({slot,entries,className,iconOnly}:{slot:Slot;entries?:PluginEntry[];className?:string;iconOnly?:boolean}){
+export function PluginSlot({slot,entries,className,iconOnly,terminal}:{slot:Slot;terminal?:ReactNode;entries?:PluginEntry[];className?:string;iconOnly?:boolean}){
   const all=usePluginEntries(undefined,entries);
   const prefs=usePluginLayout(state=>state.prefs),order=usePluginLayout(state=>state.order);
   const list=all
@@ -24,5 +24,5 @@ export function PluginSlot({slot,entries,className,iconOnly}:{slot:Slot;entries?
       return entry.slot===slot&&!(slot==="composer"&&pref?.plus);
     })
     .sort((left,right)=>(order[left.key]??10000+left.index)-(order[right.key]??10000+right.index));
-  return <span className="plugin-slot" data-slot={slot} style={{fontVariantNumeric:"tabular-nums"}}>{list.map(({entry})=><PluginLink key={`${entry.plugin}.${entry.entry}`} page={entry} className={className} iconOnly={iconOnly}/>)}</span>;
+  return <span className="plugin-slot" data-slot={slot} style={{fontVariantNumeric:"tabular-nums"}}>{list.map(({entry,key})=>key==="terminal.panel"?<Fragment key={key}>{terminal}</Fragment>:<PluginLink key={`${entry.plugin}.${entry.entry}`} page={entry} className={className} iconOnly={iconOnly}/>)}</span>;
 }

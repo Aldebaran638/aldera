@@ -11,19 +11,19 @@ import {SegmentedControl} from "../components/common/Atoms";
 import {ListRow} from "../components/common/Atoms";
 import {StatusBadge} from "../components/common/Status";
 import {PluginDetail} from "../components/plugins/PluginDetail";
-import {formatBytes,type PluginActionPayload,type PluginCatalogEntry,type PluginDetail as Detail} from "../domain/plugins";
+import {formatBytes,type PluginActionPayload,type PluginCatalogEntry,type ReleaseReview,type PluginDetail as Detail} from "../domain/plugins";
 import "./screens.css";
 import "../components/plugins/plugins.css";
 
 type Tab="installed"|"discover";
-type Loaded={plugins:Detail[];catalog:PluginCatalogEntry[]};
+type Loaded={plugins:Detail[];catalog?:PluginCatalogEntry[]};
 const STATE_TEXT:Record<Detail["state"],string>={disabled:"未启动",starting:"启动中",ready:"运行中",offline:"离线",stopping:"正在停止"};
 
 export default function Plugins(){
   const [revision,setRevision]=useState(0);
   const load=useCallback(async(signal:AbortSignal):Promise<Loaded>=>{
-    const [list,catalog]=await Promise.all([api.plugins(signal),api.pluginCatalog(signal)]);
-    return {plugins:list.plugins,catalog:catalog.catalog};
+    const [list,catalog]=await Promise.all([api.plugins(signal),api.pluginCatalog(signal).catch(()=>undefined)]);
+    return {plugins:list.plugins,catalog:catalog?.catalog};
   },[]);
   const {data,error,loading}=useRequest(load,revision,true);
   const [tab,setTab]=useRouteState<Tab>("plugins-tab","installed");
@@ -49,6 +49,13 @@ export default function Plugins(){
     const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]??"");reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);});
     await run({action:"install",filename:file.name,data});
   };
+  const [review,setReview]=useState<ReleaseReview&{rollback:boolean}>();
+  const inspect=async(id:string,rollback:boolean,digest?:string)=>{
+    setBusy(true);
+    try{setReview({...await api.reviewRelease(id,rollback,digest),rollback});}
+    catch{notify("无法核验版本，请刷新后重试");}
+    finally{setBusy(false);}
+  };
   const plugins=data?.plugins??[];
   const catalog=data?.catalog??[];
   const current=selected?plugins.find(item=>item.id===selected):undefined;
@@ -72,9 +79,34 @@ export default function Plugins(){
           right={<StatusBadge tone={plugin.state==="ready"?"ok":plugin.state==="offline"?"err":plugin.state==="disabled"?"muted":"warn"}>{STATE_TEXT[plugin.state]}</StatusBadge>}
           onClick={()=>setSelected(plugin.id)}/>
       </li>)}</ul>)}
-    {data&&tab==="discover"&&<ul className="plugin-list">{catalog.map(entry=><li key={entry.id}>
-      <ListRow title={entry.name} subtitle={entry.description} meta={<span className="plugin-row-meta">{entry.publisher} · 尚未发布接入包</span>} right={<StatusBadge tone="muted">待发布</StatusBadge>}/>
-    </li>)}</ul>}
+    {data&&tab==="discover"&&<>
+      {!data.catalog&&<p role="alert">目录不可用或校验失败 <Button onClick={()=>setRevision(value=>value+1)}>重试</Button></p>}
+      <ul className="plugin-list">{catalog.map(entry=>{
+        const installed=plugins.find(item=>item.id===entry.id);
+        const digest=entry.sha256;
+        return <li key={entry.id}>
+          <ListRow title={entry.name} subtitle={entry.description} meta={<span className="plugin-row-meta">{entry.publisher} · {entry.version?`v${entry.version}`:"尚未发布接入包"}</span>}
+            right={digest&&!installed?<Button disabled={busy} onClick={()=>void run({action:"catalog-install",id:entry.id,digest})}>安装</Button>:<StatusBadge tone="muted">{installed?"已安装":"待发布"}</StatusBadge>}/>
+        </li>;
+      })}</ul>
+    </>}
+    {data&&tab==="installed"&&plugins.map(item=>{
+      const next=catalog.find(entry=>entry.id===item.id&&entry.publisher===item.publisher)?.sha256;
+      if(!item.previous&&(!next||next===item.digest))return null;
+      const pending=review?.id===item.id&&review.expected===item.digest?review:undefined;
+      return <section className="plugin-section" key={item.id}>
+        <h4>{item.name} · 版本切换</h4>
+        {item.state!=="disabled"?<p>请先在详情中安全停用插件。</p>:pending?<div className="plugin-warning">
+          <p>切换到 {pending.version}，保留当前数据。切换后需重新启动或连接。</p>
+          {pending.added.length>0&&<p>新增权限：{pending.added.join("、")}。不会自动授予 AI 或页面。</p>}
+          <div className="plugin-actions"><Button disabled={busy} onClick={()=>setReview(undefined)}>取消</Button>
+            <Button disabled={busy} onClick={()=>void run({action:"switch-release",id:item.id,expected:item.digest,digest:pending.digest,rollback:pending.rollback,approved:pending.added}).then(ok=>{if(ok)setReview(undefined);})}>{pending.added.length?"批准新增权限并切换":"确认切换"}</Button>
+          </div></div>:<div className="plugin-actions">
+          {next&&next!==item.digest&&<Button disabled={busy} onClick={()=>void inspect(item.id,false,next)}>检查更新</Button>}
+          {item.previous&&<Button disabled={busy} onClick={()=>void inspect(item.id,true)}>回退至 {item.previous}</Button>}
+        </div>}
+      </section>;
+    })}
     {current&&<PluginDetail plugin={current} busy={busy} onClose={()=>setSelected(undefined)} onAction={run}/>}
   </section>;
 }

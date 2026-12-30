@@ -3,27 +3,36 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
-import {DefaultResourceLoader} from '../server/agent/pi.mts';
+import test from 'node:test';
+import {registerWebTools} from '../server/agent/web-tools.mts';
 import {saveReading} from '../server/agent/web-reading.mts';
+import type {ExtensionAPI} from '../server/agent/pi.mts';
 
 if(!process.env.WEB_TEST_HOME){
  const home=fs.mkdtempSync(path.join(os.tmpdir(),'web-tools-'));
  try{
-  const child=spawnSync(process.execPath,[import.meta.filename],{env:{...process.env,HOME:home,WEB_TEST_HOME:home},stdio:'inherit'});
-  assert.equal(child.status,0);
+  const child=await import('node:child_process').then(({spawn})=>new Promise<number| null>(resolve=>{
+   const child=spawn(process.execPath,[import.meta.filename],{env:{...process.env,HOME:home,WEB_TEST_HOME:home},stdio:'inherit'});
+   child.once('exit',code=>resolve(code));
+  }));
+  assert.equal(child,0);
  }finally{fs.rmSync(home,{recursive:true,force:true});}
 }else{
  const home=process.env.WEB_TEST_HOME;
  assert.equal(os.homedir(),home);
- fs.mkdirSync(path.join(home,'.config/search-gateway'),{recursive:true});
- fs.writeFileSync(path.join(home,'.config/search-gateway/config.json'),'{"token":"fixture"}');
- const loader=new DefaultResourceLoader({agentDir:home,cwd:home});
- await loader.reload();
- const extensions=loader.getExtensions().extensions;
- const tools=extensions.flatMap(e=>[...e.tools.values()].map(t=>t.definition));
- const web=tools.find(t=>t.name==='web_fetch')!;
- const search=tools.find(t=>t.name==='web_search')!;
+ const registrations:Parameters<ExtensionAPI['registerTool']>[0][]=[];
+ const request=async(path:'search'|'fetch',body:Record<string,string>,signal?:AbortSignal)=>{
+  const response=await fetch(`http://search.test/${path}`,{method:'POST',body:JSON.stringify(body),signal});
+  const raw=await response.text();
+  let parsed:unknown={};
+  if(raw){try{parsed=JSON.parse(raw);}catch{parsed={error:raw};}}
+  const record=parsed as Record<string,unknown>;
+  const code=typeof record.code==='string'?record.code:response.status===503?'service_unavailable':response.status===504?'timeout':response.status===429?'rate_limited':'http_error';
+  return response.ok?{ok:true as const,data:parsed}:{ok:false as const,status:response.status,code,message:String(record.error??'error'),retryable:typeof record.retryable==='boolean'?record.retryable:response.status>=500||response.status===429,...(record.retryAfterSeconds===undefined?{}:{retryAfterSeconds:Number(record.retryAfterSeconds)})};
+ };
+ registerWebTools(tool=>registrations.push(tool),request);
+ const web=registrations.find(t=>t.name==='web_fetch')!;
+ const search=registrations.find(t=>t.name==='web_search')!;
  const original=structuredClone(web.parameters);
  let calls=0;
  let modelMode='ok';
@@ -166,7 +175,6 @@ if(!process.env.WEB_TEST_HOME){
  assert.equal(saveReading(settings).code,200);
 
  assert.deepEqual(web.parameters,original);
- assert.equal(loader.getExtensions().extensions,extensions);
  mode='success';
  const data=await search.execute('id',{query:'example'},undefined,undefined,ctx);
  assert.equal(data.content[0].text,'Example\nhttps://example.org\npublic');

@@ -2,6 +2,8 @@ import {Fragment,useEffect,useRef,useState,type FormEvent} from "react";
 import {navigate,send} from "../store/runtime";
 import {useChatStore,useNavigationStore,useOverlayStore} from "../store/stores";
 import {QuestionBar,SessionInbox} from "../components/inbox/SessionInbox";
+import {usePluginEntries} from "../components/plugins/PluginEntries";
+import {useAnimatedClose} from "../hooks/useAnimatedClose";
 import {TerminalPanel} from "../components/terminal/TerminalPanel";
 import {Appearance,NavToggle} from "../components/navigation/AppChrome";
 import {ChatFlow} from "../components/chat/ChatFlow";
@@ -24,6 +26,14 @@ export function ChatScreen({sessionFile}:{sessionFile:string}){
   const reviewPending=reviewCount>0||pendingExecution;
   const [panel,setPanel]=useState<"inbox"|"tasks"|"terminal"|undefined>(()=>useOverlayStore.getState().terminalId?"terminal":undefined);
   const closePanel=()=>setPanel(undefined);
+  const authorized=usePluginEntries("composer").some(item=>item.plugin==="terminal"&&item.entry==="panel");
+  const terminal=authorized?(id:string)=>{
+    useOverlayStore.setState({terminalId:id,terminalText:"",termNotice:undefined});
+    setPanel("terminal");
+  }:undefined;
+  useEffect(()=>{
+    if(!authorized&&panel==="terminal")setPanel(undefined);
+  },[authorized,panel]);
   // Cards and the inbox can ask for the requirement tree without owning the panel state.
   const request=useOverlayStore(s=>s.panelRequest);
   useEffect(()=>{/* The request is consumed once: an old click must not reopen the panel after a remount. */
@@ -50,12 +60,18 @@ export function ChatScreen({sessionFile}:{sessionFile:string}){
     {/* key 让会话切换重建 ChatFlow：贴底状态、分页游标、滚动位置全部从干净状态开始 */}
     <ChatFlow key={sessionFile} sessionFile={sessionFile}/>
     {board&&<TaskModeBar board={board} sessionFile={sessionFile} reviewPending={reviewPending} open={()=>setPanel("tasks")}/>}
-    <QuestionBar open={()=>setPanel("inbox")}/><PendingDialog sessionFile={sessionFile}/><Composer sessionFile={sessionFile}/>
+    <QuestionBar open={()=>setPanel("inbox")}/><PendingDialog sessionFile={sessionFile}/><Composer sessionFile={sessionFile} terminal={terminal}/>
     {menu&&<SessionMenu anchorRef={menuAnchor} close={()=>setMenu(false)} rename={()=>setTitle(session?.sessionTitle??"")} tasks={board?()=>setPanel("tasks"):undefined} inbox={()=>setPanel("inbox")} prompts={()=>navigate({screen:"prompts"})} skills={()=>navigate({screen:"skills"})} requests={()=>navigate({screen:"requests"})}/>}
-    {openPanel==="inbox"&&<SessionInbox sessionFile={sessionFile} close={closePanel} tasks={()=>setPanel("tasks")} terminal={id=>{
-      useOverlayStore.setState({terminalId:id,terminalText:""});setPanel("terminal");
-    }}/>}
-    {openPanel==="terminal"&&<TerminalPanel close={()=>{closePanel();useOverlayStore.setState({terminalId:undefined,terminalText:""});}}/>}
+    {openPanel==="inbox"&&<SessionInbox sessionFile={sessionFile} close={closePanel} tasks={()=>setPanel("tasks")} terminal={terminal}/>}
+    {authorized&&openPanel==="terminal"&&<SessionTerminal close={closePanel}/>}
     {openPanel==="tasks"&&board&&<TaskPanel board={board} sessionFile={sessionFile} close={closePanel}/>}
   </section>;
+}
+
+function SessionTerminal({close}:{close:()=>void}){
+  const {closing,requestClose}=useAnimatedClose(()=>{
+    useOverlayStore.setState({terminalId:undefined,terminalText:"",termNotice:undefined});
+    close();
+  });
+  return <TerminalPanel closing={closing} close={requestClose}/>;
 }

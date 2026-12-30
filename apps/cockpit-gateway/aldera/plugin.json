@@ -1,0 +1,10 @@
+{
+  "id":"cockpit", "publisher":"aldebaran", "name":"Cockpit", "version":"1.0.0",
+  "protocol":{"min":1,"max":1}, "dependencies":[], "data":{"version":1},
+  "service":{"kind":"service","mode":"external","transport":"http","runtime":"remote","realtime":false,"credentialRef":"gateway-token","health":"/healthz"},
+  "permissions":["cockpit:manage","quota:read"], "tools":[],
+  "entries":[
+    {"id":"manage","title":"Cockpit","slot":"apps","page":"ui/access.html","permissions":["cockpit:manage"]},
+    {"id":"quota","title":"Cockpit 只读额度","slot":"settings","page":"ui/access.html","permissions":["quota:read"]}
+  ]
+}

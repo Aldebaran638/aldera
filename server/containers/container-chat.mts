@@ -1,6 +1,7 @@
 // Drives the Pi agent inside the dev container over RPC. Host files, credentials and sessions stay untouched.
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import path from "node:path";
+import { assertName } from "./containers.mts";
 
 export const CONTAINER_CWD = "container:pi-mobile-dev";
 export const CONTAINER_SESSION_FILE = CONTAINER_CWD;
@@ -11,7 +12,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 /** Parse the container name out of a session cwd of the form "container:<name>"; undefined when not a container. */
 export function containerNameOf(cwd: string): string | undefined {
-	return cwd.startsWith("container:") ? cwd.slice("container:".length) : undefined;
+	return cwd.startsWith("container:") ? assertName(cwd.slice("container:".length)) : undefined;
 }
 
 export type ContainerModel = {
@@ -39,7 +40,7 @@ export class ContainerChat {
 	thinkingLevel?: string;
 
 	constructor(containerName = DEFAULT_CONTAINER) {
-		this.containerName = containerName;
+		this.containerName = assertName(containerName);
 	}
 
 	/** Resolve once the in-container agent is running; a stopped container is reported, never replaced by a host process. */

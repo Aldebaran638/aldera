@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Type } from "typebox";
 import type { AgentSession } from "../agent/pi.mts";
 import { RESUME_AFTER_CRASH, RESUME_AFTER_MAINTENANCE, RESUME_AFTER_TOOLS, resumeTailNotice, resumeUpdateFailed } from "../prompts/prompt-defaults.mts";
+import type { PluginRuntime } from "../plugins/runtime.mts";
 import type { Generation } from "./generation-journal.mts";
 import type { ToolUseAction } from "../agent/pi.mts";
 
@@ -58,7 +59,7 @@ function checkpoint(session: AgentSession, leaf: string, ticket?: string): Check
 type Command =
 	| { kind: "probe"; id: number }
 	| { kind: "drain"; id: number; ticket?: string }
-	| { kind: "restore"; id: number; checkpoint: Checkpoint[] }
+	| { kind: "restore"; id: number; checkpoint: Checkpoint[]; terminal?: ReturnType<PluginRuntime["terminalHandoff"]> }
 	| { kind: "activate"; ticket?: string }
 	| { kind: "cancel"; ticket?: string; reason: string };
 
@@ -330,6 +331,7 @@ export class Handoff {
 		notify: (session: AgentSession, message: string) => void;
 		queue: (file: string) => string[] | undefined;
 		restore: (point: Checkpoint) => Promise<AgentSession>;
+		terminalRuntime?: PluginRuntime;
 		restoreTerminals: () => Promise<void>;
 		activated: () => void;
 		/** Optional: drop dialogs a switch can rebuild, once, before waiting for safe boundaries. */
@@ -410,6 +412,7 @@ export class Handoff {
 				if (cmd.kind === "restore") {
 					// A private candidate can inspect shells but must never deliver notices before promotion.
 					this.frozen = true;
+					await handlers.terminalRuntime?.restoreTerminalHandoff(cmd.terminal);
 					for (const point of cmd.checkpoint) {
 						const session = await handlers.restore(point);
 						if (session.sessionManager.getLeafId() !== point.leaf) throw new Error("Session changed during reload");
@@ -418,7 +421,8 @@ export class Handoff {
 					}
 					await handlers.restoreTerminals();
 				}
-				process.send?.({ id: cmd.id, sessions });
+				const terminal = cmd.kind === "drain" ? handlers.terminalRuntime?.terminalHandoff() : undefined;
+				process.send?.({ id: cmd.id, sessions, terminal });
 			} catch (error) {
 				process.send?.({ id: cmd.id, error: String(error) });
 			}

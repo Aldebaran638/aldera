@@ -5,7 +5,7 @@ import { handleWebReadingRoute } from "./routes/web-reading.mts";
 import { handleLabEditorRoutes } from "./routes/lab-editor.mts";
 import { handleLabHistoryRoutes } from "./routes/lab-history.mts";
 import { handleLabTrialRoutes } from "./routes/lab-trial.mts";
-import { handleCockpitConsole, handleCockpitLegacy } from "./routes/cockpit.mts";
+import { handleCockpitConsole } from "./routes/cockpit.mts";
 import { handleAppListRoute } from "./routes/app-list.mts";
 import { handlePluginsRoute } from "./routes/plugins.mts";
 import { handleNetworkRoute } from "./routes/network.mts";
@@ -42,7 +42,6 @@ export const postGuardNativeRoutes: readonly NativeRouteHandler[] = [
 	handleSkillsRoute,
 	handleUsageLedgerRoute,
 	handleUsageQuotaRoute,
-	handleCockpitLegacy,
 ];
 
 const POST_WHITELIST = new Set([
@@ -58,6 +57,7 @@ const POST_WHITELIST = new Set([
 	"/api/apps/task-app/revert",
 	"/api/apps/chat-app/ticket",
 	"/api/apps/plugins/action",
+	"/api/apps/plugins/containers/manage",
 ]);
 const QUERY_WHITELIST = new Set([
 	"/api/apps/aiusage",
@@ -72,8 +72,8 @@ const QUERY_WHITELIST = new Set([
 	"/api/apps/chat-app",
 ]);
 
-export function appRequestAllowed(req: http.IncomingMessage, url: URL, cockpitWrite: boolean): boolean {
-	if (!cockpitWrite && req.method !== "GET" && !(req.method === "POST" && POST_WHITELIST.has(url.pathname))) return false;
+export function appRequestAllowed(req: http.IncomingMessage, url: URL): boolean {
+	if (req.method !== "GET" && !(req.method === "POST" && POST_WHITELIST.has(url.pathname))) return false;
 	if (url.search && !QUERY_WHITELIST.has(url.pathname)) return false;
 	return true;
 }

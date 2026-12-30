@@ -1,3 +1,4 @@
+import {usePluginEntries} from "../plugins/PluginEntries";
 import {CodexCard} from "./CodexCard";
 // 额度观测量板：只展示缓存快照与本地推演；同步按钮受冷却/无新用量/熔断约束。
 import type {QuotaMeter, QuotaView} from "../../domain/quota";
@@ -60,6 +61,7 @@ export function QuotaPanel({quota, loading, error, busy, notice, onRefreshCodex,
 	onOpenCockpit: () => void;
 	onRetry: () => void;
 }){
+	const manage=usePluginEntries("apps").some(e=>e.plugin==="cockpit"&&e.entry==="manage");
 	if (!quota) {
 		return <section className="quota-card" aria-label="额度观测">
 			<div className="quota-state">
@@ -100,7 +102,6 @@ export function QuotaPanel({quota, loading, error, busy, notice, onRefreshCodex,
 					<Button className="quota-btn" disabled={!canSync} title={syncTitle} onClick={onRefreshOpenCode}>
 						<Icon slot="refresh" size={14}/><span>{busy ? "同步中…" : "同步额度"}</span>
 					</Button>
-					<Button className="quota-btn" onClick={onOpenCockpit}><span>管理 Cockpit</span></Button>
 				</div>
 			</header>
 			{auto && <p className={autoStopped ? "quota-error" : "quota-meta"} role={autoStopped ? "alert" : "status"}>
@@ -120,14 +121,14 @@ export function QuotaPanel({quota, loading, error, busy, notice, onRefreshCodex,
 			</>}
 		</section>
 
-		<section className="quota-card" aria-label="Cockpit GPT Codex 额度">
+		{quota.cockpit.status!=="unavailable"&&<section className="quota-card" aria-label="Cockpit GPT Codex 额度">
 			<header className="quota-card-head">
 				<div className="quota-title">
 					<strong>Cockpit GPT / Codex</strong>
 					<StatusBadge tone={quota.cockpit.status === "ok" ? "ok" : "muted"}>{quota.cockpit.status === "never" ? "未同步" : "缓存"}</StatusBadge>
 					{quota.cockpit.observedAt && <span className="quota-meta">{`更新于 ${when(quota.cockpit.observedAt)}`}</span>}
 				</div>
-				<div className="quota-actions"><Button className="quota-btn" onClick={onOpenCockpit}>打开 Cockpit</Button></div>
+				{manage&&<div className="quota-actions"><Button className="quota-btn" onClick={onOpenCockpit}>打开 Cockpit</Button></div>}
 			</header>
 			{quota.cockpit.status === "never"
 				? <p className="quota-state-line">尚未读取<small className="quota-meta">在 Cockpit 打开一次或手动刷新配额后显示</small></p>
@@ -148,7 +149,7 @@ export function QuotaPanel({quota, loading, error, busy, notice, onRefreshCodex,
 						</div>
 					</div>)}
 				</div>}
-		</section>
+		</section>}
 
 		<section className="quota-card" aria-label="其他渠道">
 			<div className="quota-other">
