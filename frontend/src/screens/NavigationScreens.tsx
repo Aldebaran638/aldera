@@ -2,6 +2,7 @@ import {useCallback,useState,type FormEvent} from "react";
 import {api,authenticate,navigate,recents} from "../store/runtime";
 import {useAuthStore,useChatStore,useNavigationStore} from "../store/stores";
 import {useRequest} from "../hooks/useRequest";
+import {AlderaMark} from "../components/common/AlderaMark";
 import {Icon} from "../components/common/Icon";
 import {SessionList,Status} from "../components/navigation/SessionList";
 import {PageStage} from "../components/layout/PageStage";
@@ -15,7 +16,7 @@ export function TokenScreen(){
   const problem=useNavigationStore(s=>s.problem),connection=useAuthStore(s=>s.connection);
   const submit=(event:FormEvent)=>{event.preventDefault();authenticate(token);};
   return <main className="token-screen"><form onSubmit={submit} className="token-form">
-    <div className="brand" aria-hidden="true"><Icon slot="pi" size={46} view={48} stroke={4.6}/></div><h1>π Mobile</h1><p className="muted">输入访问令牌以连接</p>
+    <div className="brand" aria-hidden="true"><AlderaMark size={46}/></div><h1>Aldera Mobile</h1><p className="muted">输入访问令牌以连接</p>
     <FormField label="访问令牌"><Input id="token-input" type="password" value={token} onChange={event=>setToken(event.target.value)} autoComplete="off"/></FormField>
     <Button type="submit" variant="primary" disabled={!token.trim()||connection==="connecting"}>连接</Button>
     {problem&&<p role="alert" className="error">{problem}</p>}

@@ -137,7 +137,10 @@ export const DEFAULT_THEME = {
       "--pi-spark": "#38bdf8",
       "--accent-bg": "#152242",
       "--accent-ink": "#ffffff",
-      "--accent-soft": "rgba(92, 133, 255, 0.15)"
+      "--accent-soft": "rgba(92, 133, 255, 0.15)",
+      "--aldera-icon-bg": "#10182b",
+      "--aldera-base": "#e4ecff",
+      "--aldera-ghost": "rgba(92,133,255,0.24)"
     },
     "light": {
       "--accent": "#1e40af",
@@ -145,7 +148,10 @@ export const DEFAULT_THEME = {
       "--pi-spark": "#0284c7",
       "--accent-bg": "#e8eefc",
       "--accent-ink": "#ffffff",
-      "--accent-soft": "rgba(30, 64, 175, 0.10)"
+      "--accent-soft": "rgba(30, 64, 175, 0.10)",
+      "--aldera-icon-bg": "#e8eefc",
+      "--aldera-base": "#1e3a8a",
+      "--aldera-ghost": "rgba(30,64,175,0.20)"
     }
   },
   "animations": {}
