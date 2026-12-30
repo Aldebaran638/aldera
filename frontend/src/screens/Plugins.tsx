@@ -11,6 +11,7 @@ import {SegmentedControl} from "../components/common/Atoms";
 import {ListRow} from "../components/common/Atoms";
 import {StatusBadge} from "../components/common/Status";
 import {PluginDetail} from "../components/plugins/PluginDetail";
+import {PageStage} from "../components/layout/PageStage";
 import {formatBytes,type PluginActionPayload,type PluginCatalogEntry,type LocalPluginCatalogEntry,type ReleaseReview,type PluginDetail as Detail} from "../domain/plugins";
 import "./screens.css";
 import "../components/plugins/plugins.css";
@@ -62,18 +63,22 @@ export default function Plugins(){
   const catalog=data?.catalog??[];
   const local=data?.local??[];
   const current=selected?plugins.find(item=>item.id===selected):undefined;
-  return <section className="screen plugins-screen" style={{fontVariantNumeric:"tabular-nums"}}>
+  const officialReady=catalog.filter(entry=>entry.status==="available").length;
+  const localInstalled=local.filter(entry=>entry.status==="available"&&plugins.some(plugin=>plugin.id===entry.id&&plugin.digest===entry.sha256)).length;
+  const localInstallable=local.filter(entry=>entry.status==="available"&&!plugins.some(plugin=>plugin.id===entry.id)).length;
+  return <PageStage id="screen-plugins"><section className="screen plugins-screen" style={{fontVariantNumeric:"tabular-nums"}}>
     <header className="screen-head screen-head-row"><h1>插件</h1>
       <PageInfo label="页面说明" title="插件">
-        <p>已安装的插件在这里启停、连接服务、查看日志和卸载；卸载会保留数据，外部服务不会被停止。</p>
-        <p>安装不等于授权 AI 使用；工具权限仍在插件授权和会话审批里单独决定。</p>
+        <p>已安装的插件在这里启停、连接服务、查看日志和卸载；卸载会保留数据，外部服务不会被停止。安装不等于授权 AI 使用；工具权限仍在插件授权和会话审批里单独决定。</p>
+        <p>「发现」页分开列出官方签名目录与本地检出包。官方只允许通过平台公钥校验的发布包；本地只读取当前仓库 apps/*/aldera 的有效接入包。缺源码显示需获取插件，损坏包不提供安装。</p>
+        <p>安装只保存接入包并展示环境要求，不会自动连接服务、启用插件，也不会授予页面或 AI 权限。</p>
       </PageInfo>
     </header>
-    <div className="plugins-import"><FormField label="导入本地接入包" hint="选择本机 plugin 接入包 JSON；只在本机保存，不自动启动。">
-      <Input type="file" accept=".json,application/json" aria-label="导入本地接入包" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void importFile(file);}}/></FormField></div>
     {error&&<p role="alert" className="error">{error} <Button onClick={()=>setRevision(value=>value+1)}>重试</Button></p>}
     {loading&&!data&&<p className="muted">正在读取…</p>}
     <SegmentedControl label="插件视图" value={tab} onChange={setTab} options={[{value:"installed",text:"已安装",count:plugins.length},{value:"discover",text:"发现",count:catalog.length+local.length}]}/>
+    {tab==="installed"&&<div className="plugins-import"><FormField label="导入本地接入包" hint="选择本机 plugin 接入包 JSON；只在本机保存，不自动启动。">
+      <Input type="file" accept=".json,application/json" aria-label="导入本地接入包" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void importFile(file);}}/></FormField></div>}
     {data&&tab==="installed"&&(plugins.length===0
       ?<p className="muted">还没有插件。导入本地接入包，或等待官方接入包发布。</p>
       :<ul className="plugin-list">{plugins.map(plugin=><li key={plugin.id}>
@@ -84,38 +89,43 @@ export default function Plugins(){
       </li>)}</ul>)}
     {data&&tab==="discover"&&<div className="plugin-board">
       <section className="plugin-board-section" aria-label="官方签名目录">
-        <header className="plugin-board-head"><h3>官方签名目录</h3><span className="plugin-row-meta">公钥校验</span></header>
-        <p className="plugin-board-note">只提供平台公钥验证通过的发布包；未发布条目不能安装，也不会自动下载。</p>
+        <header className="plugin-board-head"><h2>官方签名</h2><span className="plugin-board-count">{officialReady} 个可安装{catalog.length>officialReady?` · ${catalog.length-officialReady} 个未发布`:""}</span></header>
         {data.catalogError&&<p role="alert" className="plugin-board-alert">官方目录不可用或校验失败 <Button onClick={()=>setRevision(value=>value+1)}>重试</Button></p>}
-        {!data.catalogError&&!data.catalog&&<p className="plugin-board-note">正在读取官方目录…</p>}
-        {data.catalog&&<ul className="plugin-list">{catalog.map(entry=>{
-          const installed=plugins.find(item=>item.id===entry.id);
-          const digest=entry.sha256,req=entry.requirements??[];
-          const current=!!digest&&installed?.digest===digest;
-          const fromOther=!!installed&&!current;
-          return <li key={entry.id}>
-            <ListRow title={entry.name} subtitle={<span className="plugin-board-copy"><span>{entry.description}</span>{req.length>0&&<span className="plugin-board-req">环境：{req.join(" · ")}</span>}</span>}
-              meta={<span className="plugin-row-meta">{entry.publisher} · {entry.version?`v${entry.version}`:"尚未发布接入包"}</span>}
-              right={!digest?<StatusBadge tone="muted">待发布</StatusBadge>:current?<StatusBadge tone="ok">已安装</StatusBadge>:fromOther?<StatusBadge tone="warn">已安装其他来源</StatusBadge>:<Button disabled={busy} onClick={()=>void run({action:"catalog-install",id:entry.id,digest})}>安装</Button>}/>
+        {!data.catalogError&&!data.catalog&&<p className="plugin-board-empty">正在读取…</p>}
+        {data.catalog&&<ul className="plugin-board-list">{catalog.map(entry=>{
+          const installed=plugins.find(item=>item.id===entry.id),digest=entry.sha256,req=entry.requirements??[];
+          const current=!!digest&&installed?.digest===digest,fromOther=!!installed&&!current;
+          return <li className="plugin-board-card" key={entry.id}>
+            <div className="plugin-card-main">
+              <div className="plugin-card-title"><strong>{entry.name}</strong>{entry.version&&<span>v{entry.version}</span>}</div>
+              <p className="plugin-card-desc">{entry.description}</p>
+              {req.length>0&&<p className="plugin-card-req">环境：{req.join(" · ")}</p>}
+              <p className="plugin-card-meta">{entry.publisher}</p>
+            </div>
+            <div className="plugin-card-action">{!digest?<StatusBadge tone="muted">待发布</StatusBadge>:current?<StatusBadge tone="ok">已安装</StatusBadge>:fromOther?<StatusBadge tone="warn">已安装其他来源</StatusBadge>:<Button disabled={busy} onClick={()=>void run({action:"catalog-install",id:entry.id,digest})}>安装</Button>}</div>
           </li>;
         })}</ul>}
       </section>
       <section className="plugin-board-section" aria-label="本地插件包">
-        <header className="plugin-board-head"><h3>本地插件包</h3><span className="plugin-row-meta">已检出源码</span></header>
-        <p className="plugin-board-note">从当前仓库 apps/*/aldera 读取。安装只保存接入包并显示环境要求，不连接服务、不启用，也不授予页面或 AI 权限。</p>
+        <header className="plugin-board-head"><h2>本地插件包</h2><span className="plugin-board-count">{localInstallable} 个可安装{localInstalled>0?` · ${localInstalled} 个已安装`:""}</span></header>
         {data.localError&&<p role="alert" className="plugin-board-alert">本地插件目录读取失败 <Button onClick={()=>setRevision(value=>value+1)}>重试</Button></p>}
-        {!data.localError&&!data.local&&<p className="plugin-board-note">正在读取本地插件…</p>}
-        {data.local&&<ul className="plugin-list">{local.map(entry=>{
+        {!data.localError&&!data.local&&<p className="plugin-board-empty">正在读取…</p>}
+        {data.local&&<ul className="plugin-board-list">{local.map(entry=>{
           const installed=plugins.find(item=>item.id===entry.id),req=entry.requirements;
           const current=!!entry.sha256&&installed?.digest===entry.sha256;
-          const right=entry.status==="missing"?<StatusBadge tone="muted">需获取插件</StatusBadge>:
+          const action=entry.status==="missing"?<StatusBadge tone="muted">需获取插件</StatusBadge>:
             entry.status==="invalid"?<StatusBadge tone="err">本地包不可用</StatusBadge>:
             current?<StatusBadge tone="ok">已安装</StatusBadge>:
             installed?<StatusBadge tone="warn">已安装其他版本</StatusBadge>:
             <Button disabled={busy||!entry.sha256} onClick={()=>entry.sha256&&void run({action:"local-install",id:entry.id,digest:entry.sha256})}>安装</Button>;
-          return <li key={entry.id}>
-            <ListRow title={entry.name} subtitle={<span className="plugin-board-copy"><span>{entry.description}</span>{req.length>0&&<span className="plugin-board-req">环境：{req.join(" · ")}</span>}</span>}
-              meta={<span className="plugin-row-meta">{entry.publisher}{entry.version?` · v${entry.version}`:""} · 来源：{entry.source}</span>} right={right}/>
+          return <li className="plugin-board-card" key={entry.id}>
+            <div className="plugin-card-main">
+              <div className="plugin-card-title"><strong>{entry.name}</strong>{entry.version&&<span>v{entry.version}</span>}</div>
+              <p className="plugin-card-desc">{entry.description}</p>
+              {req.length>0&&<p className="plugin-card-req">环境：{req.join(" · ")}</p>}
+              <p className="plugin-card-meta">{entry.publisher} · {entry.source}</p>
+            </div>
+            <div className="plugin-card-action">{action}</div>
           </li>;
         })}</ul>}
       </section>
@@ -138,5 +148,5 @@ export default function Plugins(){
       </section>;
     })}
     {current&&<PluginDetail plugin={current} busy={busy} onClose={()=>setSelected(undefined)} onAction={run}/>}
-  </section>;
+  </section></PageStage>;
 }

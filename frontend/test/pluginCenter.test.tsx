@@ -79,7 +79,7 @@ describe("插件中心",()=>{
     const local=screen.getByRole("region",{name:"本地插件包"});
     expect(within(official).getByText("搜索与网页阅读")).toBeTruthy();
     expect(within(official).getByText("待发布")).toBeTruthy();
-    expect(within(official).getByText(/尚未发布接入包/)).toBeTruthy();
+    expect(within(official).getByText(/0 个可安装 · 1 个未发布/)).toBeTruthy();
     expect(within(official).getByText(/独立 search-gateway 服务/)).toBeTruthy();
     expect(within(local).getByText("需获取插件")).toBeTruthy();
     expect(within(local).getByText("本地包不可用")).toBeTruthy();

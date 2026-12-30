@@ -64,17 +64,24 @@
 .plugin-remember { display: flex; align-items: flex-start; gap: var(--sp-2); min-height: 32px; font-size: 0.875rem; }
 .plugin-remember input { width: 20px; height: 20px; flex: none; margin: 2px 0 0; }
 
-/* Discover board: official signed releases and checked-out local packages stay separate. */
+/* Discover board: two compact source columns, no stretched rows or main-area help copy. */
 .plugin-board { display: grid; gap: var(--sp-3); min-width: 0; }
-.plugin-board-section { display: grid; gap: var(--sp-1); min-width: 0; }
-.plugin-board-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
-.plugin-board-head h3 { margin: 0; font-size: .92rem; }
-.plugin-board-note { margin: 0; color: var(--ink-muted); font-size: .78rem; line-height: 1.45; overflow-wrap: anywhere; }
+.plugin-board-section { display: grid; gap: var(--sp-2); align-content: start; min-width: 0; }
+.plugin-board-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding-bottom: var(--sp-1); border-bottom: 1px solid var(--border); }
+.plugin-board-head h2 { margin: 0; font-size: 1rem; }
+.plugin-board-count { color: var(--ink-muted); font-size: .74rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plugin-board-empty { margin: 0; color: var(--ink-muted); font-size: .78rem; }
 .plugin-board-alert { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 0; color: var(--red); font-size: .82rem; overflow-wrap: anywhere; }
-.plugin-board-copy { display: grid; gap: 2px; min-width: 0; }
-.plugin-board .plugin-list .list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main right" "meta meta"; align-items: center; gap: 4px var(--sp-2); }
-.plugin-board .list-row-main { grid-area: main; }
-.plugin-board .list-row-right { grid-area: right; }
-.plugin-board .list-row-meta { grid-area: meta; white-space: normal; overflow-wrap: anywhere; }
-.plugin-board .list-row-sub { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-.plugin-board-req { color: var(--ink-muted); font-size: .76rem; overflow-wrap: anywhere; }
+.plugin-board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); min-width: 0; }
+.plugin-board-card { display: grid; grid-template-columns: minmax(0, 1fr) 104px; align-items: start; gap: var(--sp-2); min-width: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); }
+.plugin-card-main { display: grid; gap: 3px; min-width: 0; }
+.plugin-card-title { display: flex; align-items: baseline; gap: var(--sp-1); min-width: 0; }
+.plugin-card-title strong { font-size: .92rem; overflow-wrap: anywhere; }
+.plugin-card-title span { flex: none; color: var(--ink-muted); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.plugin-card-desc, .plugin-card-req, .plugin-card-meta { margin: 0; overflow-wrap: anywhere; }
+.plugin-card-desc { color: var(--ink-secondary); font-size: .8rem; line-height: 1.45; }
+.plugin-card-req { color: var(--ink-muted); font-size: .74rem; line-height: 1.4; }
+.plugin-card-meta { color: var(--ink-muted); font-size: .72rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.plugin-card-action { display: flex; align-items: center; justify-content: flex-end; min-height: var(--touch-target); min-width: 0; }
+.plugin-card-action .ui-btn { min-width: 64px; }
+@media (min-width: 720px) { .plugin-board { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
