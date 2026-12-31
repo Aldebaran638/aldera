@@ -315,6 +315,7 @@ export class MobileCollaboration {
 	readonly permissionStore: ProjectPermissionStore;
 	private link?: TerminalLink;
 	private terminalConnection?: AbortSignal;
+	private lostNotified = false;
 
 	private get terminals() {
 		if (!this.link || this.pluginAccess.terminalNode()?.signal !== this.terminalConnection) throw new Error("终端插件未连接");
@@ -352,9 +353,11 @@ export class MobileCollaboration {
 	private readonly agentDir: string;
 
 	private readonly pluginAccess: typeof plugins.access;
+	private readonly hasViewer?: () => boolean;
 
-	constructor(agentDir: string, getSend: () => UiSend, pluginAccess = plugins.access) {
+	constructor(agentDir: string, getSend: () => UiSend, pluginAccess = plugins.access, hasViewer?: () => boolean) {
 		this.pluginAccess = pluginAccess;
+		this.hasViewer = hasViewer;
 		this.agentDir = agentDir;
 		this.getSend = getSend;
 		this.ui = new MobileUIContext(getSend);
@@ -718,6 +721,7 @@ export class MobileCollaboration {
 		if (this.terminalConnection !== node?.signal) {
 			this.link?.detach();
 			this.link = undefined;
+			this.lostNotified = false;
 			this.terminalConnection = node?.signal;
 			if (node) {
 				const link = new TerminalLink(node, session, () => {
@@ -726,7 +730,7 @@ export class MobileCollaboration {
 					this.refresh();
 				});
 				this.link = link;
-				try { await link.attach(); } catch { this.ui.notify(interrupted, "error"); }
+				try { await link.attach(); } catch { this.notifyTerminalLost(); }
 				this.reconcileNotices();
 			}
 		}
@@ -734,6 +738,22 @@ export class MobileCollaboration {
 	}
 
 	get terminalLost() { return this.link?.lost ?? false; }
+
+	/** One lost-terminal warning per loss episode: reopening the session must not repeat it. Returns true only for the first caller. */
+	consumeTerminalLostNotice(): boolean {
+		if (!this.terminalLost) { this.lostNotified = false; return false; }
+		if (this.lostNotified) return false;
+		this.lostNotified = true;
+		return true;
+	}
+
+	private notifyTerminalLost() {
+		if (!this.terminalLost) { this.lostNotified = false; return; }
+		// No phone is viewing this session, so nobody received the warning: keep it for the next open instead of burning the one notice.
+		if (this.lostNotified || this.hasViewer?.() === false) return;
+		this.lostNotified = true;
+		this.ui.notify(interrupted, "error");
+	}
 
 	get canTransferTerminals() { return this.link?.transferable ?? true; }
 
@@ -748,7 +768,7 @@ export class MobileCollaboration {
 		const session = this.session;
 		if (!session) return;
 		if (this.terminalLost) {
-			this.ui.notify(interrupted, "error");
+			this.notifyTerminalLost();
 			this.getSend()("terminals", { terminals: [] });
 			return;
 		}

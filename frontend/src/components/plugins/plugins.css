@@ -46,11 +46,10 @@
 .plugin-slot { display: contents; }
 .plugin-warning { display: grid; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--radius); background: var(--tone-warn-bg); color: var(--yellow); font-size: .82rem; overflow-wrap: anywhere; }
 .plugin-warning p { margin: 0; }
-/* Keep the browser shortcut beside Terminal. Explicit tray moves use the separate plus slot. */
+/* Narrow composer keeps mode controls only; plugin entries expand from the attach tray. */
 .plugin-narrow-plus { display: none; }
-@media (max-width: 360px) {
-  .plugin-wide-only .plugin-slot-btn:not([data-bridge="browser-session"]),
-  .plugin-narrow-plus [data-bridge="browser-session"] { display: none; }
+@media (max-width: 480px) {
+  .plugin-wide-only { display: none; }
   .plugin-narrow-plus { display: contents; }
 }
 .plugin-decl-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); min-width: 0; }

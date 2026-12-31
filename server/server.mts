@@ -1035,7 +1035,7 @@ async function openSession(targetCwd: string, sessionFile?: string, mode: "view"
             sendToViewing(key, { ...payload, type, sessionFile: key });
 			// Dialogs and answers change "what is waiting on the user" — keep the session row honest.
 			if (/^(ui-(select|confirm|input|editor|question|batch|dismiss)|questions-state)$/.test(type)) broadcastStatus(key);
-		});
+		}, plugins.access, () => connsViewing(key).length > 0);
 		await collab.attach(result.session, handoff);
 		collab.onModelChanged = async () => broadcast({ type: "state", ...(await state()) });
 		entry.collab = collab;
@@ -2274,7 +2274,7 @@ wss.on("connection", (ws, req) => {
 						const file = (ws as WebSocket & {viewedKey?:string}).viewedKey;
 						const entry = file ? sessions.get(file) : undefined;
 						entry?.collab?.ui.replay((type, data) => ws.send(JSON.stringify({type,...data,sessionFile:file})));
-						if (entry?.collab?.terminalLost) ws.send(JSON.stringify({type:"error", sessionFile:file, message:interrupted}));
+						if (entry?.collab?.consumeTerminalLostNotice()) ws.send(JSON.stringify({type:"error", sessionFile:file, message:interrupted}));
 						if (entry) void offerQueue(entry);
 					}
 					break;
