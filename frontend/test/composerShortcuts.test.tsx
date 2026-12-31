@@ -12,7 +12,7 @@ vi.mock("../src/store/runtime",()=>({
 }));
 
 const {Composer}=await import("../src/features/composer/Composer");
-const {setDraft,useAuthStore,useChatStore,useComposerStore}=await import("../src/store/stores");
+const {setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore}=await import("../src/store/stores");
 
 const file="/tmp/session.jsonl";
 const draft=()=>useComposerStore.getState().drafts[file]!;
@@ -27,7 +27,7 @@ function setup(busy=false,text=""){
 }
 const press=(el:Element,key:string,options:Record<string,unknown>={})=>fireEvent.keyDown(el,{key,...options});
 
-beforeEach(()=>{sent.length=0;useAuthStore.setState({connection:"online"});useChatStore.setState({bashRunning:false,plan:false});});
+beforeEach(()=>{sent.length=0;useAuthStore.setState({connection:"online"});useChatStore.setState({bashRunning:false,plan:false});useOverlayStore.setState({image:undefined});});
 afterEach(cleanup);
 
 describe("指令模式", () => {
@@ -179,4 +179,22 @@ test("底栏权限与思考强度始终纯图标，模型名照常显示", () =>
   expect(container.querySelector("#btn-perm")?.textContent?.trim()).toBe("");
   expect(container.querySelector("#btn-think")?.textContent?.trim()).toBe("");
   expect(container.querySelector("#btn-model")?.textContent).toContain("Model-X");
+});
+
+describe("输入区图片附件", () => {
+  test("点缩略图打开图片预览", () => {
+    const files=[
+      {name:"a.png",mime:"image/png",data:"AA==",isImage:true},
+      {name:"b.png",mime:"image/png",data:"AQ==",isImage:true},
+    ];
+    setDraft(file,{text:"",files,bang:0});
+    useChatStore.setState({session:session(false),chat:{items:[],queue:{steering:[],followUp:[]},streaming:false,serial:0}});
+    const {container}=render(<Composer sessionFile={file}/>);
+    const thumb=container.querySelector<HTMLButtonElement>('button[aria-label="查看图片 b.png"]')!;
+    fireEvent.click(thumb);
+    expect(useOverlayStore.getState().image).toEqual({
+      src:"data:image/png;base64,AQ==",alt:"b.png",
+      gallery:[{src:"data:image/png;base64,AA==",alt:"a.png"},{src:"data:image/png;base64,AQ==",alt:"b.png"}],
+    });
+  });
 });

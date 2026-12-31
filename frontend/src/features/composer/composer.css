@@ -150,7 +150,8 @@
 .attach-preview { display: flex; gap: var(--sp-2); overflow: auto; padding: var(--sp-1); }
 .attachment { flex: none; max-width: 220px; display: flex; align-items: center; gap: var(--sp-1); padding-left: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--muted); }
 .attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attachment img { width: 36px; height: 36px; object-fit: cover; }
+.attachment-thumb { flex: none; display: flex; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.attachment img { display: block; width: 36px; height: 36px; object-fit: cover; }
 /* 排队面板：文档流内、位于高级操作行之上，0fr→1fr 长出，不遮聊天区 */
 .queue-dock { display: grid; grid-template-rows: 1fr; min-width: 0; overflow: hidden; transition: grid-template-rows var(--dur-enter) var(--ease-std), opacity var(--dur-enter) var(--ease-std); }
 .queue-dock.empty { grid-template-rows: 0fr; opacity: 0; }

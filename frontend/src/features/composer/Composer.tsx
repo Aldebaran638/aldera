@@ -179,7 +179,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
         {chat.streaming&&<><button className="adv-btn" id="btn-steer" aria-label="转向当前回合" title="插入当前回合 (Ctrl+Shift+Enter)" disabled={!ready} onClick={()=>submitPrompt(sessionFile,"steer")}><Icon slot="steer"/></button><button className="adv-btn" id="btn-queue" aria-label="排队为跟进消息" title="排队为跟进消息 (Ctrl+Enter)" disabled={!ready} onClick={()=>submitPrompt(sessionFile,"followUp")}><Icon slot="queue"/></button></>}
       </div>}
       {!!draft.files.length&&<div className="attach-preview">{draft.files.map((file,index)=><div className="attachment" key={`${file.name}-${index}`}>
-        {file.isImage?<img src={`data:${file.mime};base64,${file.data}`} alt=""/>:<Icon slot="ui.doc"/>}<span>{file.name}</span><IconButton aria-label={`移除 ${file.name}`} onClick={()=>update({files:draft.files.filter((_x,i)=>index!==i)})}><Icon slot="ui.x" size={15}/></IconButton>
+        {file.isImage?<button type="button" className="attachment-thumb" aria-label={`查看图片 ${file.name}`} onClick={()=>useOverlayStore.setState({image:{src:`data:${file.mime};base64,${file.data}`,alt:file.name,gallery:draft.files.filter(item=>item.isImage).map(item=>({src:`data:${item.mime};base64,${item.data}`,alt:item.name}))}})}><img src={`data:${file.mime};base64,${file.data}`} alt=""/></button>:<Icon slot="ui.doc"/>}<span>{file.name}</span><IconButton aria-label={`移除 ${file.name}`} onClick={()=>update({files:draft.files.filter((_x,i)=>index!==i)})}><Icon slot="ui.x" size={15}/></IconButton>
       </div>)}</div>}
       <div className="composer-main">
         {at&&<SkillPicker choices={shown} active={Math.min(atActive,Math.max(shown.length-1,0))} onPick={pickSkill}/>}
