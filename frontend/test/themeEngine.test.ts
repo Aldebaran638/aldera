@@ -1,4 +1,4 @@
-// 主题插件回归：仓库里 6 套主题都要能通过 PiThemeEngine 校验并可选。
+// 主题插件回归：仓库里 2 套外置主题都要能通过 PiThemeEngine 校验并可选。
 // 取代旧 web/ 的 theme-smoke-test（jsdom 里 eval 一遍 web/app.js 的那个）。
 import {readFileSync} from "node:fs";
 import path from "node:path";
@@ -7,8 +7,7 @@ import {bootTheme,themeEngine,validate} from "../src/theme/themeEngine";
 import {DEFAULT_THEME} from "../src/theme/defaultTheme";
 
 const themeDir=path.resolve(process.cwd(),"..","themes");
-const shipped=["emerald","amber","violet","tno-1962","tno-neural-1962","comic-atelier"];
-// 这两套自己 validate + register；其余四套走 PI_THEME_PLUGINS_QUEUE。
+const shipped=["tno-neural-1962","comic-atelier"];
 const strict=["comic-atelier","tno-neural-1962"];
 
 type Host=Window&{PiThemeEngine?:{register(plugin:unknown):boolean}};
@@ -32,7 +31,7 @@ function load(id:string){
 beforeAll(()=>{bootTheme();});
 
 describe("仓库内主题插件",()=>{
-  test("六套主题 validate 零错误",()=>{
+  test("两套主题 validate 零错误",()=>{
     for(const id of shipped)expect(validate(load(id)).errors,id).toEqual([]);
   });
   test("自注册主题 validate 零警告",()=>{
@@ -52,7 +51,7 @@ describe("仓库内主题插件",()=>{
     expect(themeEngine.getActive().id).toBe("deep-blue");
     expect(document.documentElement.dataset.themePlugin).toBe("deep-blue");
   });
-  test("六套主题都有自己的侧栏应用图标，且与默认和其它主题不同",()=>{
+  test("两套主题都有自己的侧栏应用图标，且与默认和其它主题不同",()=>{
     const slots=["lab","cockpit","container","usage","sources","skills","requests","feedback","network"] as const;
     const defaultUi=(DEFAULT_THEME.icons.ui as Record<string,string>);
     const seen:Record<string, Record<string,string>>={};
@@ -153,8 +152,7 @@ describe("亮色档不留深色玻璃底", () => {
     }
     return missing;
   }
-  test("TNO 两套主题的深色半透明底都有亮色对顶", () => {
-    expect(missingLightOverrides("tno-1962")).toEqual([]);
+  test("TNO 神经核控的深色半透明底都有亮色对顶", () => {
     expect(missingLightOverrides("tno-neural-1962")).toEqual([]);
   });
   test("工具行与输入框在亮色里不是深色底", () => {

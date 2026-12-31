@@ -3,7 +3,7 @@
 先阅读 `REQUEST.json`、`docs/THEME_PLUGIN_SPEC.md` 和 `reference/theme-engine.ts`，再按用户另行提供的视觉需求制作。若用户没有提出设计方向，先向用户确认，不要自行改写应用。
 
 - **新建**（`mode: new`）：以 `theme.js` 为模板，使用唯一、稳定的 ASCII `id`（例如 `my-theme`）和可读的 `name`。
-- **编辑**（`mode: edit`）：以 `theme-source.json` 指定的主题为基准，保留未要求改动的造型、令牌、图标、动效和亮暗行为。`piMotion` 中 `{ "source": "…" }` 是函数源码快照；若要保留钩子，请编写实际函数，不要把快照对象注册成钩子。为修改版分配独立 `id`，让原主题仍可选；如果沿用原 CSS，请同步将该主题选择器中的 ID 替换成新 ID。基准主题的完整原定义就在 `theme-source.json`（深蓝底座在 `reference/default-theme.ts`）；其余内置主题（emerald/amber/violet/tno-1962）已外置为独立文件，**不在包内**，不要臆测其内容。
+- **编辑**（`mode: edit`）：以 `theme-source.json` 指定的主题为基准，保留未要求改动的造型、令牌、图标、动效和亮暗行为。`piMotion` 中 `{ "source": "…" }` 是函数源码快照；若要保留钩子，请编写实际函数，不要把快照对象注册成钩子。为修改版分配独立 `id`，让原主题仍可选；如果沿用原 CSS，请同步将该主题选择器中的 ID 替换成新 ID。基准主题的完整原定义就在 `theme-source.json`（深蓝底座在 `reference/default-theme.ts`）；其余内置主题（tno-neural-1962 / comic-atelier）已外置为独立文件，**不在包内**，不要臆测其内容。
 
 ## 设计自由（最高优先级）
 

@@ -72,6 +72,21 @@ describe("消息操作", () => {
     expect(within(missingBill).getByText("缓存命中率").parentElement?.textContent).toContain("—");
   });
 
+  test("详情按钮按缓存命中率着色：<90% 黄、<80% 红，正常不变", () => {
+    const usage = (input:number, cacheRead:number) => ({input,output:0,cacheRead,cacheWrite:0,totalTokens:input+cacheRead});
+    const warn = render(<MessageActions text="正文" meta={{usage:usage(20,80)}}/>);
+    expect(warn.getByLabelText("消息详情").classList.contains("msg-tool-warn")).toBe(true);
+    expect(warn.container.querySelector(".msg-tools")?.classList.contains("tone-warn")).toBe(true);
+    warn.unmount();
+    const bad = render(<MessageActions text="正文" meta={{usage:usage(30,70)}}/>);
+    expect(bad.getByLabelText("消息详情").classList.contains("msg-tool-bad")).toBe(true);
+    expect(bad.container.querySelector(".msg-tools")?.classList.contains("tone-bad")).toBe(true);
+    bad.unmount();
+    const ok = render(<MessageActions text="正文" meta={{usage:usage(10,90)}}/>);
+    expect(ok.getByLabelText("消息详情").classList.contains("msg-tool-warn")).toBe(false);
+    expect(ok.container.querySelector(".msg-tools")?.classList.contains("tone-warn")).toBe(false);
+  });
+
   test("没有 meta 时退回当前会话模型；缺少分母时命中率显示破折号", () => {
     const {getByLabelText,container}=render(<MessageActions text="正文" timestamp={Date.now()} meta={{usage:{input:10,output:2,cacheRead:null,cacheWrite:0,totalTokens:12}}}/>);
     fireEvent.click(getByLabelText("消息详情"));

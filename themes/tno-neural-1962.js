@@ -1963,6 +1963,20 @@
 				box-shadow: inset 3px 0 0 var(--accent);
 				background: var(--surface-2);
 			}
+			/* 缓存命中率告警：1962 主题用方章 + 内部底纹，而非只换图标字色 */
+			[data-theme-plugin="${ID}"] .msg-tool.msg-tool-warn,
+			[data-theme-plugin="${ID}"] .msg-tool.msg-tool-bad {
+				border-radius: 0;
+				box-shadow: inset 0 0 0 1px currentColor;
+			}
+			[data-theme-plugin="${ID}"] .msg-tool.msg-tool-warn {
+				color: var(--yellow);
+				background: var(--yellow-soft);
+			}
+			[data-theme-plugin="${ID}"] .msg-tool.msg-tool-bad {
+				color: var(--red);
+				background: var(--red-bg);
+			}
 		`,
 		piMotion: {
 			// 保留：彻底锁定机身刚性，重型机械按键按压回弹

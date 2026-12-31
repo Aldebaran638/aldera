@@ -70,6 +70,11 @@
 /* 操作条占满正文的下一行：短回复（不到一行）时按钮不挤在正文右侧，始终落在正文下方。 */
 .assistant-bubble .msg-tools { flex-basis: 100%; }
 .msg-tools .msg-tool { min-height: 32px; min-width: 32px; padding: var(--sp-1); color: var(--muted); }
+/* 请求详情按钮：缓存命中率 80–90% 黄、<80% 红；有告警时整条操作条保持可见。 */
+.msg-tools .msg-tool.msg-tool-warn { color: var(--yellow); }
+.msg-tools .msg-tool.msg-tool-bad { color: var(--red); }
+.msg-tools.tone-warn, .msg-tools.tone-bad { opacity: 1; }
+.inline-detail-trigger:has(.msg-tool-warn), .inline-detail-trigger:has(.msg-tool-bad) { opacity: 1; }
 .msg-tool:disabled { opacity: .4; }
 .msg-detail { flex-basis: 100%; min-width: 0; }
 .msg-detail-panel { width: 100%; }

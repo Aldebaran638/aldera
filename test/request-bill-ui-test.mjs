@@ -214,8 +214,8 @@ try {
   const themeCases = [
     {plugin: "tno-neural-1962", mode: "dark", width: 320},
     {plugin: "tno-neural-1962", mode: "light", width: 390},
-    {plugin: "tno-1962", mode: "dark", width: 390},
-    {plugin: "tno-1962", mode: "light", width: 390},
+    {plugin: "comic-atelier", mode: "dark", width: 390},
+    {plugin: "comic-atelier", mode: "light", width: 390},
   ];
   for (const combo of themeCases) {
     await page.setViewportSize({width: combo.width, height: combo.width === 320 ? 720 : 820});

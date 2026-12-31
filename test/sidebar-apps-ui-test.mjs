@@ -217,7 +217,7 @@ try {
 		if (section && !section.classList.contains("open")) section.querySelector(".sidebar-section-toggle")?.click();
 	});
 	await sleep(400);
-	const themeIds = ["deep-blue", "amber", "emerald", "violet", "tno-1962", "tno-neural-1962", "comic-atelier"];
+	const themeIds = ["deep-blue", "tno-neural-1962", "comic-atelier"];
 	const iconSets = {};
 	for (const id of themeIds) {
 		await desktop.evaluate(themeId => window.PiThemeEngine.use(themeId), id);

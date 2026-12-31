@@ -1,4 +1,4 @@
-// Issue #3 隔离真浏览器验收：320/390/768 × 深蓝/tno-1962/tno-neural-1962 × dark/light。
+// Issue #3 隔离真浏览器验收：320/390/768 × 深蓝/tno-neural-1962 × dark/light。
 // 实点 Skill 表单（字段壳满宽、DocumentEditor 长文全屏/预览/源码）、DocumentViewer、批量提问卡片
 //（单列满宽、对称翻页图标在顶栏左右、触控 ≥40px、底栏三文字按钮不折行）并截图到 uploads/issue3-ui/。
 import assert from "node:assert/strict";
@@ -81,7 +81,7 @@ worker.stderr.on("data", (chunk) => { log += chunk; });
 
 const combos = [];
 for (const width of [320, 390, 768]) {
-  for (const plugin of ["deep-blue", "tno-1962", "tno-neural-1962"]) {
+  for (const plugin of ["deep-blue", "tno-neural-1962"]) {
     for (const mode of ["dark", "light"]) combos.push({ width, height: width === 768 ? 1024 : width === 390 ? 820 : 720, plugin, mode });
   }
 }

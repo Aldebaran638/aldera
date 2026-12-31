@@ -97,7 +97,7 @@ const planServer = await startServer("plan", (manager) => {
 
 const combos = [];
 for (const width of [320, 390, 768]) {
-  for (const plugin of ["deep-blue", "tno-1962", "tno-neural-1962"]) {
+  for (const plugin of ["deep-blue", "tno-neural-1962"]) {
     for (const mode of ["dark", "light"]) combos.push({ width, height: width === 768 ? 1024 : width === 390 ? 820 : 680, plugin, mode });
   }
 }
@@ -349,7 +349,7 @@ try {
   evidence.ok = true;
   fs.writeFileSync(path.join(shots, "evidence.json"), JSON.stringify(evidence, null, 2));
   fs.chmodSync(path.join(shots, "evidence.json"), 0o644);
-  console.log(`PASS task cards UI: ${combos.length} combos (320/390/768 × default/tno-1962/tno-neural-1962 × dark/light), screenshots in ${shots}`);
+  console.log(`PASS task cards UI: ${combos.length} combos (320/390/768 × default/tno-neural-1962 × dark/light), screenshots in ${shots}`);
 } finally {
   try { await browser?.close(); } catch {}
   panelServer.stop();

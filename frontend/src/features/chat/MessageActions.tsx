@@ -50,8 +50,11 @@ export function MessageActions({text,timestamp,meta,retryFrom,detailOnly,inline,
     ? (meta.provider?`${meta.model} · ${meta.provider}`:meta.model)
     : sessionModel?`${sessionModel.name} · ${sessionModel.provider}`:undefined;
   const bill=buildRequestBill(meta?.usage,meta?.stopReason,meta?.errorMessage);
-  const detailButton=<IconButton type="button" className="msg-tool" aria-expanded={open} aria-label="消息详情" title="详情" onClick={()=>{if(!open)setMounted(true);setOpen(!open);}}><Icon slot="ui.info" size={18}/></IconButton>;
-  return <div className={`msg-tools${detailOnly?" detail-only":""}${inline?" inline-detail":""}`} id={id} data-detail-open={inline&&open?"true":undefined}>
+  // 缓存命中率：≥90% 常规，80–90% 黄，<80% 红；无命中率数据时不告警。
+  const rate=bill.cacheHitRate;
+  const cacheTone=rate===null?undefined:rate<0.8?"bad":rate<0.9?"warn":undefined;
+  const detailButton=<IconButton type="button" className={`msg-tool${cacheTone?` msg-tool-${cacheTone}`:""}`} aria-expanded={open} aria-label="消息详情" title="详情" onClick={()=>{if(!open)setMounted(true);setOpen(!open);}}><Icon slot="ui.info" size={18}/></IconButton>;
+  return <div className={`msg-tools${detailOnly?" detail-only":""}${inline?" inline-detail":""}${cacheTone?` tone-${cacheTone}`:""}`} id={id} data-detail-open={inline&&open?"true":undefined}>
     {!detailOnly&&<IconButton type="button" className="msg-tool" aria-label="复制这条消息" title="复制" onClick={copy}><Icon slot="ui.copy" size={18}/></IconButton>}
     {!detailOnly&&retryFrom?.trim()&&<IconButton type="button" className="msg-tool" aria-label="重试这一轮" title={busy?"等这一轮结束再重试":"把这轮的输入再发一次"} disabled={!online||busy} onClick={retry}><Icon slot="refresh" size={18}/></IconButton>}
     {inline?<div className="inline-detail-trigger">{detailButton}</div>:detailButton}

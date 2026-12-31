@@ -4,10 +4,12 @@
 
 ## 怎么切换
 
-主题由前端引擎按固定清单加载（`frontend/src/theme/themeCatalog.ts` 的 `bundledThemes` → `/themes/<id>.js`），两类写法都支持：
+主题由前端引擎按固定清单加载（`frontend/src/theme/themeCatalog.ts` 的 `bundledThemes` → `/themes/<id>.js`）。目前外置内置主题只有两套，都在 `PiThemeEngine.validate()` 后 `register()` 自注册：
 
-1. **入队式**：森翠/琥珀/暮紫/TNO·1962 各自向 `window.PI_THEME_PLUGINS_QUEUE` 入队，引擎启动后统一注册（划走隐藏与会话内找回语义一致）。删掉清单里对应项 = 该内置主题下线。
-2. **自注册**：`PiThemeEngine.validate()` 后 `register()`（如 `themes/tno-neural-1962.js`、`themes/comic-atelier.js`），可多套并存。
+1. `themes/tno-neural-1962.js`（TNO · 神经核控 1962）
+2. `themes/comic-atelier.js`（漫彩画室）
+
+默认主题「深蓝」内置于 `frontend/src/theme/defaultTheme.ts`。删掉 `bundledThemes` 里对应项 = 该内置主题下线。
 
 引擎契约（`PiThemeEngine`）由 `frontend/src/theme/themeEngine.ts` 实现，默认底座「深蓝」在 `frontend/src/theme/defaultTheme.ts`；两者也是主题制作包里的参考源码。
 
