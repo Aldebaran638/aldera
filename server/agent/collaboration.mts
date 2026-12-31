@@ -28,6 +28,11 @@ import {
 	toolPermissionFingerprint,
 } from "./pi.mts";
 import { MobileUIContext, type UiSend } from "./ui-bridge.mts";
+
+// Sessions whose current lost-terminal episode already warned. Keyed by session file at
+// process scope: collaboration objects are rebuilt on every session open, so an instance
+// flag would re-warn on each visit. Entries clear when a session's link verifies again.
+const lostEpisodeNotified = new Set<string>();
 import { taskDraftAction } from "./plan-draft.mts";
 import { promptText, promptTexts } from "../prompts/prompt-runtime.mts";
 import { createTrace, type Trace } from "../sessions/session-events.mts";
@@ -315,7 +320,6 @@ export class MobileCollaboration {
 	readonly permissionStore: ProjectPermissionStore;
 	private link?: TerminalLink;
 	private terminalConnection?: AbortSignal;
-	private lostNotified = false;
 
 	private get terminals() {
 		if (!this.link || this.pluginAccess.terminalNode()?.signal !== this.terminalConnection) throw new Error("终端插件未连接");
@@ -721,7 +725,6 @@ export class MobileCollaboration {
 		if (this.terminalConnection !== node?.signal) {
 			this.link?.detach();
 			this.link = undefined;
-			this.lostNotified = false;
 			this.terminalConnection = node?.signal;
 			if (node) {
 				const link = new TerminalLink(node, session, () => {
@@ -739,19 +742,21 @@ export class MobileCollaboration {
 
 	get terminalLost() { return this.link?.lost ?? false; }
 
-	/** One lost-terminal warning per loss episode: reopening the session must not repeat it. Returns true only for the first caller. */
+	/** One lost-terminal warning per loss episode per process: reopening the session must not repeat it. Returns true only for the first caller. */
 	consumeTerminalLostNotice(): boolean {
-		if (!this.terminalLost) { this.lostNotified = false; return false; }
-		if (this.lostNotified) return false;
-		this.lostNotified = true;
+		const key = this.session?.sessionFile;
+		if (!this.terminalLost) { if (key) lostEpisodeNotified.delete(key); return false; }
+		if (!key || lostEpisodeNotified.has(key)) return false;
+		lostEpisodeNotified.add(key);
 		return true;
 	}
 
 	private notifyTerminalLost() {
-		if (!this.terminalLost) { this.lostNotified = false; return; }
+		const key = this.session?.sessionFile;
+		if (!this.terminalLost) { if (key) lostEpisodeNotified.delete(key); return; }
 		// No phone is viewing this session, so nobody received the warning: keep it for the next open instead of burning the one notice.
-		if (this.lostNotified || this.hasViewer?.() === false) return;
-		this.lostNotified = true;
+		if (!key || lostEpisodeNotified.has(key) || this.hasViewer?.() === false) return;
+		lostEpisodeNotified.add(key);
 		this.ui.notify(interrupted, "error");
 	}
 
