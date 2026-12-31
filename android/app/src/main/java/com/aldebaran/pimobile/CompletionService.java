@@ -362,9 +362,10 @@ public final class CompletionService extends Service {
                         long elapsedAtEvent = startedElapsed + event.getLong("at") - startedAt;
                         String session = event.getString("sessionFile");
                         String title = event.getString("title");
+                        String reply = event.optString("reply", "");
                         main.post(() -> {
                             if (ready && generation == streamGeneration && SystemClock.elapsedRealtime() - elapsedAtEvent <= 30000) {
-                                completed(port, session, title);
+                                completed(port, session, title, reply);
                             }
                         });
                     }
@@ -382,13 +383,14 @@ public final class CompletionService extends Service {
         }
     }
 
-    private void completed(int port, String session, String title) {
+    private void completed(int port, String session, String title, String reply) {
         if (visiblePort == port && visibleSession.equals(session)) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) return;
+        String body = reply.isEmpty() ? "回合已完成" : reply;
         Notification notice = notification(COMPLETION_CHANNEL)
-                .setContentTitle("回合已完成").setContentText(title)
-                .setStyle(new Notification.BigTextStyle().bigText(title))
+                .setContentTitle(title).setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setContentIntent(openApp()).setAutoCancel(true).build();
         manager.notify(port + ":" + session, 2, notice);

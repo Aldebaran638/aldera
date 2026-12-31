@@ -22,7 +22,7 @@
 | `POST /api/theme-pack` | JSON `{mode:"new"}` 或 `{mode:"edit",theme:{id,name,…}}` | `{name,ticket}`；错误 `400`，包请求 ≤256 KiB；编辑快照是数据（含函数源码文本），服务端不执行。 |
 | `GET /api/theme-pack` | `ticket` | ZIP 下载；五分钟有效，当前实现允许有效期内重复下载；无效/过期 `404`。 |
 | `GET /api/android-shell` | 无 | `{files:Record<string,string>}`，路径以 `/` 开头、值为 Base64；详见 Android 节。 |
-| `GET /api/completions` | 无 | NDJSON 长连。首行 `{connectedAt}`，之后 `{sessionFile,title,at}`，10 秒空行心跳；仅非中止 `agent_settled` 且会话原处于运行中时发通知；不补发历史。 |
+| `GET /api/completions` | 无 | NDJSON 长连。首行 `{connectedAt}`，之后 `{sessionFile,title,reply,at}`，10 秒空行心跳；仅非中止 `agent_settled` 且会话原处于运行中时发通知；不补发历史。 |
 
 - `SessionState = {open,cwd?,sessionFile?,sessionName?,sessionTitle,streaming,compacting,model: {provider,id,name}|null,thinkingLevel?,permissionMode,contextUsage,drift}`；`permissionMode` 为 `strict/ask/allow`；`contextUsage` 为 `{tokens:number|null,contextWindow:number,percent:number|null}` 或 `null`。
 - `SessionRow = {path,id,cwd,name?,parentSessionPath?,created,modified,messageCount,firstMessage,allMessagesText,open,running,interrupted}`。日期为 JSON 字符串；旧会话的 cwd 可以为空。`interrupted` 从文件尾推断，与实时 `running` 不同。
