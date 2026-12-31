@@ -7,5 +7,6 @@
 .theme-face { touch-action: pan-y; user-select: none; transition: transform var(--dur-base) var(--ease-std); }
 .theme-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
 .theme-choice-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.theme-choice-mark { display: inline-flex; flex: none; }
 @media (hover: hover) { .theme-choice:hover { color: var(--accent); } }
 @media (prefers-reduced-motion: reduce) { .theme-face { transition: none; } }

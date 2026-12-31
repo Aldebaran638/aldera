@@ -5,6 +5,7 @@ import {notify} from "../../store/stores";
 import {hideTheme,restoreThemes,snapshotTheme,themeEngine,useTheme} from "../../theme/themeEngine";
 import type {ThemePlugin} from "../../theme/themeTypes";
 import {DEFAULT_THEME} from "../../theme/defaultTheme";
+import {AlderaMark} from "../../ui/common/AlderaMark";
 import {Glyph,Icon} from "../../ui/common/Icon";
 import {IconButton} from "../../ui/common/IconButton";
 import "./themes.css";
@@ -18,6 +19,8 @@ async function themePack(plugin?:ThemePlugin){
 }
 function Tile({plugin,open,onOpen}:{plugin:ThemePlugin;open:boolean;onOpen:(open:boolean)=>void}){
   const mode=useTheme(s=>s.mode), active=useTheme(s=>s.active.id===plugin.id);
+  const defaultTokens=(DEFAULT_THEME.tokens as unknown as Partial<Record<typeof mode,Record<string,string>>>|undefined)?.[mode];
+  const defaultPalette={iconBg:defaultTokens?.["--aldera-icon-bg"]??"#10182b",base:defaultTokens?.["--aldera-base"]??"#e4ecff",accent:defaultTokens?.["--accent"]??"#4c78ff",spark:defaultTokens?.["--pi-spark"]??"#06b6d4"};
   const edit=useRef<HTMLButtonElement>(null), remove=useRef<HTMLButtonElement>(null);
   const drag=useRef<{id:number;x:number;y:number;axis?:"x"|"y";offset:number}|undefined>(undefined);
   const dragged=useRef(false), [offset,setOffset]=useState<number>(), [confirm,setConfirm]=useState(false);
@@ -52,7 +55,9 @@ function Tile({plugin,open,onOpen}:{plugin:ThemePlugin;open:boolean;onOpen:(open
         current.offset=(open?reveal:0)+dx;setOffset(current.offset>reveal?reveal+Math.min(18,(current.offset-reveal)*.18):Math.max(-18,current.offset<0?current.offset*.18:current.offset));
       }} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
       onClick={event=>{if(event.detail>0&&dragged.current){dragged.current=false;return;}if(open){onOpen(false);setConfirm(false);}else themeEngine.use(plugin.id);}}>
-      <span style={{color:plugin.tokens?.[mode]?.["--accent"]??plugin.tokens?.common?.["--accent"]??"var(--accent)"}}><Glyph markup={plugin.icons?.pi??DEFAULT_THEME.icons.pi} view={48} size={24} stroke={3.8}/></span>
+      {plugin.id===DEFAULT_THEME.id
+        ? <span className="theme-choice-mark"><AlderaMark size={24} state="space" showPlate={false} palette={defaultPalette}/></span>
+        : <span style={{color:plugin.tokens?.[mode]?.["--accent"]??plugin.tokens?.common?.["--accent"]??"var(--accent)"}}><Glyph markup={plugin.icons?.pi??DEFAULT_THEME.icons.pi} view={48} size={24} stroke={3.8}/></span>}
       <span className="theme-choice-name">{plugin.name}</span>
     </Button>
   </div>;

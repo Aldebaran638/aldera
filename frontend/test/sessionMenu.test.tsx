@@ -41,10 +41,13 @@ describe("会话菜单", () => {
 
   test("主题操作在二级页，返回后仍可管理会话",()=>{
     useChatStore.setState({session:session()});
-    const {getByText,queryByText,getByLabelText}=render(<SessionMenu close={()=>{}} tasks={()=>{}}/>);
+    const {getByText,queryByText,getByLabelText,container}=render(<SessionMenu close={()=>{}} tasks={()=>{}}/>);
     expect(queryByText("新建主题")).toBeNull();
     fireEvent.click(getByText("外观与主题"));
     expect(getByText("新建主题")).toBeTruthy();
+    const defaultTile=[...container.querySelectorAll(".theme-choice")].find(node=>node.textContent?.includes("深蓝（默认）"));
+    expect(defaultTile?.querySelector("canvas[aria-label='Aldera']")).toBeTruthy();
+    expect(defaultTile?.querySelector("svg")).toBeNull();
     fireEvent.click(getByLabelText("返回菜单"));
     expect(getByText("任务清单")).toBeTruthy();
   });
