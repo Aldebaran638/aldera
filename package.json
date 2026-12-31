@@ -10,7 +10,6 @@
     "check:frontend:react": "npm --prefix frontend run architecture",
     "build:frontend": "npm --prefix frontend run build",
     "dev:frontend": "npm --prefix frontend run dev",
-    "icons": "node tools/make-icons.mjs",
     "check:architecture": "node test/architecture.mjs"
   },
   "dependencies": {
