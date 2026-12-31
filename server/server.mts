@@ -980,11 +980,19 @@ async function openSession(targetCwd: string, sessionFile?: string, mode: "view"
 		// compaction_end event, so the getter is wrong at that instant). Update the running
 		// set + broadcast session_status to ALL connections on any flip, so the session-list
 		// lamp lights up for both turns and compactions.
-		if (event.type === "agent_settled" && entry.streaming && !event.aborted && completionStreams.size) {
-			sendCompletion(key, entry);
-		}
-		if (event.type === "agent_start") entry.streaming = true;
-		else if (event.type === "agent_settled") entry.streaming = false;
+		// 只在会话真的停下时通知：任务模式还要继续下一轮、或更新/重启接管中的回合都不算停止。
+		if (event.type === "agent_settled") {
+			const finishedTurn = entry.streaming && !event.aborted;
+			if (finishedTurn && completionStreams.size) {
+				setImmediate(() => {
+					if (!completionStreams.size || entry.streaming || entry.session.isStreaming) return;
+					if (handoff.frozen || handoff.owns(entry.session)) return;
+					if (entry.collab?.checklist.run?.status?.state === "running") return;
+					sendCompletion(key, entry);
+				});
+			}
+			entry.streaming = false;
+		} else if (event.type === "agent_start") entry.streaming = true;
 		else if (event.type === "compaction_start") { entry.compacting = true; registry.record(entry.session, "compacting"); }
 		else if (event.type === "compaction_end") entry.compacting = false;
 		if (event.type === "agent_start" || event.type === "agent_settled" ||

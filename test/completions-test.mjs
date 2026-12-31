@@ -1,4 +1,5 @@
-// Isolated host worker: /api/completions carries the session title and the latest assistant reply for the APK notification.
+// Isolated host worker: /api/completions carries the session title and latest reply excerpt for the APK notification,
+// and only fires when the session really stops (not while a task run continues with another round).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -21,12 +22,28 @@ fs.writeFileSync(path.join(home, ".pi-mobile/token"), token);
 
 const replies = ["第一段：问题来自时区设置。第二句说明修复方式。", "更新后的最终回复内容在这里。"];
 let turn = 0;
+let taskScript = null;
 const model = http.createServer(async (req, res) => {
   let body = "";
   for await (const chunk of req) body += chunk;
-  const text = replies[Math.min(turn++, replies.length - 1)];
+  const request = JSON.parse(body);
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const emit = (delta, finish) => res.write(`data: ${JSON.stringify({ id: "mock", object: "chat.completion.chunk", created: 1, model: "demo", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
+  if (taskScript) {
+    let step = taskScript.shift() ?? "Unexpected invocation";
+    if (typeof step === "object") {
+      const target = [...request.messages].reverse().map(m => JSON.stringify(m)).join("\n").match(/任务 · ([A-Z]\d+)/)?.[1];
+      step = target ? { action: "tasks.update", input: { id: target, status: "done", result: "done", next: "nothing left" } } : { action: "tasks.update", input: {} };
+      emit({ role: "assistant", tool_calls: [{ index: 0, id: `call_${turn}`, type: "function", function: { name: "tool_use", arguments: JSON.stringify(step) } }] }, null);
+      emit({}, "tool_calls");
+    } else {
+      emit({ role: "assistant", content: step }, null);
+      emit({}, "stop");
+    }
+    res.end("data: [DONE]\n\n");
+    return;
+  }
+  const text = replies[Math.min(turn++, replies.length - 1)];
   emit({ role: "assistant", content: text }, null);
   emit({}, "stop");
   res.end("data: [DONE]\n\n");
@@ -55,7 +72,7 @@ try {
   const decoder = new TextDecoder();
   let buffer = "";
   const lines = [];
-  const pump = (async () => {
+  (async () => {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) return;
@@ -68,7 +85,7 @@ try {
       }
     }
   })().catch(() => {});
-  const waitLine = async test => { for (let i = 0; i < 400; i++) { const found = lines.find(test); if (found) return found; await sleep(30); } throw new Error(`timeout waiting for completion line: ${log.slice(-400)}`); };
+  const waitLine = async test => { for (let i = 0; i < 600; i++) { const found = lines.find(test); if (found) return found; await sleep(30); } throw new Error(`timeout waiting for completion line: ${log.slice(-400)}`); };
   await waitLine(line => typeof line.connectedAt === "number");
 
   const frames = [];
@@ -77,7 +94,9 @@ try {
   await sleep(150);
   ws.send(JSON.stringify({ type: "new-session", cwd, requestId: "new" }));
   const waitFrame = async fn => { for (let i = 0; i < 800; i++) { const found = frames.find(fn); if (found) return found; await sleep(30); } throw new Error(`timeout waiting for ws frame: ${log.slice(-400)}`); };
-  await waitFrame(frame => frame.type === "hello" && frame.requestId === "new");
+  const hello = await waitFrame(frame => frame.type === "hello" && frame.requestId === "new");
+  const file = hello.state.sessionFile;
+  ws.send(JSON.stringify({ type: "permission-mode", mode: "allow" }));
 
   ws.send(JSON.stringify({ type: "prompt", text: "第一次提问" }));
   const first = await waitLine(line => line.title === "第一次提问");
@@ -88,6 +107,28 @@ try {
   const second = await waitLine(line => line.title === "第一次提问" && line.reply === replies[1]);
   assert.equal(second.sessionFile, first.sessionFile);
   console.log("PASS completions stream carries session title and latest reply excerpt");
+
+  // Task mode: the first round makes no progress and the run nudges another turn (no notice); the next round
+  // finishes the only task and stops for real (one notice with that round's reply).
+  ws.send(JSON.stringify({ type: "task-edit", sessionFile: file, requestId: "add", revision: hello.board.revision, edit: { list: "project", change: { kind: "add", text: "demo task" } } }));
+  const added = await waitFrame(frame => frame.type === "task-result" && frame.requestId === "add");
+  assert.ifError(added.error);
+  ws.send(JSON.stringify({ type: "task-mode", sessionFile: file, enabled: true }));
+  await sleep(300);
+  const latestRevision = [...frames].reverse().find(frame => frame.board?.revision)?.board.revision ?? added.board.revision;
+  taskScript = ["正在处理中", {}, "任务已全部完成"];
+  const before = lines.length;
+  ws.send(JSON.stringify({ type: "task-edit", sessionFile: file, requestId: "start", revision: latestRevision, edit: { list: "project", change: { kind: "start" } } }));
+  const started = await waitFrame(frame => frame.type === "task-result" && frame.requestId === "start");
+  assert.ifError(started.error);
+  const done = await waitLine(line => line.reply === "任务已全部完成");
+  await sleep(700);
+  const fresh = lines.slice(before).filter(line => typeof line.at === "number");
+  assert.equal(fresh.length, 1, "only the final stop produces a completion line");
+  assert.equal(done.title, "第一次提问");
+  assert.equal(fresh[0], done);
+  assert.ok(!fresh.some(line => line.reply.includes("正在处理中")), "continuing task rounds do not notify");
+  console.log("PASS task-mode continuation rounds do not notify; finished run notifies once");
 } finally {
   abort.abort();
   if (ws) ws.close();

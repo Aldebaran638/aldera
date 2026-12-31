@@ -7,8 +7,9 @@
 // and TerminalControls (terminal.open/execute/read/write/close on top of
 // PersistentTerminals) so behavior is identical to the TUI. Only the display
 // layer differs.
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { interrupted, TerminalLink } from "./terminal-link.mts";
 import { targetsHost } from "../platform/host-guard.mts";
@@ -30,9 +31,29 @@ import {
 import { MobileUIContext, type UiSend } from "./ui-bridge.mts";
 
 // Sessions whose current lost-terminal episode already warned. Keyed by session file at
-// process scope: collaboration objects are rebuilt on every session open, so an instance
-// flag would re-warn on each visit. Entries clear when a session's link verifies again.
+// process and disk scope: collaboration objects are rebuilt on every session open and a
+// worker restart must not re-warn the same episode. Entries clear when a link verifies again.
 const lostEpisodeNotified = new Set<string>();
+let lostNoticesLoaded = false;
+const lostNoticesFile = () => join(os.homedir(), ".pi-mobile", "terminal-lost-notices.json");
+
+function loadLostNotices() {
+	if (lostNoticesLoaded) return;
+	lostNoticesLoaded = true;
+	try {
+		const raw: unknown = JSON.parse(fs.readFileSync(lostNoticesFile(), "utf8"));
+		if (Array.isArray(raw)) for (const item of raw) if (typeof item === "string") lostEpisodeNotified.add(item);
+	} catch { /* first run or unreadable: start empty */ }
+}
+
+function saveLostNotices() {
+	const file = lostNoticesFile();
+	try {
+		fs.mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+		fs.writeFileSync(`${file}.tmp`, JSON.stringify([...lostEpisodeNotified]), { mode: 0o600 });
+		fs.renameSync(`${file}.tmp`, file);
+	} catch { /* a warning must never fail because its bookkeeping could not be saved */ }
+}
 import { taskDraftAction } from "./plan-draft.mts";
 import { promptText, promptTexts } from "../prompts/prompt-runtime.mts";
 import { createTrace, type Trace } from "../sessions/session-events.mts";
@@ -742,21 +763,27 @@ export class MobileCollaboration {
 
 	get terminalLost() { return this.link?.lost ?? false; }
 
-	/** One lost-terminal warning per loss episode per process: reopening the session must not repeat it. Returns true only for the first caller. */
+	/** One lost-terminal warning per loss episode per session (also across worker restarts): reopening must not repeat it. Returns true only for the first caller. */
 	consumeTerminalLostNotice(): boolean {
 		const key = this.session?.sessionFile;
-		if (!this.terminalLost) { if (key) lostEpisodeNotified.delete(key); return false; }
-		if (!key || lostEpisodeNotified.has(key)) return false;
+		if (!this.terminalLost) { if (key) { loadLostNotices(); if (lostEpisodeNotified.delete(key)) saveLostNotices(); } return false; }
+		if (!key) return false;
+		loadLostNotices();
+		if (lostEpisodeNotified.has(key)) return false;
 		lostEpisodeNotified.add(key);
+		saveLostNotices();
 		return true;
 	}
 
 	private notifyTerminalLost() {
 		const key = this.session?.sessionFile;
-		if (!this.terminalLost) { if (key) lostEpisodeNotified.delete(key); return; }
+		if (!this.terminalLost) { if (key) { loadLostNotices(); if (lostEpisodeNotified.delete(key)) saveLostNotices(); } return; }
 		// No phone is viewing this session, so nobody received the warning: keep it for the next open instead of burning the one notice.
-		if (!key || lostEpisodeNotified.has(key) || this.hasViewer?.() === false) return;
+		if (!key || this.hasViewer?.() === false) return;
+		loadLostNotices();
+		if (lostEpisodeNotified.has(key)) return;
 		lostEpisodeNotified.add(key);
+		saveLostNotices();
 		this.ui.notify(interrupted, "error");
 	}
 
