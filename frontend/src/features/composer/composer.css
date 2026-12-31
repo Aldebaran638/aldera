@@ -22,6 +22,7 @@
 .composer { flex: none; background: var(--surface-0); position: relative; padding-bottom: var(--safe-b); animation: composer-in var(--dur-enter) var(--ease-out-soft) backwards; }
 .composer-inner { position: relative; padding-inline: var(--sp-3); }
 .composer-main,.composer-adv,.composer-tools { display: flex; align-items: center; min-width: 0; }
+.composer-tools { flex-wrap: nowrap; }
 /* 高级操作行（刷新/压缩/转向/排队）：整行从 0 高度长出来，消失时缩回去再卸载 */
 @keyframes adv-in { from { max-height: 0; opacity: 0; transform: translateY(8px); } to { max-height: 44px; opacity: 1; transform: none; } }
 @keyframes adv-out { from { max-height: 44px; opacity: 1; transform: none; } to { max-height: 0; opacity: 0; transform: translateY(8px); } }

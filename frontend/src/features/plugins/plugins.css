@@ -47,8 +47,9 @@
 .plugin-warning { display: grid; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--radius); background: var(--tone-warn-bg); color: var(--yellow); font-size: .82rem; overflow-wrap: anywhere; }
 .plugin-warning p { margin: 0; }
 /* Narrow composer keeps mode controls plus one explicit expand button; plugin entries live in that menu, attachments stay attachments-only. */
+.plugin-wide-only { display: contents; }
 .plugin-narrow-only { display: none; }
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .plugin-wide-only { display: none; }
   .plugin-narrow-only { display: contents; }
 }
