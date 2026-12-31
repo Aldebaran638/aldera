@@ -118,6 +118,8 @@ window.PiThemeEngine.register({
 | `compactBusy` | `#btn-compact.busy` | 压缩上下文进行中动效 |
 | `sendReady` | `#btn-send.ready` | 输入框有内容可发送时的发送图标动效 |
 
+> 默认主题（`deep-blue`）的 `#chat-fab` 使用 AlderaMark 三态光流（空闲 `space` / 加载 `loading` / 思考 `thinking` / 工具 `tool`），不再渲染 π 图标；`fabIdle`~`fabTool`、`fabClick` 与 `piMotion` 作用于切到自定义主题（或提供自己 `icons.pi` 的主题）时的 π 图标。
+
 ### 4. `π` 物理阻尼引擎钩子（`piMotion`）
 
 除 CSS 动效外，插件可直接接管 `π` 的 rAF 指数阻尼运动引擎：
