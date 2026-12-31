@@ -130,7 +130,7 @@
 .dialog-form { display: grid; gap: var(--sp-2); }
 .menu-pop .menu-group { display: grid; min-width: 0; }
 .menu-group + .menu-group { border-top: 1px solid var(--border); padding-top: var(--sp-2); }
-.menu-line { display: flex; align-items: center; gap: var(--sp-3); border: 0; background: none; min-height: max(44px,var(--touch-target)); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm); text-align: left; font-size: .94rem; min-width: 0; }
+.menu-line.ui-btn { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-3); border: 0; background: none; min-height: max(44px,var(--touch-target)); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm); text-align: left; font-size: .94rem; min-width: 0; }
 .menu-line .ic { color: var(--muted); }
 .menu-line span { flex: none; }
 .menu-line small { margin-left: auto; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

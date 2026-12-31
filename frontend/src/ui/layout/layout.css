@@ -40,7 +40,7 @@
 .sidebar-body .row-list { gap: 2px; }
 .sidebar-section { display: grid; gap: var(--sp-1); min-width: 0; }
 .sidebar-section-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2) 0; color: var(--muted); font-size: .74rem; font-weight: 700; letter-spacing: .04em; }
-.sidebar-section-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-1); padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+.sidebar-section-toggle.ui-btn { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-1); padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
 .sidebar-section-toggle > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-caret { flex: none; transition: transform var(--dur-micro) var(--ease-std); }
 .sidebar-section.open .sidebar-caret { transform: rotate(90deg); }
