@@ -1,9 +1,9 @@
 // 实验室固定顶栏与底栏：顶栏放渠道浮层、三段分区、占用与主题；底栏放实时状态与检查/保存/试跑。
 import {useRef, useState} from "react";
-import {Button} from "../../components/common/Controls";
-import {Icon} from "../../components/common/Icon";
-import {Popover} from "../../components/overlays/Popover";
-import {StatusDot, type StatusTone} from "../../components/common/Status";
+import {Button} from "../../ui/common/Controls";
+import {Icon} from "../../ui/common/Icon";
+import {Popover} from "../../ui/overlays/Popover";
+import {StatusDot, type StatusTone} from "../../ui/common/Status";
 import type {LabTrialPlan} from "../../domain/labTrial";
 import {fmtBytes} from "./shared";
 

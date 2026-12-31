@@ -2,7 +2,7 @@
 // 快照、向上分页、水合得来的历史条目不带，因此刷新与切会话不会满屏重播入场动画。
 import {cleanup,render} from "@testing-library/react";
 import {afterEach,expect,test} from "vitest";
-import {MessageList} from "../src/components/chat/MessageList";
+import {MessageList} from "../src/features/chat/MessageList";
 import {chatReducer} from "../src/domain/chatReducer";
 import {projectFlow,type FlowNode} from "../src/domain/projectFlow";
 import {emptyChat,type Chat} from "../src/domain/chatModel";

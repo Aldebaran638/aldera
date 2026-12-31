@@ -3,7 +3,7 @@ import {cleanup,render} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
 
 const mounts=vi.hoisted(()=>({list:[]as string[]}));
-vi.mock("../src/components/chat/ChatFlow",()=>({ChatFlow:({sessionFile}:{sessionFile:string})=>{
+vi.mock("../src/features/chat/ChatFlow",()=>({ChatFlow:({sessionFile}:{sessionFile:string})=>{
   mounts.list.push(sessionFile);
   return <div data-testid="flow">{sessionFile}</div>;
 }}));

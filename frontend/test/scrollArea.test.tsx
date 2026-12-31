@@ -1,6 +1,6 @@
 import {cleanup,fireEvent,render} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
-import {ScrollArea} from "../src/components/layout/ScrollArea";
+import {ScrollArea} from "../src/ui/layout/ScrollArea";
 import {captureRouteScroll,restoreRouteScroll} from "../src/store/routeSnapshot";
 
 afterEach(cleanup);

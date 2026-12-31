@@ -6,13 +6,13 @@ import type {RequestSnapshot,SessionRequestsView,SessionTraceView,TimelineStep} 
 import {api,navigate} from "../store/runtime";
 import {useChatStore} from "../store/stores";
 import {useRequest} from "../hooks/useRequest";
-import {Disclosure} from "../components/common/Disclosure";
+import {Disclosure} from "../ui/common/Disclosure";
 import "./screens.css";
 import "./requestTrace.css";
-import {Button} from "../components/common/Controls";
-import {FormField} from "../components/common/FormField";
-import {StatusDot} from "../components/common/Status";
-import {PageInfo} from "../components/common/PageInfo";
+import {Button} from "../ui/common/Controls";
+import {FormField} from "../ui/common/FormField";
+import {StatusDot} from "../ui/common/Status";
+import {PageInfo} from "../ui/common/PageInfo";
 
 const KIND_LABEL:Record<RequestSnapshot["kind"],string>={"preview":"预览","pre-send":"发送前","sent":"已发出"};
 // A part is either a whole payload slice (messages/tools/params) or a system-prompt source (system:<name>).

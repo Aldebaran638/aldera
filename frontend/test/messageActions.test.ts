@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import path from "node:path";
 import {expect,test} from "vitest";
 
-const css=readFileSync(path.resolve(process.cwd(),"src/components/chat/chat.css"),"utf8");
+const css=readFileSync(path.resolve(process.cwd(),"src/features/chat/chat.css"),"utf8");
 
 test("assistant-bubble 的 msg-tools 独占一行",()=>{
   const rule=/\.assistant-bubble\s+\.msg-tools\s*\{([^}]*)\}/.exec(css)?.[1]??"";

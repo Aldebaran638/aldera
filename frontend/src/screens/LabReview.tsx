@@ -1,11 +1,11 @@
 // 逐件盲评：统一 ModalSheet 承载匿名作品预览、三档判断与整批揭晓，首轮评价揭晓后锁定。
 import {useEffect, useRef, useState} from "react";
-import {Switch} from "../components/common/Atoms";
-import {Button} from "../components/common/Controls";
-import {Icon} from "../components/common/Icon";
-import {StatusDot, type StatusTone} from "../components/common/Status";
-import {ModalSheet} from "../components/overlays/ModalSheet";
-import {BackButton} from "../components/overlays/BackButton";
+import {Switch} from "../ui/common/Atoms";
+import {Button} from "../ui/common/Controls";
+import {Icon} from "../ui/common/Icon";
+import {StatusDot, type StatusTone} from "../ui/common/Status";
+import {ModalSheet} from "../ui/overlays/ModalSheet";
+import {BackButton} from "../ui/overlays/BackButton";
 import type {LabReviewItem, LabReviewState} from "../domain/labReview";
 import {api, navigate} from "../store/runtime";
 import {useAuthStore} from "../store/stores";

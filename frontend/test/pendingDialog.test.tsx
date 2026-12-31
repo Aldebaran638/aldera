@@ -1,6 +1,6 @@
 import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
-import {PendingDialog} from "../src/components/pending/PendingDialog";
+import {PendingDialog} from "../src/features/pending/PendingDialog";
 import type {Dialog} from "../src/domain/protocol";
 import {useOverlayStore} from "../src/store/stores";
 

@@ -2,8 +2,8 @@
 // 取代旧 web/ 的 process-box-test（那套断言针对 app.js 的 DOM 生成逻辑）。
 import {cleanup,fireEvent,render,waitFor} from "@testing-library/react";
 import {afterEach,describe,expect,test,vi} from "vitest";
-import {MessageList} from "../src/components/chat/MessageList";
-import {ProcessBox} from "../src/components/chat/ProcessBox";
+import {MessageList} from "../src/features/chat/MessageList";
+import {ProcessBox} from "../src/features/chat/ProcessBox";
 import type {FlowNode} from "../src/domain/projectFlow";
 import {emptyChat,type Chat,type ChatItem} from "../src/domain/chatModel";
 import type {WirePart} from "../src/domain/protocol";

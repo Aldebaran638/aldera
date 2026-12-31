@@ -2,14 +2,14 @@
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react";
 import {useState} from "react";
 import {afterEach, describe, expect, test, vi} from "vitest";
-import {ModalSheet} from "../src/components/overlays/ModalSheet";
-import {ChoiceSheet} from "../src/components/overlays/ChoiceSheet";
-import {ConfirmSheet} from "../src/components/overlays/ConfirmSheet";
-import {Popover} from "../src/components/overlays/Popover";
-import {PullUpTray} from "../src/components/overlays/PullUpTray";
-import {Lightbox} from "../src/components/overlays/Lightbox";
-import {BackButton} from "../src/components/overlays/BackButton";
-import {backStackSize, consumePopState, handleBack, isSentinelPopInFlight, resetBackLayers, setBackRouteHandler, takeSentinelReuse} from "../src/components/overlays/backStack";
+import {ModalSheet} from "../src/ui/overlays/ModalSheet";
+import {ChoiceSheet} from "../src/ui/overlays/ChoiceSheet";
+import {ConfirmSheet} from "../src/ui/overlays/ConfirmSheet";
+import {Popover} from "../src/ui/overlays/Popover";
+import {PullUpTray} from "../src/ui/overlays/PullUpTray";
+import {Lightbox} from "../src/ui/overlays/Lightbox";
+import {BackButton} from "../src/ui/overlays/BackButton";
+import {backStackSize, consumePopState, handleBack, isSentinelPopInFlight, resetBackLayers, setBackRouteHandler, takeSentinelReuse} from "../src/ui/overlays/backStack";
 import {captureRouteScroll, restoreRouteScroll, useRouteState} from "../src/store/routeSnapshot";
 
 afterEach(() => {

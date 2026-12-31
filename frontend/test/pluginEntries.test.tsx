@@ -7,8 +7,8 @@ vi.mock("../src/store/runtime",()=>({
   api:{pluginPage:vi.fn(async()=>({title:"Clock settings",html:"<p>hello</p>"}))},
   send:vi.fn(),navigate:vi.fn(),
 }));
-const {PluginEntriesProvider,PluginSlot}=await import("../src/components/plugins/PluginEntries");
-const {SessionInbox}=await import("../src/components/inbox/SessionInbox");
+const {PluginEntriesProvider,PluginSlot}=await import("../src/features/plugins/PluginEntries");
+const {SessionInbox}=await import("../src/features/inbox/SessionInbox");
 
 const entries:PluginEntry[]=[
   {plugin:"clock",entry:"page",title:"Clock 应用",slot:"apps"},

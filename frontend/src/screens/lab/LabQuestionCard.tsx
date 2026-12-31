@@ -1,13 +1,13 @@
 // 题库单题卡片：两层全宽 ExpandableCardRow、复选框、题面编辑与通用检查确认，操作收进 ⋮ 浮层。
 import {useRef, useState} from "react";
-import {Button} from "../../components/common/Controls";
-import {ExpandableCardRow} from "../../components/common/ExpandableCardRow";
-import {FormField} from "../../components/common/FormField";
-import {Icon} from "../../components/common/Icon";
-import {StatusBadge} from "../../components/common/Status";
-import {Switch} from "../../components/common/Atoms";
-import {TextArea} from "../../components/common/TextArea";
-import {Popover} from "../../components/overlays/Popover";
+import {Button} from "../../ui/common/Controls";
+import {ExpandableCardRow} from "../../ui/common/ExpandableCardRow";
+import {FormField} from "../../ui/common/FormField";
+import {Icon} from "../../ui/common/Icon";
+import {StatusBadge} from "../../ui/common/Status";
+import {Switch} from "../../ui/common/Atoms";
+import {TextArea} from "../../ui/common/TextArea";
+import {Popover} from "../../ui/overlays/Popover";
 import {labSamples} from "../../domain/labSamples";
 import {baseSample} from "./shared";
 

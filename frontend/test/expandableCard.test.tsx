@@ -2,8 +2,8 @@
 // 步骤带序号与进度、验收带勾选、变更记录默认单行折叠。
 import {cleanup, fireEvent, render, screen} from "@testing-library/react";
 import {afterEach, describe, expect, test, vi} from "vitest";
-import {ExpandableCardRow} from "../src/components/common/ExpandableCardRow";
-import {SectionBox, SectionChangeLog} from "../src/components/common/SectionBox";
+import {ExpandableCardRow} from "../src/ui/common/ExpandableCardRow";
+import {SectionBox, SectionChangeLog} from "../src/ui/common/SectionBox";
 
 afterEach(cleanup);
 

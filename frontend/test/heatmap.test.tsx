@@ -1,6 +1,6 @@
 import {cleanup,render,screen} from "@testing-library/react";
 import {afterEach,describe,expect,test,vi} from "vitest";
-import Heatmap,{buildRecords,buildYear} from "../src/components/usage/Heatmap";
+import Heatmap,{buildRecords,buildYear} from "../src/features/usage/Heatmap";
 import type {UsageDay} from "../src/domain/apps";
 
 const pad=(n:number)=>String(n).padStart(2,"0");

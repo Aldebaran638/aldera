@@ -14,7 +14,7 @@ vi.mock("../src/store/runtime",()=>({
   authenticate:vi.fn(),
 }));
 
-const {SessionList}=await import("../src/components/navigation/SessionList");
+const {SessionList}=await import("../src/features/navigation/SessionList");
 
 afterEach(()=>{cleanup();vi.clearAllMocks();useNavigationStore.setState({statuses:{}});});
 

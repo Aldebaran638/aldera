@@ -1,14 +1,14 @@
 // 通用浮窗壳的行为契约：关闭规矩、退场标记与结构。这里只测壳，不带任何业务。
 import {cleanup, fireEvent, render, screen, act} from "@testing-library/react";
 import {afterEach, expect, test, vi} from "vitest";
-import {Popover} from "../src/components/overlays/Popover";
-import {PullUpTray} from "../src/components/overlays/PullUpTray";
-import {ModalSheet} from "../src/components/overlays/ModalSheet";
-import {InlineBannerSheet} from "../src/components/overlays/InlineBannerSheet";
-import {Lightbox} from "../src/components/overlays/Lightbox";
-import {Toast} from "../src/components/overlays/Toast";
-import {ChoiceSheet} from "../src/components/overlays/ChoiceSheet";
-import {DateSheet} from "../src/components/overlays/DateSheet";
+import {Popover} from "../src/ui/overlays/Popover";
+import {PullUpTray} from "../src/ui/overlays/PullUpTray";
+import {ModalSheet} from "../src/ui/overlays/ModalSheet";
+import {InlineBannerSheet} from "../src/ui/overlays/InlineBannerSheet";
+import {Lightbox} from "../src/ui/overlays/Lightbox";
+import {Toast} from "../src/ui/overlays/Toast";
+import {ChoiceSheet} from "../src/ui/overlays/ChoiceSheet";
+import {DateSheet} from "../src/ui/overlays/DateSheet";
 
 afterEach(()=>cleanup());
 

@@ -73,9 +73,13 @@ flex 子项默认 `flex: none`，长名字会直接顶出容器被裁掉。
 否则一次点击先被 pointerdown 关掉、再被 click 打开，表现为"点第二下又重展开一次"。
 实测判据：连点三次，挂载次数应为 2（开→关→开），不是 3。
 
-## 10. 底座是门禁，不是建议
+## 10. 目录分层：底座层与业务层
 
-`common/`、`layout/`、`overlays/` 抽出来之后就不能再被绕开：新代码手写 `<header className="topbar">`、
+`frontend/src/ui/`（`common/`、`layout/`、`overlays/`）是稳定沉淀底座层，非必要不动，保持零业务依赖（不 import `store`、`transport`、`features`、`screens`）。新业务面板和功能组件一律建在 `frontend/src/features/` 下，只向下消费 `ui/`；页面路由在 `screens/`。架构门禁按路径前缀判定（`ui/**` 为底座，`features/**` 与 `screens/**` 为业务代码），新增目录自动受检。
+
+## 11. 底座是门禁，不是建议
+
+`ui/common/`、`ui/layout/`、`ui/overlays/` 抽出来之后就不能再被绕开：新代码手写 `<header className="topbar">`、
 `<button className="icon-btn">`、`className="overlay|pull-tray|menu-pop|toast"`、自己挂 `theme-backdrop`，
 或者在业务 CSS 里裸写 `z-index: 99`、`position: fixed` + `inset: 0`、硬编码 `#hex`/`rgba()`，都会让
 `frontend/test/uiArchitecture.test.ts` 失败。

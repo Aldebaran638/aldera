@@ -1,22 +1,22 @@
 import {Fragment,useEffect,useRef,useState,type FormEvent} from "react";
 import {navigate,send} from "../store/runtime";
 import {useChatStore,useNavigationStore,useOverlayStore} from "../store/stores";
-import {QuestionBar,SessionInbox} from "../components/inbox/SessionInbox";
-import {usePluginEntries} from "../components/plugins/PluginEntries";
+import {QuestionBar,SessionInbox} from "../features/inbox/SessionInbox";
+import {usePluginEntries} from "../features/plugins/PluginEntries";
 import {useAnimatedClose} from "../hooks/useAnimatedClose";
-import {TerminalPanel} from "../components/terminal/TerminalPanel";
-import {Appearance,NavToggle} from "../components/navigation/AppChrome";
-import {ChatFlow} from "../components/chat/ChatFlow";
-import {TaskModeBar} from "../components/chat/TaskModeBar";
-import {Composer} from "../components/composer/Composer";
-import {PendingDialog} from "../components/pending/PendingDialog";
-import {TaskPanel} from "../components/tasks/TaskPanel";
-import {SessionMenu} from "../components/menus/SessionMenu";
-import {Icon} from "../components/common/Icon";
-import {IconButton} from "../components/common/IconButton";
-import {PageHeader} from "../components/layout/PageHeader";
-import {useBackLayer} from "../components/overlays/useBackLayer";
-import {BackButton} from "../components/overlays/BackButton";
+import {TerminalPanel} from "../features/terminal/TerminalPanel";
+import {Appearance,NavToggle} from "../features/navigation/AppChrome";
+import {ChatFlow} from "../features/chat/ChatFlow";
+import {TaskModeBar} from "../features/chat/TaskModeBar";
+import {Composer} from "../features/composer/Composer";
+import {PendingDialog} from "../features/pending/PendingDialog";
+import {TaskPanel} from "../features/tasks/TaskPanel";
+import {SessionMenu} from "../features/menus/SessionMenu";
+import {Icon} from "../ui/common/Icon";
+import {IconButton} from "../ui/common/IconButton";
+import {PageHeader} from "../ui/layout/PageHeader";
+import {useBackLayer} from "../ui/overlays/useBackLayer";
+import {BackButton} from "../ui/overlays/BackButton";
 
 export function ChatScreen({sessionFile}:{sessionFile:string}){
   const session=useChatStore(s=>s.session);

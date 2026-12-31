@@ -1,6 +1,6 @@
 import {cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
-import {PluginSandbox} from "../src/components/plugins/PluginSandbox";
+import {PluginSandbox} from "../src/features/plugins/PluginSandbox";
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 

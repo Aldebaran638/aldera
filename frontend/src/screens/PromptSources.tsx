@@ -2,19 +2,19 @@
 import {useCallback,useMemo,useState} from "react";
 import type {PromptSource as Source} from "../domain/apps";
 import {useRequest} from "../hooks/useRequest";
-import {CollapsePanel} from "../components/common/Collapse";
-import {Disclosure} from "../components/common/Disclosure";
+import {CollapsePanel} from "../ui/common/Collapse";
+import {Disclosure} from "../ui/common/Disclosure";
 import {api} from "../store/runtime";
 import {useRouteState} from "../store/routeSnapshot";
 import {notify} from "../store/stores";
 import {useChatStore,useNavigationStore} from "../store/stores";
 import Tools from "./Tools";
 import "./screens.css";
-import {Button,Input} from "../components/common/Controls";
-import {DocumentEditor} from "../components/common/DocumentEditor";
-import {FormField} from "../components/common/FormField";
-import {StatusDot} from "../components/common/Status";
-import {PageInfo} from "../components/common/PageInfo";
+import {Button,Input} from "../ui/common/Controls";
+import {DocumentEditor} from "../ui/common/DocumentEditor";
+import {FormField} from "../ui/common/FormField";
+import {StatusDot} from "../ui/common/Status";
+import {PageInfo} from "../ui/common/PageInfo";
 
 const LAYER_LABEL:Record<Source["layer"],string>={"system":"系统正文",tools:"工具声明",messages:"额外消息"};
 const SCOPE_LABEL:Record<string,string>={"pi":"Pi","global":"全局","project":"项目","session":"会话","mode":"模式"};

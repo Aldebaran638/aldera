@@ -3,7 +3,7 @@ import {describe,expect,it,vi} from "vitest";
 
 vi.mock("../src/store/runtime",()=>({send:vi.fn(()=>true),api:{fileUrl:()=>""}}));
 
-const {clampLevel,permittedLevels}=await import("../src/components/composer/ThinkPicker");
+const {clampLevel,permittedLevels}=await import("../src/features/composer/ThinkPicker");
 
 describe("permittedLevels", () => {
   it("模型未知（还没加载）时给默认档位，不因为缺字段就当成不能思考", () => {

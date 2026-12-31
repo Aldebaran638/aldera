@@ -1,8 +1,8 @@
 // 最小真实试跑条与二次确认：展示实际会用的目标、模型与预算，未确认不发请求。
-import {Button} from "../components/common/Controls";
-import {Icon} from "../components/common/Icon";
-import {StatusBadge, StatusDot, type StatusTone} from "../components/common/Status";
-import {ConfirmSheet} from "../components/overlays/ConfirmSheet";
+import {Button} from "../ui/common/Controls";
+import {Icon} from "../ui/common/Icon";
+import {StatusBadge, StatusDot, type StatusTone} from "../ui/common/Status";
+import {ConfirmSheet} from "../ui/overlays/ConfirmSheet";
 import type {LabTrialLastRun, LabTrialPlan, LabTrialState} from "../domain/labTrial";
 import {fmtTokens} from "./lab/shared";
 

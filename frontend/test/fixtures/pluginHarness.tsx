@@ -1,7 +1,7 @@
 // Isolated browser harness for PluginSandbox; it exposes no host services or session data.
 import {createRoot} from "react-dom/client";
 import {useState} from "react";
-import {PluginSandbox} from "../../src/components/plugins/PluginSandbox";
+import {PluginSandbox} from "../../src/features/plugins/PluginSandbox";
 
 function harnessPage(){
   const json=(value:unknown)=>JSON.stringify(value);

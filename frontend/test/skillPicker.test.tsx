@@ -16,7 +16,7 @@ vi.mock("../src/store/runtime",()=>({
   api:{fileUrl:()=>"",sessionTools:async()=>({skills:{skills:state.skills,diagnostics:[],disabled:[],metadataOnly:true}})},
 }));
 
-const {Composer}=await import("../src/components/composer/Composer");
+const {Composer}=await import("../src/features/composer/Composer");
 const {setDraft,useAuthStore,useChatStore,useComposerStore}=await import("../src/store/stores");
 
 const file="/tmp/s.jsonl";

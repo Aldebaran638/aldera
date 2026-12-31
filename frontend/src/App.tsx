@@ -1,25 +1,25 @@
 import {AppLinks,AppPage,useApplications} from "./screens/Applications";
 import {useState} from "react";
-import {AppChrome,Appearance,NavToggle,ShellNav} from "./components/navigation/AppChrome";
-import {ImageLightbox} from "./components/media/ImageLightbox";
-import {MarkdownSession} from "./components/chat/MarkdownSession";
-import {SessionMenu} from "./components/menus/SessionMenu";
-import {BackButton} from "./components/overlays/BackButton";
+import {AppChrome,Appearance,NavToggle,ShellNav} from "./features/navigation/AppChrome";
+import {ImageLightbox} from "./features/media/ImageLightbox";
+import {MarkdownSession} from "./features/chat/MarkdownSession";
+import {SessionMenu} from "./features/menus/SessionMenu";
+import {BackButton} from "./ui/overlays/BackButton";
 import {BrowseScreen,HomeScreen,PortsScreen,SessionsScreen,TokenScreen} from "./screens/NavigationScreens";
 import {ChatScreen} from "./screens/ChatScreen";
 import {SettingsScreen} from "./screens/SettingsScreen";
 import SessionSkills from "./screens/SessionSkills";
 import Plugins from "./screens/Plugins";
-import {PluginEntriesProvider} from "./components/plugins/PluginEntries";
+import {PluginEntriesProvider} from "./features/plugins/PluginEntries";
 import LabReview from "./screens/LabReview";
 import LabReport from "./screens/LabReport";
 import Ideas from "./screens/Ideas";
 import {navigate} from "./store/runtime";
 import {useAuthStore,useChatStore,useNavigationStore,useOverlayStore} from "./store/stores";
-import {Icon} from "./components/common/Icon";
-import {IconButton} from "./components/common/IconButton";
+import {Icon} from "./ui/common/Icon";
+import {IconButton} from "./ui/common/IconButton";
 import {isNativePageScreen} from "./native/registry";
-import "./components/overlays/overlays.css";
+import "./ui/overlays/overlays.css";
 
 export function App() {
   const auth=useAuthStore(s=>s.token),route=useNavigationStore(s=>s.route);

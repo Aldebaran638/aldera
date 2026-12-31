@@ -8,7 +8,7 @@ import {reportViewing,type AndroidWindow} from "../transport/androidBridge";
 import {createWsClient} from "../transport/wsClient";
 import {isContainerCwd} from "../domain/container";
 import {captureRouteScroll,restoreRouteScroll} from "./routeSnapshot";
-import {consumePopState,isSentinelPopInFlight,resetBackLayers,setBackRouteHandler,takeSentinelReuse} from "../components/overlays/backStack";
+import {consumePopState,isSentinelPopInFlight,resetBackLayers,setBackRouteHandler,takeSentinelReuse} from "../ui/overlays/backStack";
 import {receive,updateChat} from "./receive";
 import {clearDraft,notify,readDraft,resetSessionOverlay,useAuthStore,useChatStore,useNavigationStore,useOverlayStore} from "./stores";
 

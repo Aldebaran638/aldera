@@ -7,7 +7,7 @@ vi.mock("../src/store/runtime", () => ({
 	send: (message: unknown) => { sent.push(message); return true; },
 }));
 
-const { TaskModeBar } = await import("../src/components/chat/TaskModeBar");
+const { TaskModeBar } = await import("../src/features/chat/TaskModeBar");
 
 const board = (mode: string) => ({
 	revision: "r1", mode, plan: undefined, run: undefined, project: [],

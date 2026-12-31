@@ -5,7 +5,7 @@ import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 const sent:unknown[]=[];
 vi.mock("../src/store/runtime",()=>({send:(message:unknown)=>{sent.push(message);return true;},api:{fileUrl:()=>""}}));
 
-const {ModelPicker}=await import("../src/components/composer/ModelPicker");
+const {ModelPicker}=await import("../src/features/composer/ModelPicker");
 const {useChatStore}=await import("../src/store/stores");
 const {DEFAULT_THEME}=await import("../src/theme/defaultTheme");
 

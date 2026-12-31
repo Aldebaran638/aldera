@@ -3,10 +3,10 @@
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import {useState} from "react";
 import {afterEach, describe, expect, test, vi} from "vitest";
-import {DocumentEditor} from "../src/components/common/DocumentEditor";
-import {DocumentViewer} from "../src/components/common/DocumentViewer";
-import {FormField} from "../src/components/common/FormField";
-import {TextArea} from "../src/components/common/TextArea";
+import {DocumentEditor} from "../src/ui/common/DocumentEditor";
+import {DocumentViewer} from "../src/ui/common/DocumentViewer";
+import {FormField} from "../src/ui/common/FormField";
+import {TextArea} from "../src/ui/common/TextArea";
 
 afterEach(() => {
   cleanup();

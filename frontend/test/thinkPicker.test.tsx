@@ -1,7 +1,7 @@
 // 思考强度调节盘：点击刻度真的发出档位，且只显示当前模型支持的档。
 import {cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
-import {ThinkPicker,clampLevel,permittedLevels} from "../src/components/composer/ThinkPicker";
+import {ThinkPicker,clampLevel,permittedLevels} from "../src/features/composer/ThinkPicker";
 import {send} from "../src/store/runtime";
 
 vi.mock("../src/store/runtime",()=>({send:vi.fn(()=>true)}));

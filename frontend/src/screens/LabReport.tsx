@@ -1,11 +1,11 @@
 // 报告体（Lab 报告 tab 与独立 #/lab-report 共用）：批次切换、可点 KPI、结果分类与折叠调用明细。
 import {useEffect, useMemo, useState} from "react";
-import {CollapsePanel} from "../components/common/Collapse";
-import {Button} from "../components/common/Controls";
-import {Icon} from "../components/common/Icon";
-import {StatusBadge, StatusDot} from "../components/common/Status";
-import {BackButton} from "../components/overlays/BackButton";
-import {PageStage} from "../components/layout/PageStage";
+import {CollapsePanel} from "../ui/common/Collapse";
+import {Button} from "../ui/common/Controls";
+import {Icon} from "../ui/common/Icon";
+import {StatusBadge, StatusDot} from "../ui/common/Status";
+import {BackButton} from "../ui/overlays/BackButton";
+import {PageStage} from "../ui/layout/PageStage";
 import type {LabBatch, LabBatchActionState} from "../domain/apps";
 import type {LabOutcome, LabReportState} from "../domain/labReport";
 import {api, navigate} from "../store/runtime";

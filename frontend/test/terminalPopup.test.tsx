@@ -5,7 +5,7 @@ import {afterEach,describe,expect,test,vi} from "vitest";
 const sent:unknown[]=[];
 vi.mock("../src/store/runtime",()=>({send:(message:unknown)=>{sent.push(message);return true;},navigate:()=>{},refreshSession:()=>{}}));
 
-const {TerminalPopup}=await import("../src/components/composer/TerminalPopup");
+const {TerminalPopup}=await import("../src/features/composer/TerminalPopup");
 const {useOverlayStore}=await import("../src/store/stores");
 
 afterEach(()=>{cleanup();sent.length=0;});

@@ -5,12 +5,12 @@ import type {SessionToolsView} from "../domain/apps";
 import {api} from "../store/runtime";
 import {notify,useChatStore} from "../store/stores";
 import {useRequest} from "../hooks/useRequest";
-import {PageStage} from "../components/layout/PageStage";
+import {PageStage} from "../ui/layout/PageStage";
 import "./screens.css";
-import {Button} from "../components/common/Controls";
-import {DocumentEditor} from "../components/common/DocumentEditor";
-import {StatusBadge,StatusDot} from "../components/common/Status";
-import {PageInfo} from "../components/common/PageInfo";
+import {Button} from "../ui/common/Controls";
+import {DocumentEditor} from "../ui/common/DocumentEditor";
+import {StatusBadge,StatusDot} from "../ui/common/Status";
+import {PageInfo} from "../ui/common/PageInfo";
 
 const SCOPE_LABEL:Record<string,string>={user:"个人",project:"项目",package:"扩展包",path:"外部"};
 

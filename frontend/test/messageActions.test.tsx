@@ -5,7 +5,7 @@ import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 const sent:unknown[]=[];
 vi.mock("../src/store/runtime",()=>({send:(message:unknown)=>{sent.push(message);return true;},api:{fileUrl:()=>""}}));
 
-const {MessageActions}=await import("../src/components/chat/MessageActions");
+const {MessageActions}=await import("../src/features/chat/MessageActions");
 const {useAuthStore,useChatStore,useOverlayStore}=await import("../src/store/stores");
 
 const session={open:true,sessionTitle:"t",streaming:false,compacting:false,model:{provider:"qwen",id:"m",name:"某模型"},permissionMode:"ask" as const,contextUsage:null,drift:false};

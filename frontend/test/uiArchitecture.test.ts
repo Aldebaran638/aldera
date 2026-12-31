@@ -1,4 +1,4 @@
-// 前端架构门禁：底座（common/layout/overlays）必须保持纯净且单向依赖，
+// 前端架构门禁：底座（ui/common、ui/layout、ui/overlays）必须保持纯净且单向依赖，
 // 业务页面不得绕开底座私造顶栏、图标按钮、浮窗壳、背景幕布，业务 CSS 不得私搭全屏遮罩、
 // 裸写 z-index 或硬编码色值。纯 fs 静态扫描，不依赖 DOM，跑一次不到 1 秒。
 import {existsSync, readFileSync, readdirSync, statSync} from "node:fs";
@@ -6,14 +6,14 @@ import path from "node:path";
 import {describe, expect, test} from "vitest";
 import {DEFAULT_THEME} from "../src/theme/defaultTheme";
 
-// vitest 从 frontend/ 目录运行；找不到 src/components 就说明跑错地方了，直接报出来而不是空扫描通过。
+// vitest 从 frontend/ 目录运行；找不到 src/ui 就说明跑错地方了，直接报出来而不是空扫描通过。
 const SRC = path.resolve(process.cwd(), "src");
-if (!existsSync(path.join(SRC, "components"))) throw new Error(`找不到前端源码目录：${SRC}`);
+if (!existsSync(path.join(SRC, "ui"))) throw new Error(`找不到前端源码目录：${SRC}`);
 
-// 业务目录：这些之外的业务代码都属于"绕开底座"的嫌疑区
-const BUSINESS = ["chat", "composer", "tasks", "ideas", "terminal", "menus", "inbox", "media", "pending", "usage"];
-// overlays/ 只许依赖 react 与自己的样式
-const OVERLAYS_FORBIDDEN = ["store", "domain", "transport", "screens", ...BUSINESS];
+// 业务代码按路径前缀判定：features/** 与 screens/** 一律受检，新增功能模块自动覆盖，不再靠手写名单。
+// ui/overlays 只许依赖 react 与自己的样式；ui/ 其余两层禁止依赖 store/transport/features/screens。
+const OVERLAYS_FORBIDDEN = ["store", "domain", "transport", "features", "screens"];
+const BASE_FORBIDDEN = ["store", "transport", "features", "screens"];
 // 底座里允许保留的历史业务依赖（只减不增，新增文件不要往这里加）
 // 底座三层（common / layout / overlays）已经清零业务依赖：这里保持空对象，新增例外就是倒退。
 const BASE_IMPORT_ALLOWLIST: Record<string, string[]> = {};
@@ -45,19 +45,19 @@ const LEGACY_ALLOWLIST: Record<string, number> = {
 };
 
 const HINTS: Record<Rule, string> = {
-	"overlays-import": "overlays/ 只放通用浮窗壳，业务逻辑请移到对应业务目录",
-	"base-import": "common/ 与 layout/ 不得反向依赖业务目录；新文件请保持零业务依赖",
-	"native-topbar": "改用 layout/PageHeader",
-	"native-icon-button": "改用 common/IconButton",
-	"native-overlay-shell": "改用 overlays/ 对应的壳（PullUpTray / Popover / ModalSheet / InlineBannerSheet / Lightbox / Toast）",
-	"backdrop-owned": "背景幕布只允许出现在 layout/PageBackdrop.tsx",
+	"overlays-import": "ui/overlays/ 只放通用浮窗壳，业务逻辑请移到对应业务目录",
+	"base-import": "ui/common 与 ui/layout 不得反向依赖业务目录；新文件请保持零业务依赖",
+	"native-topbar": "改用 ui/layout/PageHeader",
+	"native-icon-button": "改用 ui/common/IconButton",
+	"native-overlay-shell": "改用 ui/overlays/ 对应的壳（PullUpTray / Popover / ModalSheet / InlineBannerSheet / Lightbox / Toast）",
+	"backdrop-owned": "背景幕布只允许出现在 ui/layout/PageBackdrop.tsx",
 	"css-zindex": "改用 var(--z-*) 令牌",
 	"css-fullscreen-overlay": "全屏遮罩请用 overlays/ModalSheet 或 Lightbox，不要在业务 CSS 里私搭",
 	"css-hardcoded-color": "改用 var(--*) 颜色令牌",
 	"css-override-overlay-motion": "禁止在业务 CSS 里写 animation: none / transition: none 覆盖底座弹窗与浮层动效（reduced-motion 与聊天区除外）",
 	"native-control-in-screen": "非聊天业务页禁止直接裸写 <button> 或 <input>，请改用底座的 Button / Input",
-	"native-textarea": "业务代码禁止裸写 <textarea>，请改用 common/TextArea 或 common/DocumentEditor（仅 Composer.tsx 聊天主输入框例外）",
-	"unwrapped-form-control": "非聊天业务页的表单控件必须包在 common/FormField 里（搜索框、勾选框、单选框、文件框与隐藏输入除外）",
+	"native-textarea": "业务代码禁止裸写 <textarea>，请改用 ui/common/TextArea 或 ui/common/DocumentEditor（仅 Composer.tsx 聊天主输入框例外）",
+	"unwrapped-form-control": "非聊天业务页的表单控件必须包在 ui/common/FormField 里（搜索框、勾选框、单选框、文件框与隐藏输入除外）",
 	"custom-module-registry": "未登记的 CustomModule：只有特殊可视化/定制部件才允许使用，请先加入 APPROVED_CUSTOM_MODULES",
 };
 
@@ -73,23 +73,24 @@ const rel = (file: string) => path.relative(SRC, file).split(path.sep).join("/")
 const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
 const files = walk(SRC);
 const code = files.filter(file => file.endsWith(".tsx"));
+const codeAll = files.filter(file => file.endsWith(".tsx") || file.endsWith(".ts"));
 const css = files.filter(file => file.endsWith(".css"));
-const inDir = (file: string, dir: string) => rel(file).startsWith(`components/${dir}/`);
-const isBusinessCode = (file: string) => rel(file).startsWith("screens/") || BUSINESS.some(dir => inDir(file, dir));
-const isBusinessCss = (file: string) => rel(file).startsWith("screens/") || BUSINESS.some(dir => inDir(file, dir));
+const inDir = (file: string, dir: string) => rel(file).startsWith(`${dir}/`);
+const isBusinessCode = (file: string) => rel(file).startsWith("screens/") || rel(file).startsWith("features/");
+const isBusinessCss = isBusinessCode;
 
 function scanImports(file: string, violations: Violation[]){
 	const text = readFileSync(file, "utf8");
-	for (const match of text.matchAll(/from\s+"([^"]+)"/g)){
+	for (const match of text.matchAll(/from\s+["']([^"']+)["']/g)){
 		const target = match[1] ?? "";
+		if (!target.startsWith(".")) continue;
 		const segments = target.split("/");
-		const area = segments.includes("..") ? (target.match(/\.\.\/(?:\.\.\/)?([a-z]+)\//) ?? [])[1] : undefined;
-		const hit = (list: string[]) => list.some(dir => segments.includes(dir) || dir === area);
-		if (inDir(file, "overlays")){
+		const hit = (list: string[]) => list.some(dir => segments.includes(dir));
+		if (inDir(file, "ui/overlays")){
 			if (hit(OVERLAYS_FORBIDDEN)) violations.push({file: rel(file), line: lineAt(text, match.index ?? 0), text: target, rule: "overlays-import", hint: HINTS["overlays-import"]});
-		} else if (inDir(file, "common") || inDir(file, "layout")){
+		} else if (inDir(file, "ui/common") || inDir(file, "ui/layout")){
 			const allowed = BASE_IMPORT_ALLOWLIST[rel(file)] ?? [];
-			if (hit([...BUSINESS, "screens"]) && !hit(allowed)) violations.push({file: rel(file), line: lineAt(text, match.index ?? 0), text: target, rule: "base-import", hint: HINTS["base-import"]});
+			if (hit(BASE_FORBIDDEN) && !hit(allowed)) violations.push({file: rel(file), line: lineAt(text, match.index ?? 0), text: target, rule: "base-import", hint: HINTS["base-import"]});
 		}
 	}
 }
@@ -146,13 +147,16 @@ function scanJsx(file: string, violations: Violation[]){
 		push(match.index ?? 0, match[0], "native-overlay-shell");
 	}
 	for (const hit of menuShellHits(text)) push(hit.index, hit.text, "native-overlay-shell");
-	// 非聊天页不许裸写原生控件：一律走 common/Controls 的 Button / Input（聊天区冻结不动）。
-	if (rel(file).startsWith("screens/") && rel(file) !== "screens/ChatScreen.tsx"){
+	// 非聊天业务代码不许裸写原生控件：一律走 ui/common/Controls 的 Button / Input（聊天主链冻结不动）。
+	const controlled = (rel(file).startsWith("screens/") && rel(file) !== "screens/ChatScreen.tsx")
+		|| (rel(file).startsWith("features/") && !rel(file).startsWith("features/chat/") && !rel(file).startsWith("features/composer/"));
+	if (controlled){
 		for (const match of text.matchAll(/<(button|input)\b[^>]*>/g)) push(match.index ?? 0, match[0], "native-control-in-screen");
-		for (const hit of unwrappedFormControls(text)) push(hit.index, hit.text, "unwrapped-form-control");
+		// 表单字段壳仍只管页面层（screens）：features 组件内部的输入不强制 FormField 包裹。
+		if (rel(file).startsWith("screens/")) for (const hit of unwrappedFormControls(text)) push(hit.index, hit.text, "unwrapped-form-control");
 	}
 	// 除聊天主输入框外，业务代码不再裸写 textarea；长文本走 TextArea / DocumentEditor。
-	if (rel(file) !== "components/composer/Composer.tsx"){
+	if (rel(file) !== "features/composer/Composer.tsx"){
 		for (const hit of rawTextareaHits(text)) push(hit.index, hit.text, "native-textarea");
 	}
 	// 受控逃生舱必须登记，否则说明有人把整页或普通卡片塞进了 CustomModule。
@@ -166,7 +170,7 @@ function scanBackdrop(violations: Violation[]){
 	for (const file of files){
 		if (/\.(tsx|ts|css)$/.test(file) === false) continue;
 		// 组件本体在 PageBackdrop.tsx，它的样式表是 layout.css，两者是同一个来源。
-		if (rel(file) === "components/layout/PageBackdrop.tsx" || rel(file) === "components/layout/layout.css") continue;
+		if (rel(file) === "ui/layout/PageBackdrop.tsx" || rel(file) === "ui/layout/layout.css") continue;
 		const text = readFileSync(file, "utf8");
 		const index = text.indexOf("theme-backdrop");
 		// PageBackdrop 导出的样式表由 layout.css 承载，这里只查"还有谁自己挂幕布或写幕布样式"
@@ -213,16 +217,17 @@ function scanCss(file: string, violations: Violation[]){
 		// 业务 CSS 不许用 animation: none / transition: none 把底座弹窗与浮层动效杀掉。
 		// 聊天区与输入区是冻结红线（U742552 之前就在那里的规则），不在此规则范围内。
 		const motionOff = body.match(/\b(?:animation|transition)\s*:\s*none\b/);
-		if (motionOff && !inDir(file, "chat") && !inDir(file, "composer")) push("css-override-overlay-motion", motionOff[0]);
+		if (motionOff && !inDir(file, "features/chat") && !inDir(file, "features/composer")) push("css-override-overlay-motion", motionOff[0]);
 		// 退场也是浮层底座的事：业务 CSS 不许自己给 .closing 写 animation（会与底座的退场缓动打架）。
 		const closingMotion = body.match(/\banimation\s*:/);
-		if (closingMotion && /\.closing\b/.test(selector) && !inDir(file, "chat") && !inDir(file, "composer")) push("css-override-overlay-motion", `${selector.trim()} 自行写了退场动画`);
+		if (closingMotion && /\.closing\b/.test(selector) && !inDir(file, "features/chat") && !inDir(file, "features/composer")) push("css-override-overlay-motion", `${selector.trim()} 自行写了退场动画`);
 	}
 }
 
 function collect(): Violation[]{
 	const violations: Violation[] = [];
-	for (const file of code) { scanImports(file, violations); scanJsx(file, violations); }
+	for (const file of codeAll) scanImports(file, violations);
+	for (const file of code) scanJsx(file, violations);
 	for (const file of css.filter(isBusinessCss)) scanCss(file, violations);
 	scanBackdrop(violations);
 	return violations;

@@ -1,7 +1,7 @@
 import {cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
-import {CustomCard} from "../src/components/chat/ChatCards";
-import {TaskModeBar} from "../src/components/chat/TaskModeBar";
+import {CustomCard} from "../src/features/chat/ChatCards";
+import {TaskModeBar} from "../src/features/chat/TaskModeBar";
 import type {TaskBoard} from "../src/domain/taskBoard";
 import {send} from "../src/store/runtime";
 import {useChatStore,useOverlayStore} from "../src/store/stores";

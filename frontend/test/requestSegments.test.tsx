@@ -1,6 +1,6 @@
 import {cleanup, fireEvent, render, within} from "@testing-library/react";
 import {afterEach, expect, test} from "vitest";
-import {MessageList} from "../src/components/chat/MessageList";
+import {MessageList} from "../src/features/chat/MessageList";
 import {projectFlow, isProcess} from "../src/domain/projectFlow";
 import type {Chat, ChatItem} from "../src/domain/chatModel";
 import {emptyChat} from "../src/domain/chatModel";

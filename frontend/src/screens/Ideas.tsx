@@ -1,8 +1,8 @@
 // 灵感池是这个目录自己的一页，不挂在任务面板里：入口在会话菜单，返回回到那个会话。
-import {IdeasPanel} from "../components/ideas/IdeasPanel";
+import {IdeasPanel} from "../features/ideas/IdeasPanel";
 import {navigate} from "../store/runtime";
-import {BackButton} from "../components/overlays/BackButton";
-import {PageStage} from "../components/layout/PageStage";
+import {BackButton} from "../ui/overlays/BackButton";
+import {PageStage} from "../ui/layout/PageStage";
 import "./screens.css";
 
 export default function Ideas({sessionFile,cwd}:{sessionFile:string;cwd:string}){

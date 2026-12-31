@@ -5,11 +5,11 @@ import {api,navigate} from "../store/runtime";
 import {useRouteState} from "../store/routeSnapshot";
 import {notify,useChatStore} from "../store/stores";
 import {useRequest} from "../hooks/useRequest";
-import {SegmentedControl,Switch} from "../components/common/Atoms";
+import {SegmentedControl,Switch} from "../ui/common/Atoms";
 import "./screens.css";
-import {Button} from "../components/common/Controls";
-import {StatusDot} from "../components/common/Status";
-import {PageInfo} from "../components/common/PageInfo";
+import {Button} from "../ui/common/Controls";
+import {StatusDot} from "../ui/common/Status";
+import {PageInfo} from "../ui/common/PageInfo";
 
 const EFFECT_LABEL:Record<string,string>={observe:"观察",rewrite:"改写",reject:"拒绝",error:"异常"};
 const BOUNDARY_LABEL:Record<string,string>={input:"输入","session-start":"会话启动",context:"上下文",send:"发送",response:"响应",tool:"工具",end:"结束"};

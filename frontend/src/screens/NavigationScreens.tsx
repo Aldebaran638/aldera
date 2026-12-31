@@ -2,13 +2,13 @@ import {useCallback,useState,type FormEvent} from "react";
 import {api,authenticate,navigate,recents} from "../store/runtime";
 import {useAuthStore,useChatStore,useNavigationStore} from "../store/stores";
 import {useRequest} from "../hooks/useRequest";
-import {Icon} from "../components/common/Icon";
-import {SessionList,Status} from "../components/navigation/SessionList";
-import {PageStage} from "../components/layout/PageStage";
-import {KpiGrid} from "../components/common/Atoms";
+import {Icon} from "../ui/common/Icon";
+import {SessionList,Status} from "../features/navigation/SessionList";
+import {PageStage} from "../ui/layout/PageStage";
+import {KpiGrid} from "../ui/common/Atoms";
 import "./screens.css";
-import {Button,Input} from "../components/common/Controls";
-import {FormField} from "../components/common/FormField";
+import {Button,Input} from "../ui/common/Controls";
+import {FormField} from "../ui/common/FormField";
 
 export function TokenScreen(){
   const [token,setToken]=useState("");

@@ -1,7 +1,7 @@
 // AI 实验室：固定顶/底栏 + 配置 / 批次 / 报告三段；只读刷新与保存默认不改在线批次。
 import {useEffect, useRef, useState} from "react";
-import {Button} from "../components/common/Controls";
-import type {StatusTone} from "../components/common/Status";
+import {Button} from "../ui/common/Controls";
+import type {StatusTone} from "../ui/common/Status";
 import type {LabAttempt, LabBatch, LabBatchActionState, LabBatchesState} from "../domain/apps";
 import type {LabConfig} from "../domain/labSamples";
 import type {LabOutcome} from "../domain/labReport";

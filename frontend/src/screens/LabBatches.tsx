@@ -1,11 +1,11 @@
 // 批次列表：筛选、逐次状态与失败细分、预览/评价/盲评/报告/再跑/清理（清理二次确认）。
 import {useEffect, useRef, useState} from "react";
-import {SegmentedControl} from "../components/common/Atoms";
-import {CollapsePanel} from "../components/common/Collapse";
-import {Button} from "../components/common/Controls";
-import {Icon} from "../components/common/Icon";
-import {StatusBadge, StatusDot, type StatusTone} from "../components/common/Status";
-import {ModalSheet} from "../components/overlays/ModalSheet";
+import {SegmentedControl} from "../ui/common/Atoms";
+import {CollapsePanel} from "../ui/common/Collapse";
+import {Button} from "../ui/common/Controls";
+import {Icon} from "../ui/common/Icon";
+import {StatusBadge, StatusDot, type StatusTone} from "../ui/common/Status";
+import {ModalSheet} from "../ui/overlays/ModalSheet";
 import type {LabAttempt, LabBatch, LabBatchesState} from "../domain/apps";
 import type {LabOutcome} from "../domain/labReport";
 import {api} from "../store/runtime";

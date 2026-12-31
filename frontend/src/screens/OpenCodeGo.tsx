@@ -2,8 +2,8 @@
 import {useCallback,useState} from "react";
 import {useRequest} from "../hooks/useRequest";
 import {api,navigate} from "../store/runtime";
-import {Button} from "../components/common/Controls";
-import {ProgressBar} from "../components/common/ProgressBar";
+import {Button} from "../ui/common/Controls";
+import {ProgressBar} from "../ui/common/ProgressBar";
 import "./cockpit.css";
 
 const METER_LABELS={fiveHour:"5 小时",week:"本周",month:"本月"} as const;

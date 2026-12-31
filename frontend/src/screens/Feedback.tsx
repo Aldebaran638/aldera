@@ -5,12 +5,12 @@ import {useRequest} from "../hooks/useRequest";
 import {api} from "../store/runtime";
 import {useRouteState} from "../store/routeSnapshot";
 import {notify} from "../store/stores";
-import {SegmentedControl,Switch} from "../components/common/Atoms";
-import {Button} from "../components/common/Controls";
-import {StatusBadge,StatusDot,type StatusTone} from "../components/common/Status";
+import {SegmentedControl,Switch} from "../ui/common/Atoms";
+import {Button} from "../ui/common/Controls";
+import {StatusBadge,StatusDot,type StatusTone} from "../ui/common/Status";
 import type {ToolFeedbackItem} from "../domain/apps";
 import "./screens.css";
-import {PageInfo} from "../components/common/PageInfo";
+import {PageInfo} from "../ui/common/PageInfo";
 
 const STATUS_LABEL:Record<ToolFeedbackItem["status"],string>={open:"待处理",accepted:"已采纳",ignored:"已忽略"};
 const STATUS_TONE:Record<ToolFeedbackItem["status"],StatusTone>={open:"warn",accepted:"ok",ignored:"muted"};

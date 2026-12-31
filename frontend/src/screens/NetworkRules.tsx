@@ -2,15 +2,15 @@
 import {useCallback,useMemo,useState} from "react";
 import type {NetworkRule} from "../domain/apps";
 import {useRequest} from "../hooks/useRequest";
-import {SegmentedControl} from "../components/common/Atoms";
+import {SegmentedControl} from "../ui/common/Atoms";
 import {api} from "../store/runtime";
 import {useRouteState} from "../store/routeSnapshot";
 import {notify} from "../store/stores";
 import "./screens.css";
-import {Button,Input} from "../components/common/Controls";
-import {FormField} from "../components/common/FormField";
-import {StatusBadge} from "../components/common/Status";
-import {PageInfo} from "../components/common/PageInfo";
+import {Button,Input} from "../ui/common/Controls";
+import {FormField} from "../ui/common/FormField";
+import {StatusBadge} from "../ui/common/Status";
+import {PageInfo} from "../ui/common/PageInfo";
 
 const SOURCE_LABEL:Record<string,string>={
   "global-deny":"全局禁止","container-deny":"容器禁止","global-allow":"全局允许","container-allow":"容器允许","no-match":"未命中，默认拒绝",

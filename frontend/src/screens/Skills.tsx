@@ -2,17 +2,17 @@
 // Bodies are read through their own action, never mixed into the catalog.
 import {useCallback,useMemo,useState} from "react";
 import {useRequest} from "../hooks/useRequest";
-import {Switch} from "../components/common/Atoms";
+import {Switch} from "../ui/common/Atoms";
 import {api} from "../store/runtime";
 import type {SkillWritePayload} from "../transport/apiClient";
 import {notify} from "../store/stores";
 import "./screens.css";
-import {Button,Input} from "../components/common/Controls";
-import {StatusBadge} from "../components/common/Status";
-import {DocumentEditor} from "../components/common/DocumentEditor";
-import {DocumentViewer} from "../components/common/DocumentViewer";
-import {FormField} from "../components/common/FormField";
-import {PageInfo} from "../components/common/PageInfo";
+import {Button,Input} from "../ui/common/Controls";
+import {StatusBadge} from "../ui/common/Status";
+import {DocumentEditor} from "../ui/common/DocumentEditor";
+import {DocumentViewer} from "../ui/common/DocumentViewer";
+import {FormField} from "../ui/common/FormField";
+import {PageInfo} from "../ui/common/PageInfo";
 
 const SCOPE_LABEL:Record<string,string>={user:"个人",project:"项目"};
 

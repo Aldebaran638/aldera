@@ -13,18 +13,16 @@ function files(dir) {
     return entry.isDirectory() ? files(file) : [file];
   });
 }
-const baseDirs = ["components/overlays/", "components/layout/", "components/common/"];
-const businessDirs = ["chat", "composer", "tasks", "ideas", "terminal", "menus", "inbox", "media", "pending", "usage", "browser", "navigation"];
+const baseDirs = ["ui/overlays/", "ui/layout/", "ui/common/"];
 const isBase = rel => baseDirs.some(dir => rel.startsWith(dir));
-const isBusiness = rel => rel.startsWith("screens/") || businessDirs.some(dir => rel.startsWith(`components/${dir}/`));
+const isBusiness = rel => rel.startsWith("screens/") || rel.startsWith("features/");
 const importTarget = (file, spec) => {
   if (!spec.startsWith(".")) return spec;
   return path.relative(root, path.resolve(path.dirname(file), spec)).split(path.sep).join("/");
 };
 const forbiddenForBase = target =>
-  target.startsWith("store/") || target.startsWith("transport/") || target.startsWith("screens/") ||
-  businessDirs.some(dir => target.startsWith(`components/${dir}/`)) || target.startsWith("components/navigation/");
-const scrollWriteAllowed = new Set(["hooks/useStickToBottom.ts", "store/routeSnapshot.ts", "components/layout/ScrollArea.tsx"]);
+  target.startsWith("store/") || target.startsWith("transport/") || target.startsWith("screens/") || target.startsWith("features/");
+const scrollWriteAllowed = new Set(["hooks/useStickToBottom.ts", "store/routeSnapshot.ts", "ui/layout/ScrollArea.tsx"]);
 
 for (const file of files(root)) {
   const source = fs.readFileSync(file, "utf8");

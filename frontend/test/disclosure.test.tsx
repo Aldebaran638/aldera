@@ -1,7 +1,7 @@
 // 折叠卡片回归：收起必须是"先收上去再摘 open"，否则正文瞬间消失，和展开时的高度过渡对不上。
 import {act,cleanup,fireEvent,render} from "@testing-library/react";
 import {afterEach,beforeEach,expect,test,vi} from "vitest";
-import {Disclosure} from "../src/components/common/Disclosure";
+import {Disclosure} from "../src/ui/common/Disclosure";
 
 beforeEach(()=>vi.useFakeTimers());
 afterEach(()=>{cleanup();vi.useRealTimers();});

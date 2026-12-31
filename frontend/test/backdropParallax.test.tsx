@@ -4,8 +4,8 @@ import {useRef} from "react";
 import {cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,beforeEach,expect,test,vi} from "vitest";
 import {useBackdropParallax} from "../src/hooks/useBackdropParallax";
-import {ChatFlow} from "../src/components/chat/ChatFlow";
-import {PageBackdrop} from "../src/components/layout/PageBackdrop";
+import {ChatFlow} from "../src/features/chat/ChatFlow";
+import {PageBackdrop} from "../src/ui/layout/PageBackdrop";
 
 beforeEach(()=>{
   // jsdom 不供 matchMedia，真浏览器一律有；这里只扮"允许动效"，单独用例里再揉掉。

@@ -7,7 +7,7 @@ vi.mock("../src/store/runtime",()=>({
   api:{pluginPage:vi.fn(async()=>({title:"浏览器",html:"<p>fixture browser</p>"}))},
   send:(...args:unknown[])=>send(...args),
 }));
-const {BrowserPluginPage}=await import("../src/components/plugins/BrowserPluginPage");
+const {BrowserPluginPage}=await import("../src/features/plugins/BrowserPluginPage");
 const page={plugin:"browser",entry:"browser",title:"浏览器",slot:"composer" as const,bridge:"browser-session" as const};
 afterEach(()=>{cleanup();send.mockReset();useOverlayStore.setState({browserPages:[],browserActiveId:undefined,browserController:"ai",browserFrame:undefined,browserError:undefined});vi.unstubAllGlobals();});
 

@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import path from "node:path";
 import {expect,test} from "vitest";
 
-const css=readFileSync(path.resolve(process.cwd(),"src/components/layout/layout.css"),"utf8");
+const css=readFileSync(path.resolve(process.cwd(),"src/ui/layout/layout.css"),"utf8");
 const mobile=/@media \(max-width: 1023\.98px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1]??"";
 const rule=(selector:string)=>{
   const start=mobile.indexOf(selector);
@@ -25,13 +25,13 @@ test("抽屉位移只走 transform 与 visibility，且减少动效时关闭过�
 });
 
 test("浮层面板停在零位移的 3D 变换上：底座写一次，业务 CSS 不重复",()=>{
-  const overlays=readFileSync(path.resolve(process.cwd(),"src/components/overlays/overlays.css"),"utf8");
+  const overlays=readFileSync(path.resolve(process.cwd(),"src/ui/overlays/overlays.css"),"utf8");
   const base=/\.term-panel\s*\{([^}]*)\}/.exec(overlays)?.[1]??"";
   expect(base).not.toBe("");
   expect(base).toMatch(/transform:\s*translate3d\(0,\s*0,\s*0\)/);
   expect(base).not.toMatch(/transform:\s*none/);
   // 任务面板不再自己写 transform：合成层归底座，换别的面板也不用再补一遍。
-  const tasks=readFileSync(path.resolve(process.cwd(),"src/components/tasks/tasks.css"),"utf8");
+  const tasks=readFileSync(path.resolve(process.cwd(),"src/features/tasks/tasks.css"),"utf8");
   const panel=/\.task-panel\s*\{([^}]*)\}/.exec(tasks)?.[1]??"";
   expect(panel).not.toBe("");
   expect(panel).not.toMatch(/transform:/);

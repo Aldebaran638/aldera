@@ -2,16 +2,16 @@ import {useEffect,useRef,useState} from "react";
 import {bindingFromEvent,conflicting,defaultBindings,shortcutMeta,type Bindings,type ShortcutId} from "../domain/shortcuts";
 import {navigate} from "../store/runtime";
 import {requestBindings,resetAllBindings,setBinding,useShortcutsStore} from "../store/shortcuts";
-import {Icon} from "../components/common/Icon";
-import {IconButton} from "../components/common/IconButton";
-import {PageStage} from "../components/layout/PageStage";
+import {Icon} from "../ui/common/Icon";
+import {IconButton} from "../ui/common/IconButton";
+import {PageStage} from "../ui/layout/PageStage";
 import "./settings.css";
 import {WebReading} from './WebReading';
-import {Button} from "../components/common/Controls";
-import {PageInfo} from "../components/common/PageInfo";
-import {useBackLayer} from "../components/overlays/useBackLayer";
-import {BackButton} from "../components/overlays/BackButton";
-import {PluginSlot} from "../components/plugins/PluginEntries";
+import {Button} from "../ui/common/Controls";
+import {PageInfo} from "../ui/common/PageInfo";
+import {useBackLayer} from "../ui/overlays/useBackLayer";
+import {BackButton} from "../ui/overlays/BackButton";
+import {PluginSlot} from "../features/plugins/PluginEntries";
 
 // 快捷键录制：按下组合键即回写 shortcuts.json；Esc 取消，单独按修饰键不算。
 // 和别的动作撞了就不收，提示是谁占着。

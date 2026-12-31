@@ -4,9 +4,9 @@ import {z} from 'zod';
 import {api} from '../store/runtime';
 import {ApiError} from '../transport/apiClient';
 import {useRequest} from '../hooks/useRequest';
-import {useBackLayer} from '../components/overlays/useBackLayer';
-import {ModalSheet} from '../components/overlays/ModalSheet';
-import {Button} from '../components/common/Controls';
+import {useBackLayer} from '../ui/overlays/useBackLayer';
+import {ModalSheet} from '../ui/overlays/ModalSheet';
+import {Button} from '../ui/common/Controls';
 import './cockpitFrame.css';
 
 const message=z.discriminatedUnion('kind',[

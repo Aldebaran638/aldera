@@ -17,8 +17,8 @@ vi.mock("../src/store/runtime",()=>({
   send:(message:unknown)=>{sent.push(message);return true;},
 }));
 
-const {SessionMarks}=await import("../src/components/chat/SessionMarks");
-const {RecentSessions}=await import("../src/components/navigation/SidebarLists");
+const {SessionMarks}=await import("../src/features/chat/SessionMarks");
+const {RecentSessions}=await import("../src/features/navigation/SidebarLists");
 const {receive}=await import("../src/store/receive");
 const {useNavigationStore}=await import("../src/store/stores");
 

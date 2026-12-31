@@ -1,7 +1,7 @@
 import {render,fireEvent,cleanup} from '@testing-library/react';
 import {afterEach,expect,test,vi} from 'vitest';
-import {MarkdownView} from '../src/components/chat/MarkdownView';
-import {ImageLightbox} from '../src/components/media/ImageLightbox';
+import {MarkdownView} from '../src/features/chat/MarkdownView';
+import {ImageLightbox} from '../src/features/media/ImageLightbox';
 vi.mock('../src/store/runtime',()=>({api:{fileUrl:(path:string)=>path,fileStatus:(src:string)=>fetch(src)}}));
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 test('图片按路径内联展示，不下发下载行；切图与保存都在灯箱',()=>{

@@ -1,8 +1,8 @@
 // 侧栏宽度：默认值、键盘/拖动调节、边界、持久化与窄屏上限。
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react";
 import {afterEach, expect, test} from "vitest";
-import {useSidebarWidth} from "../src/components/navigation/useSidebarWidth";
-import {AppShell} from "../src/components/layout/AppShell";
+import {useSidebarWidth} from "../src/features/navigation/useSidebarWidth";
+import {AppShell} from "../src/ui/layout/AppShell";
 
 const initialWidth = window.innerWidth;
 function Harness(){

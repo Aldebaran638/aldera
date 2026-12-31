@@ -1,5 +1,5 @@
 import type {ComponentType,LazyExoticComponent} from "react";
-import type {IconSlot} from "../components/common/Icon";
+import type {IconSlot} from "../ui/common/Icon";
 
 // Sidebar grouping: daily work / capability and observation / operations.
 export type NativeAppGroup="work"|"observe"|"ops";

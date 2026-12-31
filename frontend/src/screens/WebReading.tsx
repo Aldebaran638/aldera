@@ -2,8 +2,8 @@
 import {useEffect,useState} from 'react';
 import {api} from '../store/runtime';
 import type {ReadingSettings} from '../transport/apiClient';
-import {ListRow,Switch} from '../components/common/Atoms';
-import {ChoiceSheet} from '../components/overlays/ChoiceSheet';
+import {ListRow,Switch} from '../ui/common/Atoms';
+import {ChoiceSheet} from '../ui/overlays/ChoiceSheet';
 
 export function WebReading(){
  const [prefs,set]=useState<ReadingSettings>();

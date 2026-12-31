@@ -5,7 +5,7 @@ import {historyToItems,parseSkills} from "../src/domain/chatModel";
 
 vi.mock("../src/store/runtime",()=>({api:{fileUrl:()=>""}}));
 
-const {UserMessage}=await import("../src/components/chat/ChatCards");
+const {UserMessage}=await import("../src/features/chat/ChatCards");
 
 const body="正文第一段\n\n正文第二段";
 const raw=`<skill name="minimalist-frontend-ui" location="/skills/minimalist/SKILL.md">\n指的是相对路径。\n\n${body}\n</skill>\n\n把侧栏收起来`;

@@ -1,12 +1,12 @@
 import {lazy,Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {api,navigate} from "../store/runtime";
 import {useAuthStore} from "../store/stores";
-import {SidebarSection} from "../components/navigation/SidebarLists";
-import {Button} from "../components/common/Controls";
-import {Icon} from "../components/common/Icon";
-import {PluginSlot} from "../components/plugins/PluginEntries";
+import {SidebarSection} from "../features/navigation/SidebarLists";
+import {Button} from "../ui/common/Controls";
+import {Icon} from "../ui/common/Icon";
+import {PluginSlot} from "../features/plugins/PluginEntries";
 import type {PluginEntry} from "../domain/plugins";
-import {PageStage} from "../components/layout/PageStage";
+import {PageStage} from "../ui/layout/PageStage";
 import {GROUP_TITLES,nativeApps,type NativeApp,type NativeAppGroup} from "../native/registry";
 
 export interface ApplicationsState {

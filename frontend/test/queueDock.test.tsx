@@ -10,7 +10,7 @@ vi.mock("../src/store/runtime",()=>({
   send:sendMock,
 }));
 
-const {QueueDock}=await import("../src/components/composer/QueueDock");
+const {QueueDock}=await import("../src/features/composer/QueueDock");
 
 afterEach(()=>{cleanup();sendMock.mockClear();});
 

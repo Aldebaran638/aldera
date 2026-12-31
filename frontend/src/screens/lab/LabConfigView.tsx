@@ -1,9 +1,9 @@
 // 配置视图：紧凑限额条与题库矩阵；题目默认折叠，改题后用开关确认通用检查。
 import {useRef, useState} from "react";
-import {Button, Input} from "../../components/common/Controls";
-import {FormField} from "../../components/common/FormField";
-import {Icon} from "../../components/common/Icon";
-import {Popover} from "../../components/overlays/Popover";
+import {Button, Input} from "../../ui/common/Controls";
+import {FormField} from "../../ui/common/FormField";
+import {Icon} from "../../ui/common/Icon";
+import {Popover} from "../../ui/overlays/Popover";
 import type {LabConfig} from "../../domain/labSamples";
 import type {LabTrialPlan} from "../../domain/labTrial";
 import {LabQuestionCard} from "./LabQuestionCard";

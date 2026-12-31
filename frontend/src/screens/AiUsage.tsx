@@ -1,16 +1,16 @@
 // 用量与额度观测：额度风险 / 用量汇总 / 年度打卡 / 明细四段；默认读本地缓存，不自动请求上游。
 import {useCallback, useEffect, useMemo, useState} from "react";
-import {SegmentedControl} from "../components/common/Atoms";
-import {Button} from "../components/common/Controls";
-import {buildRecords, buildYear} from "../components/usage/Heatmap";
-import {QuotaPanel} from "../components/usage/QuotaPanel";
-import {StreakPanel, UsageDetails, UsageSummary} from "../components/usage/UsagePanels";
-import {UsageFilters} from "../components/usage/UsageFilters";
+import {SegmentedControl} from "../ui/common/Atoms";
+import {Button} from "../ui/common/Controls";
+import {buildRecords, buildYear} from "../features/usage/Heatmap";
+import {QuotaPanel} from "../features/usage/QuotaPanel";
+import {StreakPanel, UsageDetails, UsageSummary} from "../features/usage/UsagePanels";
+import {UsageFilters} from "../features/usage/UsageFilters";
 import {useRequest} from "../hooks/useRequest";
 import {api, navigate} from "../store/runtime";
 import {useRouteState} from "../store/routeSnapshot";
 import "./cockpit.css";
-import "../components/usage/quota.css";
+import "../features/usage/quota.css";
 
 type Tab = "quota" | "usage" | "streak" | "details";
 

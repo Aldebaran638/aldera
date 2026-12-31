@@ -1,6 +1,6 @@
 import {cleanup,fireEvent,render,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,expect,test,vi} from "vitest";
-import {MessageList} from "../src/components/chat/MessageList";
+import {MessageList} from "../src/features/chat/MessageList";
 import {chatReducer} from "../src/domain/chatReducer";
 import {emptyChat} from "../src/domain/chatModel";
 import type {HistoryItem,Hello} from "../src/domain/protocol";
