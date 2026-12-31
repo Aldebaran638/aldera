@@ -46,11 +46,11 @@
 .plugin-slot { display: contents; }
 .plugin-warning { display: grid; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--radius); background: var(--tone-warn-bg); color: var(--yellow); font-size: .82rem; overflow-wrap: anywhere; }
 .plugin-warning p { margin: 0; }
-/* Narrow composer keeps mode controls only; plugin entries expand from the attach tray. */
-.plugin-narrow-plus { display: none; }
+/* Narrow composer keeps mode controls plus one explicit expand button; plugin entries live in that menu, attachments stay attachments-only. */
+.plugin-narrow-only { display: none; }
 @media (max-width: 480px) {
   .plugin-wide-only { display: none; }
-  .plugin-narrow-plus { display: contents; }
+  .plugin-narrow-only { display: contents; }
 }
 .plugin-decl-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
 .plugin-decl-row .plugin-decl { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
