@@ -156,14 +156,17 @@ async function readRecentSession(file: string, size: number, mtime: Date, countM
 		await scan(0, size, false);
 	} else {
 		await scan(0, HEAD_SCAN_LIMIT, false);
+		// Anything found in the head is too old to describe activity for a big file: the tail decides,
+		// and if the tail has no complete line (one huge line fills the window), mtime does.
+		lastActivity = undefined;
 		const tailStart = Math.max(HEAD_SCAN_LIMIT, size - TAIL_READ_SIZE);
 		await scan(tailStart, size, tailStart > 0);
 	}
 
 	const headerTime = header.timestamp ? Date.parse(header.timestamp) : NaN;
-	const modified = lastActivity && lastActivity > 0
-		? new Date(lastActivity)
-		: !Number.isNaN(headerTime) ? new Date(headerTime) : mtime;
+	// A single transcript line can exceed the tail window (large tool result or image). When the tail
+	// read finds no complete entry, fall back to file mtime so a recently active session keeps its place.
+	const modified = lastActivity && lastActivity > 0 ? new Date(lastActivity) : mtime;
 	return {
 		path: file,
 		id: header.id,

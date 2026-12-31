@@ -44,6 +44,21 @@ try {
 	assert.equal(pinned[0].path, oldFile);
 	console.log("PASS: recent sessions read header/first message/name/tail activity without full scan and keep pinned running files");
 
+	// A huge trailing line (bigger than the 256KB tail window) hides earlier entries from the tail scan;
+	// the session must still sort by file activity instead of falling back to its old header timestamp.
+	const hugeFile = path.join(dir, "huge.jsonl");
+	const hugeFiller = JSON.stringify({type: "message", timestamp: new Date(now - 70000).toISOString(), message: {role: "assistant", content: [{type: "text", text: "y".repeat(8000)}]}});
+	const hugeLines = [JSON.stringify({type: "session", id: "huge", timestamp: new Date(now - 200000).toISOString(), cwd: "/huge"}),
+		JSON.stringify({type: "message", timestamp: new Date(now - 190000).toISOString(), message: {role: "user", content: [{type: "text", text: "巨大尾部会话"}]}})];
+	const hugePrefix = hugeLines.map(line => line + "\n").join("") + Array.from({length: 1100}, () => hugeFiller + "\n").join("");
+	const hugeTail = JSON.stringify({type: "message", timestamp: new Date(now - 500).toISOString(), message: {role: "assistant", content: [{type: "text", text: "z".repeat(300000)}]}});
+	await fs.writeFile(hugeFile, hugePrefix + hugeTail);
+	await fs.utimes(hugeFile, new Date(now), new Date(now));
+	const hugeList = await listRecentSessionInfos(root, 5);
+	const huge = hugeList.find(row => row.id === "huge");
+	assert.ok(huge, "huge trailing line session must stay in the recent list");
+	assert.ok(huge.modified.getTime() >= now - 5000, "fallback must use file mtime, not the old header timestamp");
+
 	const cwd = "/workspace/example";
 	const encoded = "--workspace-example--";
 	const cwdDir = path.join(root, encoded);
