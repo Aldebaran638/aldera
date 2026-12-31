@@ -1,0 +1,23 @@
+name: 功能建议
+description: 提出新能力或交互改进
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 要解决的问题
+      description: 现在哪里不好用，谁会遇到。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望的结果
+      description: 用可核对的行为描述：用户会看到什么、能做什么、怎么算对。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 范围与边界
+      description: 涉及哪些模块（宿主、前端、插件、容器、主题等），是否愿意提交补丁。

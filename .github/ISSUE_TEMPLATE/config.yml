@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 私密上报安全漏洞
+    url: https://github.com/Aldebaran638/aldera/security/advisories/new
+    about: 不要公开贴出漏洞细节、密钥或个人数据。

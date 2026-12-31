@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512" fill="none">
+  <defs>
+    <path id="horn" d="M 18.5 20.4 C 14.8 22.8 13.6 26.2 14.0 29.2 C 14.7 26.5 16.4 24.4 19.9 23.0 Z"/>
+    <path id="arch" d="M 27.6 15.8 C 35.0 16.2 43.2 20.0 50.0 27.2 L 50.0 38.2 C 42.4 28.6 35.8 23.8 30.2 22.4 Z"/>
+    <path id="crescent" d="M 10.0 23.4 C 5.0 31.6 6.4 44.2 17.5 49.4 C 28.6 54.4 41.6 47.4 50.0 38.0 L 50.0 27.0 C 41.0 37.6 29.0 44.6 19.2 40.4 C 10.8 36.8 8.2 30.0 10.0 23.4 Z"/>
+  </defs>
+  <rect width="100" height="100" rx="22" fill="#0D0E11"/>
+  <g fill="#F2F3F0">
+    <use href="#horn"/>
+    <use href="#horn" transform="translate(100 0) scale(-1 1)"/>
+  </g>
+  <path d="M 11.5 9.0 L 23.4 9.0 L 50.0 65.5 L 76.6 9.0 L 88.5 9.0 L 50.0 91.0 Z" fill="#F2F3F0"/>
+  <g fill="none" stroke="#0D0E11" stroke-width="2.6" stroke-linejoin="round">
+    <use href="#crescent"/>
+    <use href="#crescent" transform="translate(100 0) scale(-1 1)"/>
+  </g>
+  <g fill="#F2F3F0">
+    <use href="#arch"/>
+    <use href="#arch" transform="translate(100 0) scale(-1 1)"/>
+    <use href="#crescent"/>
+    <use href="#crescent" transform="translate(100 0) scale(-1 1)"/>
+  </g>
+</svg>

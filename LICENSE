@@ -1,0 +1,10 @@
+Copyright (c) 2026 Aldebaran638. All rights reserved.
+
+This repository is published as source-available software for reference and
+deployment of Aldera. No permission or license is granted to use, copy, modify,
+merge, publish, distribute, sublicense, or sell copies of this software, in
+whole or in part, except under a separate written agreement with the copyright
+holder. Repository visibility does not grant an open source license.
+
+Third-party dependencies, submodules and independent services remain under
+their own terms; see docs/third-party.md and each project's own license files.

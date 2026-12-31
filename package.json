@@ -3,7 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Multi-container Agent platform with a mobile web client",
+  "description": "Aldera: mobile-first multi-workspace AI agent platform with container isolation and signed plugin gateways (package name pi-mobile kept for compatibility)",
+  "license": "UNLICENSED",
+  "homepage": "https://github.com/Aldebaran638/aldera#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aldebaran638/aldera.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Aldebaran638/aldera/issues"
+  },
+  "keywords": [
+    "ai-agent",
+    "mobile-web",
+    "typescript",
+    "react",
+    "docker",
+    "plugin-architecture",
+    "self-hosted",
+    "nodejs"
+  ],
+  "engines": {
+    "node": ">=22.22.2"
+  },
   "scripts": {
     "start": "bash run.sh",
     "test": "bash run-test.sh",
