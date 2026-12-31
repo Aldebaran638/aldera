@@ -83,7 +83,7 @@ export function PluginDetail({plugin,busy,onClose,onAction}:{plugin:Detail;busy:
             :<Button key={action.kind} variant="danger" disabled={busy} onClick={()=>setConfirm("clear")}>{action.label}</Button>;
           if(action.kind==="disable")return <Button key={action.kind} disabled={busy} onClick={()=>plugin.activity.length?setActivityAction("disable"):void run({action:"disable",id:plugin.id,mode:"safe"})}>{action.label}</Button>;
           const kind=action.kind as "start"|"probe"|"reconnect"|"remember"|"forget";
-          return <Button key={action.kind} disabled={busy} onClick={()=>void onAction({action:kind,id:plugin.id})}>{action.label}</Button>;
+          return <Button key={action.kind} variant={kind==="start"?"primary":undefined} disabled={busy} onClick={()=>void onAction({action:kind,id:plugin.id})}>{action.label}</Button>;
         })}
       </div>
       <section className="plugin-section"><h4>最近日志</h4>

@@ -53,8 +53,8 @@
   .plugin-narrow-plus [data-bridge="browser-session"] { display: none; }
   .plugin-narrow-plus { display: contents; }
 }
-.plugin-decl-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
-.plugin-decl-row .plugin-decl { flex: 1; min-width: 0; }
+.plugin-decl-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+.plugin-decl-row .plugin-decl { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
 .plugin-decl-controls { display: flex; flex-wrap: wrap; gap: var(--sp-1); justify-content: flex-end; }
 .plugin-decl-controls .ui-btn { min-height: 32px; padding: 0 var(--sp-2); font-size: .78rem; }
 .overlay.browser-overlay { padding: 0; }

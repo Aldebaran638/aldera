@@ -100,7 +100,7 @@ export async function handlePluginsRoute(ctx: NativeRequestContext): Promise<App
 		} else if (action === "forget") {
 			plugins.forget(id);
 		} else if (action === "start") {
-			await plugins.startManaged(id);
+			await plugins.start(id);
 		} else if (action === "probe") {
 			await plugins.probe(id);
 		} else if (action === "disable") {

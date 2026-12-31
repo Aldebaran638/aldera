@@ -10,6 +10,7 @@ import { verifyPluginPackage } from "./package.mts";
 import { PluginStore } from "./store.mts";
 import { type Endpoint, PluginChannel } from "./channel.mts";
 import { launchManaged } from "./managed.mts";
+import { ensureBundledService, hasBundledService } from "./bundled.mts";
 
 type Artifact = ReturnType<PluginStore["previous"]>;
 type Live = { node: string; digest: string; pages: Map<string, string>; manifest: PluginManifest; controller: AbortController; channel?: PluginChannel; endpoint?: Endpoint; token?: string; binding?: PluginBinding; pendingGrants?: TransferGrant[]; established?: boolean; state: "starting" | "ready" | "offline" };
@@ -33,6 +34,9 @@ export class PluginRuntime {
 
 	// Platform policy is supplied separately from the install pin and user's activation decision.
 	readonly #managedReleases: ReadonlySet<string>;
+	readonly #ensureBundled: (id: string) => Promise<{ endpoint: Endpoint; token: string }>;
+	readonly #hasBundled: (id: string) => boolean;
+	#starting = new Set<string>();
 	#updating = new Set<string>();
 	#stopping = new Map<string, Promise<StopReport>>();
 	#logs = new Map<string, PluginLog[]>();
@@ -42,9 +46,11 @@ export class PluginRuntime {
 	#rememberBroken = false;
 	#coldRestored = false;
 
-	constructor(store: PluginStore, managedReleases: readonly string[] = []) {
+	constructor(store: PluginStore, managedReleases: readonly string[] = [], options: { ensureBundled?: (id: string) => Promise<{ endpoint: Endpoint; token: string }>; hasBundled?: (id: string) => boolean } = {}) {
 		this.store = store;
 		this.#managedReleases = new Set(managedReleases);
+		this.#ensureBundled = options.ensureBundled ?? (id => ensureBundledService(id));
+		this.#hasBundled = options.hasBundled ?? hasBundledService;
 		try { this.#remembered = readRemembered(store.root); }
 		catch { this.#rememberBroken = true; }
 		// A leftover transfer is never a cold-start source. Only the update restore command consumes one.
@@ -113,7 +119,7 @@ export class PluginRuntime {
 				missingEnvironment.push({ code: "managed-review", message: "这个托管版本没有平台审核记录，只能连接已有外部服务或卸载" });
 			}
 			if (manifest.service.mode === "external" && state === "disabled") {
-				missingEnvironment.push({ code: "not-connected", message: "还没有连接到已有服务" });
+				missingEnvironment.push({ code: "not-connected", message: this.#hasBundled(id) ? "还没有启动本机服务" : "还没有连接到已有服务" });
 			}
 			if (state === "offline") missingEnvironment.push({ code: "offline", message: "服务连接中断，检查服务后重新检查连接" });
 			const usage = this.store.usage(id);
@@ -124,6 +130,7 @@ export class PluginRuntime {
 			];
 			const actions = [];
 			const remembered = this.isRemembered(id);
+			if ((state === "disabled" || state === "offline") && this.#hasBundled(id)) actions.push({ kind: "start", label: "启动本机服务" });
 			if (state === "disabled" && manifest.service.mode === "external") {
 				if (this.#externalBindings.has(id)) actions.push({ kind: "reconnect", label: "重新连接" });
 				actions.push({ kind: "connect", label: "连接已有服务" });
@@ -177,11 +184,43 @@ export class PluginRuntime {
 		}
 		try {
 			await this.enable(id, { mode: "managed", approvedSha256: release.sha256 });
+			this.#grantEntries(id);
+			this.remember(id);
 			this.note(id, "info", "托管服务已启动");
 		} catch (error) {
 			this.note(id, "error", "托管服务启动失败");
 			throw error;
 		}
+	}
+
+	/** One tap on the phone: start the local service (or the approved managed child), connect internally, light the declared entries. AI tool grants stay off. */
+	async start(id: string) {
+		if (this.#starting.has(id)) throw new Error("Plugin：正在启动，请稍候");
+		this.#starting.add(id);
+		try { await this.#start(id); }
+		finally { this.#starting.delete(id); }
+	}
+
+	async #start(id: string) {
+		const release = this.store.open(id);
+		if (this.#live.has(id)) {
+			if (await this.probe(id)) { this.#grantEntries(id); this.remember(id); return; }
+			try { await this.disable(id, 0); }
+			catch { throw new Error("Plugin：请先停用插件或处理活动操作，再重新启动"); }
+		}
+		if (release.manifest.service.mode === "managed") { await this.startManaged(id); return; }
+		if (!this.#hasBundled(id)) throw new Error("Plugin：没有本机捆绑服务，请手动连接");
+		const { endpoint, token } = await this.#ensureBundled(id);
+		await this.connectExternal(id, endpoint, token, { remember: true });
+		this.#grantEntries(id);
+		this.remember(id);
+		this.note(id, "info", "本机服务已启动");
+	}
+
+	/** The start tap is the entry decision; tool permissions are granted separately, never by starting. */
+	#grantEntries(id: string) {
+		const release = this.store.open(id);
+		for (const entry of release.manifest.entries) this.grantPage(id, entry.id, entry.permissions);
 	}
 
 	status() {
@@ -405,6 +444,10 @@ export class PluginRuntime {
 			throw new Error("插件安装已变化");
 		}
 		let live = this.#live.get(id);
+		if (!live && saved.binding.mode === "external" && this.#hasBundled(id)) {
+			// A remembered bundled plugin brings its local gateway back before connecting; offline fallback below keeps the old binding.
+			try { await this.#ensureBundled(id); } catch { /* keep the saved binding */ }
+		}
 		if (!live) {
 			try { await this.enable(id, saved.binding); }
 			catch { /* An external service may still be offline; keep its approved binding. */ }
