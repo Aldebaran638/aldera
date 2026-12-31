@@ -32,3 +32,5 @@ frontend/public/pimobile.apk
 shortcuts.json
 # 目录别名（本地配置，侧栏写入项目目录）
 directories.json
+
+.env

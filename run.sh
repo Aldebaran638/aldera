@@ -5,12 +5,16 @@ if [[ ${1:-} == --supervise ]]; then
   export PI_MOBILE_PORT="${PI_MOBILE_PORT:-4781}"
 fi
 export PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
-export PI_BYPASS_PRIVATE_NETWORK="${PI_BYPASS_PRIVATE_NETWORK:-1}"
-export NO_PROXY="${NO_PROXY:+$NO_PROXY,}localhost,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,::1"
-export no_proxy="$NO_PROXY"
-PN="$HOME/.local/lib/pi/private-network.cjs"
-if [[ -f "$PN" ]]; then
-  export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--require=$PN"
+# Optional local settings (proxy bypass, preload hook) live in an untracked .env; see docs/networking.md.
+if [[ -f "$DIR/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$DIR/.env"
+  set +a
+fi
+PRELOAD="${ALDERA_PRELOAD_SCRIPT:-${PI_PRIVATE_NETWORK_SCRIPT:-}}"
+if [[ -n "$PRELOAD" && -f "$PRELOAD" ]]; then
+  export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--require=$PRELOAD"
 fi
 
 if [[ ${1:-} == --supervise ]]; then
