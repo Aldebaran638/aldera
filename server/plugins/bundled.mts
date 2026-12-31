@@ -150,10 +150,13 @@ export function hasBundledService(id: string): boolean {
 	return id in specs;
 }
 
-function probe(endpoint: Endpoint, token: string): Promise<boolean> {
+type Probe = "ready" | "unhealthy" | "down";
+
+/** Any HTTP answer means a listener owns the endpoint; only a connection failure or timeout is "down". */
+function probe(endpoint: Endpoint, token: string): Promise<Probe> {
 	return new Promise(resolve => {
-		const fail = () => resolve(false);
-		const done = (ok: boolean) => { req.destroy(); resolve(ok); };
+		const fail = () => resolve("down");
+		const done = (ok: boolean) => { req.destroy(); resolve(ok ? "ready" : "unhealthy"); };
 		const options: http.RequestOptions = endpoint.transport === "http"
 			? { hostname: "127.0.0.1", port: Number(new URL(endpoint.origin).port), path: "/healthz", headers: { authorization: `Bearer ${token}` } }
 			: { socketPath: endpoint.socketPath, path: "/healthz", headers: { authorization: `Bearer ${token}` } };
@@ -169,7 +172,12 @@ export async function ensureBundledService(id: string, deps: BundledDeps = {}): 
 	if (!build) throw new Error("Plugin：没有本机捆绑服务，请手动连接");
 	const spec = build(homeOf(deps), workspaceOf(deps));
 	let token = spec.credential();
-	if (token && await probe(spec.endpoint, token)) return { endpoint: spec.endpoint, token };
+	if (token) {
+		const status = await probe(spec.endpoint, token);
+		if (status === "ready") return { endpoint: spec.endpoint, token };
+		// A listener that answers but is not healthy is already the gateway; launching a second copy only hits EADDRINUSE.
+		if (status === "unhealthy") throw new Error("Plugin：本机服务正在运行但没有通过健康检查，请查看服务日志或手动连接");
+	}
 	if (!spec.launch) throw new Error("Plugin：本机服务没有响应，请手动连接");
 	const launch = spec.launch();
 	const entry = launch.args[launch.args.length - 1];
@@ -184,7 +192,7 @@ export async function ensureBundledService(id: string, deps: BundledDeps = {}): 
 	const deadline = Date.now() + 10000;
 	while (Date.now() < deadline) {
 		token = spec.credential() ?? token;
-		if (token && await probe(spec.endpoint, token)) return { endpoint: spec.endpoint, token };
+		if (token && await probe(spec.endpoint, token) === "ready") return { endpoint: spec.endpoint, token };
 		await new Promise(resolve => setTimeout(resolve, 250));
 	}
 	throw new Error("Plugin：本机服务启动后没有响应，请查看服务日志或手动连接");

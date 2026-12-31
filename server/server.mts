@@ -396,8 +396,19 @@ function viewedCollab(): MobileCollaboration | undefined {
 	return viewedKey ? sessions.get(viewedKey)?.collab : undefined;
 }
 
+function latestReplyExcerpt(entry: SessionEntry): string {
+	const branch = entry.sm.getBranch();
+	for (let i = branch.length - 1; i >= 0; i--) {
+		const item = branch[i];
+		if (item.type !== "message" || item.message?.role !== "assistant") continue;
+		const text = messageText(item.message).replace(/\s+/g, " ").trim();
+		if (text) return text.length > 500 ? `${text.slice(0, 500)}…` : text;
+	}
+	return "";
+}
+
 function sendCompletion(sessionFile: string, entry: SessionEntry) {
-	const line = JSON.stringify({ sessionFile, title: sessionTitleOf(entry), at: Date.now() }) + "\n";
+	const line = JSON.stringify({ sessionFile, title: sessionTitleOf(entry), reply: latestReplyExcerpt(entry), at: Date.now() }) + "\n";
 	for (const stream of completionStreams) {
 		if (stream.writableLength > 16_384) stream.destroy();
 		else stream.write(line);
@@ -2720,10 +2731,11 @@ handoff.listen({
 		return entry.queue.ids;
 	},
 	async restore(point) {
-		if (SessionManager.open(point.file).getLeafId() !== point.leaf) throw new Error("Session history changed");
+		// Check the leaf after opening once: the session file can be hundreds of MB, a separate SessionManager.open doubles the read.
 		const key = await openSession(point.cwd, point.file);
 		const entry = sessions.get(key);
-		if (!entry?.collab || !entry.session.model || entry.session.model.provider !== point.provider || entry.session.model.id !== point.model) {
+		if (!entry || entry.sm.getLeafId() !== point.leaf) throw new Error("Session history changed");
+		if (!entry.collab || !entry.session.model || entry.session.model.provider !== point.provider || entry.session.model.id !== point.model) {
 			throw new Error("Unable to restore the original session model and collaboration");
 		}
 		const ids = entry.queue.ids;

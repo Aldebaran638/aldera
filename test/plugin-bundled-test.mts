@@ -87,6 +87,25 @@ http.createServer((req, res) => {
 	assert.equal(fs.readFileSync(pidFile, "utf8"), pid);
 });
 
+test("ensureBundledService fails fast when a listener owns the endpoint but is unhealthy", async t => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "bundled-sick-"));
+	const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "bundled-sick-ws-"));
+	const dir = path.join(root, ".pi-mobile", "terminal");
+	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+	fs.writeFileSync(path.join(dir, "token"), "fixture-terminal-token-0002", { mode: 0o600 });
+	const socketPath = path.join(dir, "node.sock");
+	const server = http.createServer((req, res) => { res.writeHead(503).end("{}"); });
+	await new Promise<void>(resolve => server.listen(socketPath, resolve));
+	t.after(async () => {
+		await new Promise<void>(resolve => server.close(() => resolve()));
+		fs.rmSync(root, { recursive: true, force: true });
+		fs.rmSync(workspace, { recursive: true, force: true });
+	});
+	const started = Date.now();
+	await assert.rejects(ensureBundledService("terminal", { home: root, workspace }), /正在运行但没有通过健康检查/);
+	assert.ok(Date.now() - started < 3000, "does not wait for a second launch");
+});
+
 test("unknown plugins have no bundled service", async () => {
 	await assert.rejects(ensureBundledService("nope"), /没有本机捆绑服务/);
 });
