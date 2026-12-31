@@ -24,7 +24,7 @@ export const Links = { parent: Type.Optional(Id), depends: Type.Optional(Type.Ar
 export const Checks = Type.Array(Type.Object({ passed: Type.Boolean(), result: Text, proof: Proof }, { additionalProperties: false }), { minItems: 0, maxItems: 20, description: "One verified result per acceptance criterion, in order. Required to complete approved goals; in tasks.update only valid when exactly one task id is targeted. Pass [] for a task with zero acceptance rows." });
 const GoalText = Type.String({ minLength: 1, maxLength: 2048, pattern: "\\S" });
 /** Ceiling on one board. One constant instead of four literals: the board grew past the old 296. */
-const MAX_TASKS = 600;
+export const MAX_TASKS = 600;
 export const Project = Type.Array(Type.Object({ id: Id, group: Text, text: Text, status: Status, ...Notes, ...Links,
 	outcome: Type.Optional(GoalText), acceptance: Type.Optional(Type.Array(GoalText, { minItems: 1, maxItems: 20 })), checks: Type.Optional(Checks),
 	attachments: Type.Optional(Type.Array(TaskAttachment, { maxItems: 50 })), sourceIdeaId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })) }), {
@@ -226,7 +226,7 @@ export function editTasks(rows: Requirements, edit: Static<typeof TaskEdit>, act
 		}
 	}
 	const limit = MAX_TASKS;
-	if (next.length > limit) throw new Error(`此清单最多 ${limit} 项，未保存修改`);
+	if (next.length > limit) throw new Error(`此清单上限 ${limit} 项：当前 ${rows.length} 项，操作后 ${next.length} 项，未保存修改`);
 	validateTree(next);
 	return next;
 }
@@ -317,7 +317,7 @@ export function appendTasks(rows: Requirements, items: Append[]) {
 			...(item.sourceIdeaId ? { sourceIdeaId: item.sourceIdeaId } : {}),
 		});
 	}
-	if (next.length > MAX_TASKS) throw new Error(`此清单最多 ${MAX_TASKS} 项，未保存修改`);
+	if (next.length > MAX_TASKS) throw new Error(`此清单上限 ${MAX_TASKS} 项：当前 ${rows.length} 项，操作后 ${next.length} 项，未保存修改`);
 	validateTree(next);
 	return next;
 }

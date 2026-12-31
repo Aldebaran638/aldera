@@ -32,6 +32,7 @@ import {
 	editTasks,
 	Id,
 	Links,
+	MAX_TASKS,
 	ModelTaskEdit,
 	validateTree,
 	Notes,
@@ -67,6 +68,7 @@ const Params = Type.Object(
 			Type.Union([
 				Type.Literal(true),
 				Type.Object({ ids: Type.Array(Id, { minItems: 1, maxItems: 200 }) }, { additionalProperties: false }),
+				Type.Object({ open: Type.Literal(true) }, { additionalProperties: false }),
 				Type.Object({ full: Type.Literal(true) }, { additionalProperties: false }),
 			]),
 		),
@@ -347,7 +349,7 @@ export class Checklist {
 		}
 		return {
 			description:
-				"One call, one entry point: {read:true} for a compact board (id, state, acceptanceCount, short text), {read:{ids:[...]}} for full rows. A partial read also unlocks edits for exactly the ids it returned, so a rename after reading one row needs no full read. {ids:[...],status?,result?,next?,proof?,checks?} records progress for one or many tasks; {id,status?,result?,next?,proof?,checks?} is the single-task shorthand and is equivalent to {ids:[id],...}. Do not pass id and ids together. Batch ids are progress-only: checks applies only when exactly one task is targeted (one check per acceptance row in order; finishing a requirement with acceptance rows needs checks, or it is refused with the expected count; a task with acceptanceCount 0 completes with checks: [] or no checks). {items:[...]} appends tasks and may name rows with a temporary key and point depends at keys of the same batch. {list:'project',change:{...}} makes one structural edit; {list:'project',changes:[...]} applies several atomically. Archiving is phone-only. Recording result/next without status leaves the state alone. Ordering is computed here, so a parent and its children can finish in the same call. The reply is short: changed ids and counts, never the whole board. Split creates children. Never treat the backlog as authorization.",
+				`One call, one entry point: {read:true} for a compact board (id, state, acceptanceCount, short text), {read:{open:true}} for only unfinished rows (status other than done), {read:{ids:[...]}} for full rows plus direct child ids as children. Every read includes limit {max, remaining} (board capacity ${MAX_TASKS}); {items} and split add rows and count toward it. A partial read also unlocks edits for exactly the ids it returned and appending top-level items with {items:[...]} (parented items need their parents read or a full read), so a rename after reading one row needs no full read. {ids:[...],status?,result?,next?,proof?,checks?} records progress for one or many tasks; {id,status?,result?,next?,proof?,checks?} is the single-task shorthand and is equivalent to {ids:[id],...}. Do not pass id and ids together. Batch ids are progress-only: checks applies only when exactly one task is targeted (one check per acceptance row in order; finishing a requirement with acceptance rows needs checks, or it is refused with the expected count; a task with acceptanceCount 0 completes with checks: [] or no checks). {items:[...]} appends tasks and may name rows with a temporary key and point depends at keys of the same batch. {list:'project',change:{...}} makes one structural edit; {list:'project',changes:[...]} applies several atomically. Archiving is phone-only. Recording result/next without status leaves the state alone. Ordering is computed here, so a parent and its children can finish in the same call. The reply is short: changed ids and counts, never the whole board. Split creates children. Never treat the backlog as authorization.`,
 			parameters: Params,
 			execute: async (input) => {
 				const arg = input as Static<typeof Params>;
@@ -364,6 +366,13 @@ export class Checklist {
 							this.recordBaseline(session, this.knownDigest, this.revision);
 					}
 					if (arg.read === true) return this.summary();
+					if ("open" in arg.read) {
+						if (this.taskContext) {
+							const digest = taskContextDigest(this.taskState());
+							if (this.partialDigest !== digest) { this.partialIds.clear(); this.partialDigest = digest; }
+						}
+						return this.summary(false, true);
+					}
 					if ("ids" in arg.read) {
 						if (this.taskContext) {
 							const digest = taskContextDigest(this.taskState());
@@ -382,7 +391,9 @@ export class Checklist {
 					const targets = writeTargets(arg);
 					// A compaction removes what the model saw, so the baseline must still be valid too.
 					// A partial read unlocks edits for exactly the ids it returned at this digest.
-					const partial = this.partialDigest === digest && targets.length > 0 && targets.every(id => this.partialIds.has(id));
+					const partial = this.partialDigest === digest && (targets.length > 0
+						? targets.every(id => this.partialIds.has(id))
+						: !!arg.items && arg.items.every(item => !item.parent));
 					if ((!partial && (this.knownDigest !== digest || !this.observationValid(session, digest))))
 						throw new Error("任务表已变化（可能被手机改过或刚压缩过），先用 tasks.update {read:true} 读取最新清单再写");
 				} else if (this.modelRevision !== this.revision)
@@ -478,13 +489,14 @@ export class Checklist {
 
 	// The model reads the board far more often than it edits it, so a plain read stays compact;
 	// full rows are asked for by id when a detail (acceptance, checks, evidence) is actually needed.
-	summary(full = false) {
+	summary(full = false, openOnly = false) {
 		return {
 			revision: this.revision,
 			run: this.run?.status?.state ?? "idle",
 			mode: this.mode ? "on" : "off",
 			counts: this.counts(),
-			rows: this.project.map((row) =>
+			limit: { max: MAX_TASKS, remaining: Math.max(0, MAX_TASKS - this.project.length) },
+			rows: this.project.filter((row) => !openOnly || row.status !== "done").map((row) =>
 				full
 					? row
 					: {
@@ -501,7 +513,11 @@ export class Checklist {
 	detail(ids: string[]) {
 		const missing = ids.filter((id) => !this.project.some((row) => row.id === id));
 		if (missing.length) throw new Error(`未找到任务 ${missing.join("、")}`);
-		return { revision: this.revision, counts: this.counts(), rows: this.project.filter((row) => ids.includes(row.id)) };
+		const rows = this.project.filter((row) => ids.includes(row.id)).map((row) => {
+			const children = this.project.filter((child) => child.parent === row.id).map((child) => child.id);
+			return children.length ? { ...row, children } : row;
+		});
+		return { revision: this.revision, counts: this.counts(), limit: { max: MAX_TASKS, remaining: Math.max(0, MAX_TASKS - this.project.length) }, rows };
 	}
 
 	planDetail(ids: string[]) {

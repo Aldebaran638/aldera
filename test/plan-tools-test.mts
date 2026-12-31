@@ -132,7 +132,7 @@ try {
 	const selected = await hooks.tool.execute("lookup", lookup);
 	assert.equal(board.rows[1]?.text, `${longTitle.slice(0, 60)}…`);
 	assert.deepEqual(selected.details, {
-		revision: original.revision, counts: board.counts, rows: [original.project[1]],
+		revision: original.revision, counts: board.counts, limit: board.limit, rows: [original.project[1]],
 		history: mobile.checklist.phoneSnapshot().history.filter(entry => entry.id === "T02"),
 	});
 	assert.ok(hooks.tool.description.includes("tasks.draft {read:{ids:[...]}}"));
@@ -305,7 +305,11 @@ try {
 	await mobile.togglePlanMode();
 	const reopened = taskDraftAction(session, reload, mobile.collaboration);
 	const details = await reopened.execute({ read: { ids: ["T01", task.id] } }) as ReturnType<Checklist["planDetail"]>;
-	assert.deepEqual(details.rows, reload.snapshot().project.filter(row => row.id === "T01" || row.id === task.id));
+	const detailRows = reload.snapshot().project.filter(row => row.id === "T01" || row.id === task.id).map(row => {
+		const children = reload.snapshot().project.filter(child => child.parent === row.id).map(child => child.id);
+		return children.length ? { ...row, children } : row;
+	});
+	assert.deepEqual(details.rows, detailRows);
 	assert.equal(details.rows[0]?.result, "修复后查询成功");
 	assert.ok(details.history.some(event => event.id === "T01" && event.summary.includes("初次查询失败")));
 	assert.ok(details.history.every(event => event.id !== "T02"));

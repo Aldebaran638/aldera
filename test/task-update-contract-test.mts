@@ -43,9 +43,10 @@ try {
 	assert.ok(!paramsJson.includes('"unarchive"'), "model change schema has no unarchive kind");
 	assert.ok(paramsJson.includes('"changes"'), "batch changes are exposed");
 
-	// Compact summary reports acceptanceCount for every row.
-	const board = await update.execute({ read: true }) as { rows: { id: string; acceptanceCount: number }[] };
+	// Compact summary reports acceptanceCount for every row and the board capacity.
+	const board = await update.execute({ read: true }) as { rows: { id: string; acceptanceCount: number }[]; limit: { max: number; remaining: number } };
 	assert.ok(board.rows.every(row => row.acceptanceCount === 0), "summary carries acceptanceCount");
+	assert.deepEqual(board.limit, { max: 600, remaining: 600 - checklist.snapshot().project.length }, "summary carries capacity");
 
 	// Simulate a phone-side edit: the digest moves on without refreshing the model's baseline.
 	await checklist.edit(session, checklist.snapshot().revision, { list: "project", change: { kind: "rename", id: second.id, text: "phone edit" } });
@@ -67,6 +68,8 @@ try {
 	const parentRow = checklist.snapshot().project.find(row => row.text === "parent later")!;
 	assert.equal(childRow.parent, parentRow.id, "child-before-parent keeps the parent");
 	assert.equal(childRow.group, parentRow.group, "child inherits the parent group");
+	const parentDetail = await update.execute({ read: { ids: [parentRow.id] } }) as { rows: { id: string; children?: string[] }[] };
+	assert.deepEqual(parentDetail.rows[0]?.children, [childRow.id], "detail lists direct child ids");
 
 	// After a digest change, ids read at the old digest no longer unlock edits.
 	await checklist.edit(session, checklist.snapshot().revision, { list: "project", change: { kind: "rename", id: second.id, text: "phone again" } });
@@ -75,6 +78,17 @@ try {
 		() => update.execute({ list: "project", change: { kind: "rename", id: first.id, text: "stale unlock" } }),
 		/read:true/,
 	);
+	// A partial read at this digest also allows appending top-level tasks without reloading the whole board.
+	const partialAppend = await update.execute({ items: [{ text: "appended after partial read", status: "pending" }] }) as { added: { id: string }[] };
+	assert.equal(partialAppend.added.length, 1, "partial read unlocks top-level append");
+
+	// `open` returns only unfinished rows; done rows stay out of the compact view.
+	await update.execute({ read: true });
+	await update.execute({ id: first.id, status: "done", checks: [] });
+	const openBoard = await update.execute({ read: { open: true } }) as { rows: { id: string; status: string }[]; limit: { max: number } };
+	assert.ok(openBoard.rows.every(row => row.status !== "done"), "open read omits done tasks");
+	assert.ok(!openBoard.rows.some(row => row.id === first.id), "done task not in open view");
+	assert.equal(openBoard.limit.max, 600);
 
 	// Batch changes apply atomically: a bad second edit saves nothing.
 	await update.execute({ read: true });
@@ -101,7 +115,7 @@ try {
 	assert.equal(checklist.snapshot().project.find(row => row.id === first.id)?.status, "done");
 
 	session.dispose();
-	console.log("PASS issue 18: partial reads, model schema, batch items/changes, acceptanceCount");
+	console.log("PASS tasks.update contract: partial reads, limit, open view, child ids, batch items/changes");
 } finally {
 	fs.rmSync(root, { recursive: true, force: true });
 }
