@@ -69,7 +69,7 @@ describe("会话卡",()=>{
     const {container}=render(<SessionList cwd="/repo"/>);
     await screen.findByText("旧运行");
     expect([...container.querySelectorAll(".session-row strong")].map(node=>node.textContent)).toEqual(["旧运行","旧阻塞","旧待办","新空闲"]);
-    expect(container.querySelector('.session-row[data-path="/repo/block.jsonl"] .ui-dot')?.getAttribute("aria-label")).toBe("阻塞");
+    expect(container.querySelector('.sidebar-session:has(> .session-row[data-path="/repo/block.jsonl"]) .ui-dot')?.getAttribute("aria-label")).toBe("阻塞");
     container.querySelectorAll<HTMLButtonElement>(".segmented-item")[1]!.click();
     await waitFor(()=>expect(container.querySelectorAll(".session-row")).toHaveLength(1));
     expect(container.textContent).toContain("旧运行");

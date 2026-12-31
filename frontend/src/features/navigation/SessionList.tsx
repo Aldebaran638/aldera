@@ -6,7 +6,7 @@ import {useAuthStore,useChatStore,useNavigationStore,type SessionStatus} from ".
 import type {SessionPending,SessionRow} from "../../domain/protocol";
 import {useRequest} from "../../hooks/useRequest";
 import {Icon} from "../../ui/common/Icon";
-import {SessionMarks} from "../chat/SessionMarks";
+import {PendingDetails,SessionMarks} from "../chat/SessionMarks";
 import {SidebarSessionRow} from "./SidebarSessionRow";
 import {SegmentedControl} from "../../ui/common/Atoms";
 import {Disclosure} from "../../ui/common/Disclosure";
@@ -48,10 +48,17 @@ export function SessionCard({row,fallback,compact=false}:{row:SessionRow;fallbac
   const cwd=row.cwd||fallback;
   const subtitle=`${row.messageCount} 条消息 · ${new Date(row.modified).toLocaleDateString()}`;
   if(compact)return <SidebarSessionRow row={row} subtitle={subtitle} fallbackCwd={fallback}/>;
-  return <Button className="nav-row session-row" type="button" data-path={row.path} aria-current={active?"page":undefined} disabled={!cwd} onClick={()=>cwd&&navigate({screen:"chat",target:{cwd,sessionFile:row.path}})}>
-    <Icon slot="ui.chat" size={16}/><span className="session-copy"><strong>{row.name||row.firstMessage.trim().replace(/\s+/g," ")||"新会话"}</strong><small>{subtitle}</small></span>
-    <SessionMarks phase={live?.phase??row.phase??(row.running?"running":row.interrupted?"interrupted":"ended")} pending={live?live.pending:row.pending}/>
-  </Button>;
+  const open=()=>{ if(cwd) navigate({screen:"chat",target:{cwd,sessionFile:row.path}}); };
+  const pending=live?live.pending:row.pending;
+  return <div className={`sidebar-session${active?" active":""}`}>
+    <Button className="nav-row session-row" type="button" data-path={row.path} aria-current={active?"page":undefined} disabled={!cwd} onClick={open}>
+      <Icon slot="ui.chat" size={16}/><span className="session-copy"><strong>{row.name||row.firstMessage.trim().replace(/\s+/g," ")||"新会话"}</strong><small>{subtitle}</small></span>
+    </Button>
+    <span className="sidebar-session-meta">
+      <PendingDetails pending={pending} onOpen={open}/>
+      <SessionMarks hideBadge phase={live?.phase??row.phase??(row.running?"running":row.interrupted?"interrupted":"ended")} pending={pending}/>
+    </span>
+  </div>;
 }
 
 export function SessionList({cwd,compact=false}:{cwd?:string;compact?:boolean}){
