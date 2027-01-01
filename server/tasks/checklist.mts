@@ -349,7 +349,7 @@ export class Checklist {
 		}
 		return {
 			description:
-				`One call, one entry point: {read:true} for a compact board (id, state, acceptanceCount, short text), {read:{open:true}} for only unfinished rows (status other than done), {read:{ids:[...]}} for full rows plus direct child ids as children. Every read includes limit {max, remaining} (board capacity ${MAX_TASKS}); {items} and split add rows and count toward it. A partial read also unlocks edits for exactly the ids it returned and appending top-level items with {items:[...]} (parented items need their parents read or a full read), so a rename after reading one row needs no full read. {ids:[...],status?,result?,next?,proof?,checks?} records progress for one or many tasks; {id,status?,result?,next?,proof?,checks?} is the single-task shorthand and is equivalent to {ids:[id],...}. Do not pass id and ids together. Batch ids are progress-only: checks applies only when exactly one task is targeted (one check per acceptance row in order; finishing a requirement with acceptance rows needs checks, or it is refused with the expected count; a task with acceptanceCount 0 completes with checks: [] or no checks). {items:[...]} appends tasks and may name rows with a temporary key and point depends at keys of the same batch. {list:'project',change:{...}} makes one structural edit; {list:'project',changes:[...]} applies several atomically. Archiving is phone-only. Recording result/next without status leaves the state alone. Ordering is computed here, so a parent and its children can finish in the same call. The reply is short: changed ids and counts, never the whole board. Split creates children. Never treat the backlog as authorization.`,
+				`One call, one entry point: {read:true} for a compact board (id, state, acceptanceCount, short text), {read:{open:true}} for only unfinished rows (status other than done), {read:{ids:[...]}} for full rows plus direct child ids as children. Every read includes limit {max, remaining} (board capacity ${MAX_TASKS}); {items} and split add rows and count toward it. A partial read also unlocks edits for exactly the ids it returned and appending with {items:[...]} (a child whose parent is a real id needs that parent read; a parent that is a key created in the same batch needs no read), so a rename after reading one row needs no full read. A successful write unlocks the rows it just wrote or created, so finishing a just-created child needs no re-read. A paused run does not block writes. {ids:[...],status?,result?,next?,proof?,checks?} records progress for one or many tasks; {id,status?,result?,next?,proof?,checks?} is the single-task shorthand and is equivalent to {ids:[id],...}. Do not pass id and ids together. Batch ids are progress-only: checks applies only when exactly one task is targeted (one check per acceptance row in order; finishing a requirement with acceptance rows needs checks, or it is refused with the expected count; a task with acceptanceCount 0 completes with checks: [] or no checks). {items:[...]} appends tasks and may name rows with a temporary key and point depends at keys of the same batch. {list:'project',change:{...}} makes one structural edit; {list:'project',changes:[...]} applies several atomically. Archiving is phone-only. Recording result/next without status leaves the state alone. Ordering is computed here, so a parent and its children can finish in the same call. The reply is short: changed ids and counts, never the whole board. Split creates children. Never treat the backlog as authorization.`,
 			parameters: Params,
 			execute: async (input) => {
 				const arg = input as Static<typeof Params>;
@@ -388,14 +388,18 @@ export class Checklist {
 					throw new Error("id 和 ids 只能给一个：单个任务可写 {id,...} 或 {ids:[id],...}");
 				if (this.taskContext) {
 					const digest = taskContextDigest(this.taskState());
-					const targets = writeTargets(arg);
+					// A parent named by a same-batch key is created by this very call, so it is part of
+					// the append, not an existing row the model must have read first. Paused runs do
+					// not block writes; only an unseen board does.
+					const batchKeys = new Set((arg.items ?? []).flatMap(item => item.key ? [item.key] : []));
+					const external = writeTargets(arg).filter(id => !batchKeys.has(id));
 					// A compaction removes what the model saw, so the baseline must still be valid too.
 					// A partial read unlocks edits for exactly the ids it returned at this digest.
-					const partial = this.partialDigest === digest && (targets.length > 0
-						? targets.every(id => this.partialIds.has(id))
-						: !!arg.items && arg.items.every(item => !item.parent));
+					const partial = this.partialDigest === digest && (external.length > 0
+						? external.every(id => this.partialIds.has(id))
+						: !!arg.items && arg.items.every(item => !item.parent || batchKeys.has(item.parent)));
 					if ((!partial && (this.knownDigest !== digest || !this.observationValid(session, digest))))
-						throw new Error("任务表已变化（可能被手机改过或刚压缩过），先用 tasks.update {read:true} 读取最新清单再写");
+						throw new Error("任务表已变化（可能被手机改过或刚压缩过），先用 tasks.update {read:true} 或 {read:{ids:[...]}} 读取最新清单再写");
 				} else if (this.modelRevision !== this.revision)
 					throw new Error("清单已被用户修改，先用 tasks.update {read:true} 读取最新清单");
 				if (arg.fill) {
@@ -422,6 +426,7 @@ export class Checklist {
 						{ customType: TASKS, content: `任务表已更新，新增 ${added.length} 项。`, display: true },
 						{ triggerTurn: false },
 					);
+					this.unlockWritten(added.map(row => row.id));
 					return { ok: true, added, counts: this.counts(), revision: this.revision };
 				}
 				if (arg.changes) {
@@ -434,6 +439,7 @@ export class Checklist {
 						if ("id" in change && !changed.includes(change.id)) changed.push(change.id);
 					}
 					this.saveProject(session, next, this.removed, "model");
+					this.unlockWritten(changed);
 					return { ok: true, changed, counts: this.counts(), revision: this.revision };
 				}
 				if (arg.change) {
@@ -441,6 +447,7 @@ export class Checklist {
 					const edit = { list: "project", change: arg.change } as Static<typeof TaskEdit>;
 					this.apply(session, edit, "model");
 					const changed = "id" in edit.change ? [edit.change.id] : "ids" in edit.change ? edit.change.ids : [];
+					this.unlockWritten(changed);
 					return { ok: true, changed, counts: this.counts(), revision: this.revision,
 						rows: changed.map(id => this.project.find(item => item.id === id)).filter(Boolean).map(item => ({ id: item!.id, status: item!.status })) };
 				}
@@ -457,6 +464,7 @@ export class Checklist {
 						"model",
 					);
 					this.saveProject(session, next, this.removed, "model");
+					this.unlockWritten(ids);
 					return { ok: true, changed: ids, counts: this.counts(), revision: this.revision,
 						rows: ids.map(id => this.project.find(item => item.id === id)).filter(Boolean).map(item => ({ id: item!.id, status: item!.status })) };
 				}
@@ -727,6 +735,19 @@ export class Checklist {
 			}
 		}
 		this.onChange?.();
+	}
+
+	/**
+	 * A successful model write unlocks exactly the rows it wrote, at the digest after every side
+	 * effect (run bookkeeping, notice message) settled — finishing a just-created child right
+	 * after {items} must not demand a re-read. Ids unlocked at an older digest are dropped.
+	 */
+	private unlockWritten(ids: string[]) {
+		if (!this.taskContext || !ids.length) return;
+		const digest = taskContextDigest(this.taskState());
+		if (this.partialDigest !== digest) { this.partialIds.clear(); this.partialDigest = digest; }
+		for (const id of ids) this.partialIds.add(id);
+		this.knownDigest = digest;
 	}
 
 	private requireConversation(session: AgentSession) {

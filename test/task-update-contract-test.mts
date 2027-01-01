@@ -82,6 +82,19 @@ try {
 	const partialAppend = await update.execute({ items: [{ text: "appended after partial read", status: "pending" }] }) as { added: { id: string }[] };
 	assert.equal(partialAppend.added.length, 1, "partial read unlocks top-level append");
 
+	// After only an open-only read, a batch whose children point at a same-batch key is still an
+	// append (paused/idle runs included); and finishing a just-created child needs no re-read,
+	// because the {items} reply already named it — the write itself unlocks it.
+	await update.execute({ read: { open: true } });
+	const created = await update.execute({ items: [
+		{ text: "fresh parent", status: "pending", key: "fresh" },
+		{ text: "fresh child", status: "pending", parent: "fresh" },
+	] }) as { added: { id: string; text: string }[] };
+	assert.equal(created.added.length, 2, "open-only read unlocks same-batch parented append");
+	const freshChild = created.added.find(row => row.text === "fresh child")!;
+	await update.execute({ id: freshChild.id, status: "done", checks: [] });
+	assert.equal(checklist.snapshot().project.find(row => row.id === freshChild.id)?.status, "done", "just-created child finishes without a re-read");
+
 	// `open` returns only unfinished rows; done rows stay out of the compact view.
 	await update.execute({ read: true });
 	await update.execute({ id: first.id, status: "done", checks: [] });
