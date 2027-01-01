@@ -349,11 +349,12 @@ public final class CompletionService extends Service {
                         JSONObject event = new JSONObject(line);
                         long elapsedAtEvent = startedElapsed + event.getLong("at") - startedAt;
                         String session = event.getString("sessionFile");
+                        String cwd = event.optString("cwd", "");
                         String title = event.getString("title");
                         String reply = event.optString("reply", "");
                         main.post(() -> {
                             if (ready && generation == streamGeneration && SystemClock.elapsedRealtime() - elapsedAtEvent <= 30000) {
-                                completed(port, session, title, reply);
+                                completed(port, session, cwd, title, reply);
                             }
                         });
                     }
@@ -371,7 +372,7 @@ public final class CompletionService extends Service {
         }
     }
 
-    private void completed(int port, String session, String title, String reply) {
+    private void completed(int port, String session, String cwd, String title, String reply) {
         if (visiblePort == port && visibleSession.equals(session)) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) return;
@@ -380,7 +381,7 @@ public final class CompletionService extends Service {
                 .setContentTitle(title).setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setContentIntent(openApp()).setAutoCancel(true).build();
+                .setContentIntent(openApp(session, cwd)).setAutoCancel(true).build();
         manager.notify(port + ":" + session, 2, notice);
     }
 
@@ -392,8 +393,17 @@ public final class CompletionService extends Service {
     }
 
     private PendingIntent openApp() {
+        return openApp(null, null);
+    }
+
+    private PendingIntent openApp(String session, String cwd) {
         Intent intent = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+        if (session != null && !session.isEmpty()) {
+            intent.putExtra(MainActivity.EXTRA_SESSION, session);
+            intent.putExtra(MainActivity.EXTRA_CWD, cwd == null ? "" : cwd);
+        }
+        int requestCode = session == null || session.isEmpty() ? 0 : (session.hashCode() & 0x7fffffff) + 1;
+        return PendingIntent.getActivity(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private void stopTraffic() {

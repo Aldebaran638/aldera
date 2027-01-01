@@ -408,7 +408,7 @@ function latestReplyExcerpt(entry: SessionEntry): string {
 }
 
 function sendCompletion(sessionFile: string, entry: SessionEntry) {
-	const line = JSON.stringify({ sessionFile, title: sessionTitleOf(entry), reply: latestReplyExcerpt(entry), at: Date.now() }) + "\n";
+	const line = JSON.stringify({ sessionFile, cwd: entry.cwd, title: sessionTitleOf(entry), reply: latestReplyExcerpt(entry), at: Date.now() }) + "\n";
 	for (const stream of completionStreams) {
 		if (stream.writableLength > 16_384) stream.destroy();
 		else stream.write(line);

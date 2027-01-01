@@ -101,6 +101,7 @@ try {
   ws.send(JSON.stringify({ type: "prompt", text: "第一次提问" }));
   const first = await waitLine(line => line.title === "第一次提问");
   assert.equal(first.reply, replies[0]);
+  assert.equal(first.cwd, cwd, "completion carries the session cwd for notification routing");
 
   frames.length = 0;
   ws.send(JSON.stringify({ type: "prompt", text: "第二次提问" }));
