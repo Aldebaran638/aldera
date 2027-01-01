@@ -304,7 +304,7 @@ function freezeWorkspace(labRoot: string, trialId: string, containerName: string
 }
 
 async function runPiTurn(name: string, prompt: string, deadline: number, signal?: AbortSignal): Promise<RpcResult> {
-  const child = spawn("docker", ["exec", "-i", "-w", "/workspace", "--user", "node", name, "pi", "--mode", "rpc"], { stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn("docker", ["exec", "-i", "-e", "GOTRACEBACK=single", "-w", "/workspace", "--user", "node", name, "pi", "--mode", "rpc"], { stdio: ["pipe", "pipe", "pipe"] });
   let buffer = "";
   let stderr = "";
   const frames: Record<string, unknown>[] = [];

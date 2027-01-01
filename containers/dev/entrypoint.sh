@@ -2,6 +2,7 @@
 # Seed container-local Pi config and the example project once; existing volume data is never overwritten.
 # With PI_EGRESS_PROXY set, only that proxy may leave the container: everything else is rejected first.
 set -e
+export GOTRACEBACK=single
 
 setup_egress() {
 	host=${PI_EGRESS_PROXY%%:*}

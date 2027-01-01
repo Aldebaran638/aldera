@@ -15,6 +15,7 @@ RUN chmod 755 /usr/local/bin/pi /usr/local/bin/pi-dev-entrypoint \
   && chown -R node:node /workspace /home/node/.pi /opt/pi /opt/pi-config /opt/example-app
 
 ENV HOME=/home/node
+ENV GOTRACEBACK=single
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/pi-dev-entrypoint"]
 CMD ["sleep", "infinity"]

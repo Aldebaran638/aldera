@@ -23,6 +23,7 @@ import {
 import type { UserMessage } from "./agent/pi.mts";
 import type { ThinkingLevel } from "./agent/pi.mts";
 import { MobileCollaboration } from "./agent/collaboration.mts";
+import { toolOutputGuard } from "./agent/tool-output.mts";
 import { UsageRecorder } from "./usage/ai-usage.mts";
 import { DELIVERY_ENTRY, messageText, recordDeliveries } from "./delivery/delivery-index.mts";
 import { DeliveryStore } from "./delivery/delivery-api.mts";
@@ -836,6 +837,7 @@ async function openSession(targetCwd: string, sessionFile?: string, mode: "view"
 		cwd: effectiveCwd,
 		agentDir: getAgentDir(),
 		systemPromptOverride: (base) => (base ? base + "\n\n" : "") + FILE_SEND_INSTRUCTION,
+		extensionFactories: [toolOutputGuard()],
 	});
 	await resourceLoader.reload();
 	const result = await createAgentSession({

@@ -154,6 +154,8 @@ export function create(spec: CreateSpec): ContainerInfo {
 			name,
 			"--hostname",
 			"pi-dev",
+			"--env",
+			"GOTRACEBACK=single",
 			...(spec.managed === false ? [] : ["--label", `${MANAGED_LABEL}=1`, "--label", `pi-mobile.workspace=${workspace.type}`]),
 			...(spec.network ? (() => {
 				if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(spec.network)) throw new Error(`网络名不合法：${spec.network}`);

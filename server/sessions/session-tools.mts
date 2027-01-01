@@ -16,6 +16,8 @@ interface RawTool {
 
 interface RawExtension {
 	path: string;
+	/** Internal inline extensions (for example the tool output guard) stay out of the user-facing list. */
+	hidden?: boolean;
 	sourceInfo: SourceInfo;
 	handlers: Map<string, unknown[]>;
 	tools: Map<string, unknown>;
@@ -101,6 +103,7 @@ export function listSessionTools(session: SessionLike): SessionTools {
 		.sort((left, right) => Number(right.builtin) - Number(left.builtin) || left.name.localeCompare(right.name));
 	const loaded = session.resourceLoader.getExtensions();
 	const extensions = loaded.extensions
+		.filter((extension) => !extension.hidden)
 		.map((extension) => ({
 			path: extension.path,
 			source: extension.sourceInfo.source,

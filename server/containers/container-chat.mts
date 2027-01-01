@@ -59,7 +59,7 @@ export class ContainerChat {
 	private async start(): Promise<void> {
 		const running = await checkContainer(this.containerName);
 		if (!running) throw new Error("开发容器未运行，请先启动开发容器");
-		const child = spawn("docker", ["exec", "-i", "-w", "/workspace", this.containerName, "pi", "--mode", "rpc", "--continue"], {
+		const child = spawn("docker", ["exec", "-i", "-e", "GOTRACEBACK=single", "-w", "/workspace", this.containerName, "pi", "--mode", "rpc", "--continue"], {
 			stdio: ["pipe", "pipe", "pipe"],
 		});
 		this.child = child;

@@ -23,6 +23,13 @@ export function planPromptWith(prompts: { texts?: Record<string, string>; disabl
 const key = "mobile-plan-draft";
 const text = Type.String({ minLength: 1, maxLength: 2048, pattern: "\\S" });
 const read = Type.Object({ read: Type.Literal(true) }, { additionalProperties: false });
+const readPage = Type.Object({
+	read: Type.Object({
+		includeDone: Type.Optional(Type.Boolean({ description: "Include done rows (default false)." })),
+		limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 600, description: "Maximum rows to return." })),
+		offset: Type.Optional(Type.Integer({ minimum: 0, description: "Rows to skip before returning." })),
+	}, { additionalProperties: false }),
+}, { additionalProperties: false });
 const detail = Type.Object({
 	read: Type.Object({ ids: Type.Array(Id, { minItems: 1, maxItems: 200 }) }, { additionalProperties: false }),
 }, { additionalProperties: false });
@@ -113,8 +120,8 @@ export function taskDraftAction(session: AgentSession, checklist: Checklist, con
 	let readRevision: string | undefined;
 	let readDraft: string | null = null;
 	return {
-		description: "Plan mode only. {read:true} returns a compact board (id, state, short text) plus top-level `revision` and `previous` and your current draft. Use tasks.draft {read:{ids:[...]}} for selected full rows, including outcomes, acceptance, checks, evidence and recorded history. Save proposals with the TOP-LEVEL `revision` and `previous` returned by {read:true}; never use `draft.revision` or `draft.previous` (those belong to the saved draft entry, not the current board). Use id only for existing goals. Give a new prerequisite a lowercase key and reference that key in another requirement's depends; existing prerequisites use task IDs. Never executes tasks.",
-		parameters: Type.Union([read, detail, save]),
+		description: "Plan mode only. {read:true} returns counts plus unfinished rows (active/pending/blocked) by default; pass {read:{includeDone:true, limit?, offset?}} to page through done history. Each read returns a compact board (id, state, short text) plus top-level `revision` and `previous` and your current draft. Use tasks.draft {read:{ids:[...]}} for selected full rows, including outcomes, acceptance, checks, evidence and recorded history. Save proposals with the TOP-LEVEL `revision` and `previous` returned by {read:true}; never use `draft.revision` or `draft.previous` (those belong to the saved draft entry, not the current board). Use id only for existing goals. Give a new prerequisite a lowercase key and reference that key in another requirement's depends; existing prerequisites use task IDs. Never executes tasks.",
+		parameters: Type.Union([read, detail, readPage, save]),
 		execute(input) {
 			if (!controls.active) throw new Error("请先进入计划模式");
 			const board = checklist.snapshot();
@@ -125,12 +132,24 @@ export function taskDraftAction(session: AgentSession, checklist: Checklist, con
 			if (Value.Check(detail, input)) return checklist.planDetail(input.read.ids);
 			const last = branch.findLast(e => e.type === "custom" && e.customType === key);
 			const previous = last?.id ?? null;
-			if (Value.Check(read, input)) {
+			if (Value.Check(read, input) || Value.Check(readPage, input)) {
 				readMode = mode.id;
 				readRevision = board.revision;
 				readDraft = previous;
-				// Same compact board as tasks.update: the whole tree is never echoed back.
-				return { ...checklist.summary(), previous, draft: last?.type === "custom" ? last.data : null };
+				// Same compact board as tasks.update, but done history is opt-in and bounded by default.
+				const summary = checklist.summary();
+				const options = Value.Check(readPage, input) ? input.read : {};
+				const available = options.includeDone === true ? summary.rows : summary.rows.filter(row => row.status !== "done");
+				const offset = options.offset ?? 0;
+				const limit = options.limit ?? available.length;
+				const rows = available.slice(offset, offset + limit);
+				return {
+					...summary,
+					rows,
+					page: { offset, limit, total: available.length, hasMore: offset + rows.length < available.length },
+					previous,
+					draft: last?.type === "custom" ? last.data : null,
+				};
 			}
 			if (mode.id !== readMode || readRevision !== board.revision || readDraft !== previous)
 				throw new Error("请用 tasks.draft {read:true} 重新读取当前任务表和草稿（保存用顶层 revision 与 previous）");

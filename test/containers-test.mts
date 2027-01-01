@@ -64,6 +64,8 @@ try {
 	const volumeA = create({ name: names.volumeA, workspace: { kind: "volume" } });
 	created.push(names.volumeA);
 	assert.equal(volumeA.workspace.type, "volume", "workspace is a named volume");
+	const env = spawnSync("docker", ["inspect", "--format", "{{json .Config.Env}}", names.volumeA], { encoding: "utf8" }).stdout ?? "";
+	assert.ok(env.includes("GOTRACEBACK=single"), "managed containers default GOTRACEBACK=single");
 	assert.equal(volumeA.homeVolume, `${names.volumeA}-home`, "each container gets its own home volume");
 	start(names.volumeA);
 	exec(names.volumeA, ["sh", "-c", "echo alpha > /workspace/marker.txt"]);

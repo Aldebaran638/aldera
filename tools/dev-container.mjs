@@ -48,6 +48,7 @@ export function create() {
     "create",
     "--name", CONTAINER,
     "--hostname", "pi-dev",
+    "--env", "GOTRACEBACK=single",
     "--mount", `type=volume,source=${WORKSPACE_VOLUME},target=/workspace`,
     "--mount", `type=volume,source=${HOME_VOLUME},target=/home/node/.pi`,
     IMAGE,

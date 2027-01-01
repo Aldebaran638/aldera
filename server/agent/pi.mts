@@ -25,6 +25,6 @@ export type {
   ExtensionAPI, ExtensionContext, ExtensionUIContext, ExtensionUIDialogOptions, ExtensionWidgetOptions, ImageContent,
   ModelSelection, PermissionMode, PermissionRule, QuestionAnswer, QuestionRequest,
   SummarizationPrompts, TerminalCommandResult, TerminalInfo, Theme, ThinkingLevel,
-  ToolUseAction, UserMessage,
+  ToolResultEvent, ToolResultEventResult, ToolUseAction, UserMessage,
 } from "@aldebaran638/pi-runtime";
 export const runtimeEntry = new URL(import.meta.resolve("@aldebaran638/pi-runtime"));
