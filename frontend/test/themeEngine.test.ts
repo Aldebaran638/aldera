@@ -44,12 +44,14 @@ describe("仓库内主题插件",()=>{
     expect(themeEngine.getActive().id).toBe("tno-neural-1962");
     const root=document.documentElement;
     expect(root.dataset.themePlugin).toBe("tno-neural-1962");
+    expect(root.dataset.skin).toBe("tno-neural-1962");
     expect(root.style.getPropertyValue("--accent")).toBe(plugin.tokens?.dark?.["--accent"]);
   });
   test("未知 id 回落到默认主题",()=>{
     themeEngine.use("no-such-theme");
     expect(themeEngine.getActive().id).toBe("deep-blue");
     expect(document.documentElement.dataset.themePlugin).toBe("deep-blue");
+    expect(document.documentElement.dataset.skin).toBe("default");
   });
   test("两套主题都有自己的侧栏应用图标，且与默认和其它主题不同",()=>{
     const slots=["lab","cockpit","container","usage","sources","skills","requests","feedback","network"] as const;
@@ -80,6 +82,34 @@ describe("仓库内主题插件",()=>{
     }
   });
 });
+
+describe("皮肤作用域与默认动效兜底", () => {
+  test("默认主题 data-skin=default，默认 compactBusy 动效不串进 1962 的插槽", () => {
+    bootTheme();
+    themeEngine.use("deep-blue", false);
+    const root=document.documentElement;
+    expect(root.dataset.skin).toBe("default");
+    const defaultCss=document.getElementById("pi-theme-runtime")?.textContent ?? "";
+    expect(defaultCss).toContain('[data-skin="default"] #btn-compact.busy svg');
+    expect(defaultCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*#btn-compact\.busy svg\s*\{\s*animation:\s*none/);
+    expect(defaultCss).toContain("aldera-compact-busy");
+
+    const plugin=load("tno-neural-1962") as {css?:string;animations?:Record<string,string>};
+    themeEngine.use("tno-neural-1962", false);
+    expect(root.dataset.skin).toBe("tno-neural-1962");
+    const themeCss=document.getElementById("pi-theme-runtime")?.textContent ?? "";
+    expect(themeCss).toContain("tno-compress-l");
+    expect(themeCss).not.toContain("aldera-compact-busy");
+    // 1962 自己锁定居中思考盘位置，不依赖公共/默认皮肤的右锚规则。
+    const tray=(plugin.css ?? "").match(/\[data-theme-plugin="tno-neural-1962"\] \.ct-pop-think \{([^}]*)\}/)?.[1] ?? "";
+    expect(tray).toMatch(/left:\s*50%/);
+    expect(tray).toMatch(/right:\s*auto/);
+    expect(tray).toMatch(/transform:\s*translateX\(-50%\)/);
+    expect(tray).toMatch(/width:\s*fit-content/);
+    themeEngine.use("deep-blue", false);
+  });
+});
+
 describe("过程块图标动效槽", () => {
   test("默认挂 theme-default-process-motion，主题给了 processIconRunning 就不挂", () => {
     bootTheme();

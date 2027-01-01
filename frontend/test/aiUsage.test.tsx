@@ -98,19 +98,26 @@ test("用量分区：四窗口汇总、已知用量拆分、筛选与未上报/�
 });
 
 test("打卡分区：年度热力图、连续纪录与点某天打开详情弹窗", async () => {
-	stubFetch();
-	render(<AiUsageScreen/>);
-	await screen.findByLabelText("5 小时额度");
-	fireEvent.click(screen.getByRole("button", {name: "打卡"}));
-	await screen.findByText("个人纪录");
-	expect(screen.getByRole("grid", {name: "年度用量热力图"})).toBeTruthy();
-	expect(screen.getAllByText(/当前连续/).length).toBeGreaterThan(0);
-	fireEvent.click(screen.getByRole("gridcell", {name: /2026-12-15 用量/}));
-	const dialog = await screen.findByRole("dialog", {name: "某天用量详情"});
-	expect(within(dialog).getByText("2026-12-15 详情")).toBeTruthy();
-	expect(within(dialog).getByText("09:00")).toBeTruthy();
-	fireEvent.click(within(dialog).getByRole("button", {name: "关闭详情"}));
-	await waitFor(() => expect(screen.queryByRole("dialog", {name: "某天用量详情"})).toBeNull());
+	// Fixture lives in 2026; pin Date so the year grid stays deterministic across new year.
+	vi.useFakeTimers({toFake: ["Date"]});
+	vi.setSystemTime(new Date("2026-12-23T12:00:00"));
+	try {
+		stubFetch();
+		render(<AiUsageScreen/>);
+		await screen.findByLabelText("5 小时额度");
+		fireEvent.click(screen.getByRole("button", {name: "打卡"}));
+		await screen.findByText("个人纪录");
+		expect(screen.getByRole("grid", {name: "年度用量热力图"})).toBeTruthy();
+		expect(screen.getAllByText(/当前连续/).length).toBeGreaterThan(0);
+		fireEvent.click(screen.getByRole("gridcell", {name: /2026-12-15 用量/}));
+		const dialog = await screen.findByRole("dialog", {name: "某天用量详情"});
+		expect(within(dialog).getByText("2026-12-15 详情")).toBeTruthy();
+		expect(within(dialog).getByText("09:00")).toBeTruthy();
+		fireEvent.click(within(dialog).getByRole("button", {name: "关闭详情"}));
+		await waitFor(() => expect(screen.queryByRole("dialog", {name: "某天用量详情"})).toBeNull());
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 test("明细分区：每天用量、模型排行与逐笔记录；空数据不伪造", async () => {

@@ -57,7 +57,7 @@ function Tile({plugin,open,onOpen}:{plugin:ThemePlugin;open:boolean;onOpen:(open
       onClick={event=>{if(event.detail>0&&dragged.current){dragged.current=false;return;}if(open){onOpen(false);setConfirm(false);}else themeEngine.use(plugin.id);}}>
       {plugin.id===DEFAULT_THEME.id
         ? <span className="theme-choice-mark"><AlderaMark size={24} state="space" showPlate={false} palette={defaultPalette}/></span>
-        : <span style={{color:plugin.tokens?.[mode]?.["--accent"]??plugin.tokens?.common?.["--accent"]??"var(--accent)"}}><Glyph markup={plugin.icons?.pi??DEFAULT_THEME.icons.pi} view={48} size={24} stroke={3.8}/></span>}
+        : <span className="theme-choice-pi" style={{"--theme-accent":plugin.tokens?.[mode]?.["--accent"]??plugin.tokens?.common?.["--accent"]??"var(--accent)"} as CSSProperties}><Glyph markup={plugin.icons?.pi??DEFAULT_THEME.icons.pi} view={48} size={24} stroke={3.8}/></span>}
       <span className="theme-choice-name">{plugin.name}</span>
     </Button>
   </div>;

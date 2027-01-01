@@ -62,6 +62,7 @@ function apply(active:ThemePlugin,mode:Tone){
   activeKeys=Object.keys(values);
   for(const [key,value] of Object.entries(values))root.style.setProperty(key,value);
   root.dataset.theme=mode;root.dataset.themePlugin=active.id;
+  root.dataset.skin=active.id===DEFAULT_THEME.id?"default":active.id;
   root.classList.toggle("theme-default-tool-motion",!active.animations?.toolIconRunning);
   root.classList.toggle("theme-default-process-motion",!active.animations?.processIconRunning);
   if(!style){style=document.createElement("style");style.id="pi-theme-runtime";document.head.append(style);}

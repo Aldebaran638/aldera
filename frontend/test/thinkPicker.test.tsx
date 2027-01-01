@@ -3,6 +3,7 @@ import {cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
 import {Effort,ThinkPicker,clampLevel,permittedLevels} from "../src/features/composer/ThinkPicker";
 import {send} from "../src/store/runtime";
+import {DEFAULT_THEME} from "../src/theme/defaultTheme";
 
 vi.mock("../src/store/runtime",()=>({send:vi.fn(()=>true)}));
 
@@ -88,5 +89,21 @@ test("电池图标按连续档位交叉淡入并随色相插值",()=>{
   const {container}=render(<Effort level="low" tierFloat={2.5}/>);
   const glyphs=[...container.querySelectorAll(".effort-glyph")].map(el=>(el as HTMLElement).style.opacity);
   expect(glyphs).toEqual(["0","0","0.5","0.5","0","0","0"]);
-  expect((container.querySelector(".effort") as HTMLElement).style.color).toContain("rgb(108");
+  const effort=container.querySelector(".effort") as HTMLElement;
+  expect(effort.style.color).toBe("");
+  expect(effort.style.getPropertyValue("--effort-color")).toContain("rgb(108");
+});
+
+test("默认电池外壳保持 currentColor，动态色只进入电芯",()=>{
+  const {container}=render(<Effort level="max" tierFloat={6}/>);
+  const effort=container.querySelector(".effort") as HTMLElement;
+  expect(effort.style.color).toBe("");
+  expect(effort.style.getPropertyValue("--effort-color")).toBe("rgb(239 68 68)");
+  expect(container.querySelector(".effort svg")?.getAttribute("stroke")).toBe("currentColor");
+  const max=DEFAULT_THEME.icons.effort[6]!;
+  expect(max).toContain('fill="var(--effort-color)"');
+  expect(max).not.toMatch(/<rect[^>]*fill="currentColor"[^>]*opacity="1"/);
+  // 电芯是填充 bars（不再用 currentColor 描边）；右上电池帽与满档外框仍跟随 currentColor。
+  expect(max).toContain('width="1.6" height="3.6" rx="0.8" fill="currentColor"');
+  expect(max).toContain('width="20.2" height="14.8" rx="4.4" fill="none" stroke="currentColor"');
 });

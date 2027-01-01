@@ -1685,9 +1685,13 @@
 			   玻璃 + 尖角沿用当前外壳语言：底色与模糊走 --glass-* 令牌（触屏自动降级），
 			   圆角吃 --radius-sm（本主题为 0）。弹层只留星网画布与一排方角短杠。 */
 			[data-theme-plugin="${ID}"] .ct-pop-think {
-				/* 外壳宽度交给基座（按内容收窄并居中），这里只管盘面自身的尺寸上限：
-				   svg 是 width:100%，不设上限就会跟着输入区一路拉宽。 */
-				width: auto;
+				/* 1962 皮肤自己锁定居中位置与内容宽度，不再依赖公共默认值或默认皮肤规则。 */
+				left: 50%;
+				right: auto;
+				transform: translateX(-50%);
+				width: fit-content;
+				max-width: calc(100% - 24px);
+				margin-bottom: 0;
 				min-width: 0;
 				padding: 6px;
 				border-radius: var(--radius-sm);
@@ -1701,6 +1705,7 @@
 			[data-theme-plugin="${ID}"][data-theme="light"] .ct-pop-think {
 				box-shadow: 0 12px 26px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.55);
 			}
+			[data-theme-plugin="${ID}"] .ct-pop-think .tray-body { justify-items: center; }
 			[data-theme-plugin="${ID}"] .ct-pop-think .pop-title { display: none; }
 			/* 基座给 .pop-body 12px 内边距，袖珍盘里只留弹层自己的 6px */
 			[data-theme-plugin="${ID}"] .ct-pop-think .pop-body { padding: 0; gap: 0; max-height: none; overflow: visible; }

@@ -35,7 +35,8 @@ type Rule =
 	| "native-control-in-screen"
 	| "native-textarea"
 	| "unwrapped-form-control"
-	| "custom-module-registry";
+	| "custom-module-registry"
+	| "inline-style-color";
 
 type Violation = {file: string; line: number; text: string; rule: Rule; hint: string};
 
@@ -59,6 +60,7 @@ const HINTS: Record<Rule, string> = {
 	"native-textarea": "业务代码禁止裸写 <textarea>，请改用 ui/common/TextArea 或 ui/common/DocumentEditor（仅 Composer.tsx 聊天主输入框例外）",
 	"unwrapped-form-control": "非聊天业务页的表单控件必须包在 ui/common/FormField 里（搜索框、勾选框、单选框、文件框与隐藏输入除外）",
 	"custom-module-registry": "未登记的 CustomModule：只有特殊可视化/定制部件才允许使用，请先加入 APPROVED_CUSTOM_MODULES",
+	"inline-style-color": "禁止在共享图标/主题容器上写行内 style.color 覆盖 currentColor；动态色请通过 --* CSS 变量传递",
 };
 
 const walk = (dir: string, out: string[] = []): string[] => {
@@ -114,6 +116,18 @@ function menuShellHits(text: string){
 // 业务代码（除聊天主输入框 Composer.tsx）不得裸写 <textarea>。
 function rawTextareaHits(text: string){
 	return [...text.matchAll(/<textarea\b[^>]*>/g)].map(match => ({index: match.index ?? 0, text: match[0]}));
+}
+
+// 行内 style.color（含 shorthand 与引号键）会以最高优先级击穿主题 currentColor / 皮肤变量；
+// 只拦名为 color 的属性，放行 backgroundColor、--effort-color 等 CSS 变量通道。
+function inlineColorStyles(text: string){
+	const hits: {index: number; text: string}[] = [];
+	for (const match of text.matchAll(/\bstyle\s*=\s*\{\{([\s\S]*?)\}\}/g)){
+		const body = (match[1] ?? "").trim();
+		if (/(?:^|,)\s*(?:color|["']color["'])\s*(?::|$)/.test(body)) hits.push({index: match.index ?? 0, text: match[0]});
+	}
+	for (const match of text.matchAll(/\.style\.color\s*=/g)) hits.push({index: match.index ?? 0, text: match[0]});
+	return hits;
 }
 
 // 非聊天业务页的文本/选择控件必须被 FormField 包住；搜索框、勾选框、单选框、文件框与隐藏输入不算字段。
@@ -228,6 +242,10 @@ function collect(): Violation[]{
 	const violations: Violation[] = [];
 	for (const file of codeAll) scanImports(file, violations);
 	for (const file of code) scanJsx(file, violations);
+	for (const file of code){
+		const text = readFileSync(file, "utf8");
+		for (const hit of inlineColorStyles(text)) violations.push({file: rel(file), line: lineAt(text, hit.index), text: hit.text.trim().slice(0, 90), rule: "inline-style-color", hint: HINTS["inline-style-color"]});
+	}
 	for (const file of css.filter(isBusinessCss)) scanCss(file, violations);
 	scanBackdrop(violations);
 	return violations;
@@ -271,6 +289,16 @@ describe("前端架构门禁", () => {
 		expect(menuShellHits(bad)).toHaveLength(3);
 		const ok = `<Popover open onClose={()=>{}} role="menu" className="task-menu"><div className="task-menu-sep"/></Popover>`;
 		expect(menuShellHits(ok)).toEqual([]);
+	});
+
+	test("inline-style-color 拦行内 style.color，放行 CSS 变量通道",()=>{
+		expect(inlineColorStyles(`<span style={{color}}/>`)).toHaveLength(1);
+		expect(inlineColorStyles(`<span style={{ color: colorAt(pos) }}/>`)).toHaveLength(1);
+		expect(inlineColorStyles(`<span style={{left: 1, "color": accent}}/>`)).toHaveLength(1);
+		expect(inlineColorStyles(`<span style={{...rest, color: accent}}/>`)).toHaveLength(1);
+		expect(inlineColorStyles(`<span style={{"--effort-color": color} as CSSProperties}/>`)).toEqual([]);
+		expect(inlineColorStyles(`<span style={{backgroundColor: color}}/>`)).toEqual([]);
+		expect(inlineColorStyles(`<span style={{left: 0, "--level-color": color}}/>`)).toEqual([]);
 	});
 
 	test("native-textarea 拦裸 textarea，unwrapped-form-control 拦未包字段壳的表单控件",()=>{

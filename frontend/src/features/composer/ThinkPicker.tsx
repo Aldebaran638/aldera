@@ -84,7 +84,7 @@ export function Effort({level,tierFloat}:{level:string;tierFloat?:number}){
   const clamped=tierFloat===undefined?active:Math.max(0,Math.min(levels.length-1,tierFloat));
   const lo=Math.floor(clamped),hi=Math.min(levels.length-1,lo+1);
   const color=mixColors(effortColor(icons?.effortColors,lo),effortColor(icons?.effortColors,hi),clamped-lo);
-  return <span className="effort" style={{color}}>{levels.map((value,index)=>{
+  return <span className="effort" style={{"--effort-color":color} as CSSProperties}>{levels.map((value,index)=>{
     const markup=icons?.effort?.[index]??DEFAULT_THEME.icons.effort[index]??"";
     const stroke=icons?.effortWidths?.[index]??widths[index];
     if(tierFloat===undefined)return <Glyph key={value} markup={markup} stroke={stroke} className={active===index?"ic on":"ic"}/>;
@@ -176,10 +176,10 @@ function SliderThink({permitted,current,actualIndex,commit,colors,onPreview,onPr
       aria-valuetext={thinkLabel(permitted[Math.round(pos)]??current)} style={{"--think-color":colorAt(pos)} as CSSProperties}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={()=>finish(true)} onPointerCancel={()=>finish(false)} onKeyDown={onKey}>
       <span className="think-rail"/>
-      <span className="think-fill" style={{width:`calc(${fraction*100}% - ${22*fraction}px)`,backgroundColor:colorAt(pos)}}/>
+      <span className="think-fill" style={{width:`calc(${fraction*100}% - ${22*fraction}px)`}}/>
       {permitted.map((value,index)=>{
         const node=count>1?index/(count-1):0.5;
-        return <span key={value} className={`think-node${index===activeIndex?" on":""}`} style={{left:`calc(${node*100}% + ${11-22*node}px)`,backgroundColor:colors[index]??fallbackColors[0]}}/>;
+        return <span key={value} className={`think-node${index===activeIndex?" on":""}`} style={{left:`calc(${node*100}% + ${11-22*node}px)`,"--node-color":colors[index]??fallbackColors[0]} as CSSProperties}/>;
       })}
       <span className="think-thumb" style={{left}}/>
     </div>}
