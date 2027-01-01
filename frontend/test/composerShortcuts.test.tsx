@@ -182,6 +182,18 @@ test("底栏权限与思考强度始终纯图标，模型名照常显示", () =>
 });
 
 describe("输入区图片附件", () => {
+  test("桌面滚轮竖滑转横滚附件条", () => {
+    const files=Array.from({length:4},(_,i)=>({name:`p${i}.png`,mime:"image/png",data:"AA==",isImage:true}));
+    setDraft(file,{text:"",files,bang:0});
+    useChatStore.setState({session:session(false),chat:{items:[],queue:{steering:[],followUp:[]},streaming:false,serial:0}});
+    const {container}=render(<Composer sessionFile={file}/>);
+    const strip=container.querySelector<HTMLDivElement>(".attach-preview")!;
+    fireEvent.wheel(strip,{deltaY:120});
+    expect(strip.scrollLeft).toBe(120);
+    fireEvent.wheel(strip,{deltaY:-40});
+    expect(strip.scrollLeft).toBe(80);
+  });
+
   test("点缩略图打开图片预览", () => {
     const files=[
       {name:"a.png",mime:"image/png",data:"AA==",isImage:true},
