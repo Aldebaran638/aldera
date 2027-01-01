@@ -8,7 +8,8 @@ import android.app.Service;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
-import android.graphics.drawable.Icon;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -386,11 +387,20 @@ public final class CompletionService extends Service {
         manager.notify(port + ":" + session, 2, notice);
     }
 
+    private Bitmap notificationLargeIcon;
+
+    private Bitmap largeIcon() {
+        if (notificationLargeIcon == null) {
+            notificationLargeIcon = BitmapFactory.decodeResource(getResources(), R.drawable.ic_aldera);
+        }
+        return notificationLargeIcon;
+    }
+
     private Notification.Builder notification(String channel) {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, channel) : new Notification.Builder(this);
         return builder.setSmallIcon(R.drawable.ic_stat_aldera)
-                .setLargeIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
+                .setLargeIcon(largeIcon())
                 .setPriority(channel.equals(CONNECTION_CHANNEL) ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
     }
 
