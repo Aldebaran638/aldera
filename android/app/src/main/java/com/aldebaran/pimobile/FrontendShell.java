@@ -78,9 +78,14 @@ final class FrontendShell {
                 + "<button onclick='location.reload()'>重试</button>").getBytes(StandardCharsets.UTF_8));
         if (cached) {
             String html = new String(page, StandardCharsets.UTF_8);
-            String notice = "<div style='position:fixed;top:0;left:0;right:0;z-index:9999;background:#664700;color:white;text-align:center;font:13px system-ui;padding:4px' role='status'>离线 · 上次保存的页面 <button onclick='location.reload()'>重试</button></div>";
-            int close = html.lastIndexOf("</body>");
-            page = (close < 0 ? html + notice : html.substring(0, close) + notice + html.substring(close)).getBytes(StandardCharsets.UTF_8);
+            String marker = "<meta name=\"aldera-cached-shell\" content=\"1\">";
+            int head = html.lastIndexOf("</head>");
+            if (head >= 0) html = html.substring(0, head) + marker + html.substring(head);
+            else {
+                int body = html.lastIndexOf("</body>");
+                html = body < 0 ? marker + html : html.substring(0, body) + marker + html.substring(body);
+            }
+            page = html.getBytes(StandardCharsets.UTF_8);
         }
         return response("/index.html", page);
     }

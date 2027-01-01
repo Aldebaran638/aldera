@@ -163,6 +163,8 @@
 .backend-notice { position: fixed; top: calc(var(--safe-t) + 62px); left: 0; right: 0; z-index: var(--z-pop); display: flex; justify-content: center; padding-inline: var(--sp-3); pointer-events: none; }
 .backend-notice-card { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--sp-2); max-width: min(100%, var(--read-width)); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--glass-bg-firm); box-shadow: var(--shadow-md); font-size: .8rem; animation: backend-in .26s cubic-bezier(.22, 1, .36, 1) backwards; transition: opacity .18s ease, transform .18s ease; }
 .backend-notice.closing .backend-notice-card { opacity: 0; transform: translate3d(0, -8px, 0); }
+.backend-notice-card.is-warn { border-left: 2px solid var(--yellow); }
+.backend-notice-card.is-ok { border-left: 2px solid var(--green); }
 @keyframes backend-in { from { opacity: 0; transform: translate3d(0, -10px, 0); } }
 .backend-title { font-weight: 600; white-space: nowrap; }
 .backend-meta { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
