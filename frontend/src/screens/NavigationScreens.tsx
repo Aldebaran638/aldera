@@ -16,7 +16,7 @@ export function TokenScreen(){
   const problem=useNavigationStore(s=>s.problem),connection=useAuthStore(s=>s.connection);
   const submit=(event:FormEvent)=>{event.preventDefault();authenticate(token);};
   return <main className="token-screen"><form onSubmit={submit} className="token-form">
-    <div className="brand" aria-hidden="true"><AlderaMark size={56} state={connection==="connecting"?"loading":"space"}/></div><h1>π Mobile</h1><p className="muted">输入访问令牌以连接</p>
+    <div className="brand" aria-hidden="true"><AlderaMark size={56} state={connection==="connecting"?"loading":"space"}/></div><h1>Aldera</h1><p className="muted">输入访问令牌以连接</p>
     <FormField label="访问令牌"><Input id="token-input" type="password" value={token} onChange={event=>setToken(event.target.value)} autoComplete="off"/></FormField>
     <Button type="submit" variant="primary" disabled={!token.trim()||connection==="connecting"}>连接</Button>
     {problem&&<p role="alert" className="error">{problem}</p>}

@@ -89,7 +89,7 @@ export async function prepareThemePack(request: ThemePackRequest) {
 	engine.register(plugin);
 })();
 `);
-	add("README.md", `# π Mobile · ${edit ? "编辑主题制作包" : "新建主题制作包"}
+	add("README.md", `# Aldera · ${edit ? "编辑主题制作包" : "新建主题制作包"}
 
 把 ZIP 交给 AI，先让它阅读 \`AI_PROMPT.md\`、\`REQUEST.json\` 和 \`docs/\`。\`reference/\` 是当前前端源码快照：\`theme-engine.ts\` 是引擎契约（validate/register/槽位），\`default-theme.ts\` 是深蓝底座，\`chat.css\` 是聊天区样式；只读对照，不作为修改产物。${edit ? "\n\n`theme-source.json` 是所选主题的配置快照（未覆盖的字段默认继承深蓝）；`source` 字段是钩子源码，仅供查看与改写。" : ""}
 

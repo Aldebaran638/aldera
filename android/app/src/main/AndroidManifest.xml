@@ -41,7 +41,7 @@
         <service android:name=".CompletionService" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Receive live completion alerts for Pi Mobile sessions while the activity is backgrounded." />
+                android:value="Receive live completion alerts for Aldera sessions while the activity is backgrounded." />
         </service>
     </application>
 </manifest>

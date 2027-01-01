@@ -106,7 +106,7 @@
   .app-shell.resizing { transition: none; }
   .app-shell.sidebar-collapsed:not(.no-sidebar) { grid-template-columns: 0 minmax(0,1fr); }
   .app-shell.sidebar-collapsed .sidebar-resizer { visibility: hidden; pointer-events: none; }
-  /* 侧栏常驻时，顶栏不再重复「π Mobile」和折叠按钮：同一件事各说一遍就是噪音。 */
+  /* 侧栏常驻时，顶栏不再重复「Aldera」和折叠按钮：同一件事各说一遍就是噪音。 */
   .app-shell:not(.no-sidebar):not(.sidebar-collapsed) .topbar > strong,
   .app-shell:not(.no-sidebar):not(.sidebar-collapsed) .topbar .nav-toggle { display: none; }
 }

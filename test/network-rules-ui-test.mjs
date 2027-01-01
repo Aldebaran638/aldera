@@ -89,7 +89,7 @@ try {
 
 		if (label === "tablet") {
 			await page.goto(`http://127.0.0.1:${port}/?token=${token}#/`);
-			await page.waitForFunction(() => document.body.innerText.includes("π Mobile"), { timeout: 15_000 });
+			await page.waitForFunction(() => document.body.innerText.includes("Aldera"), { timeout: 15_000 });
 			const entry = page.locator("button", { hasText: "网络规则" }).first();
 			assert.ok(await entry.count(), "the application list offers 网络规则");
 			const toggle = page.locator('button[aria-label="会话导航"]').first();

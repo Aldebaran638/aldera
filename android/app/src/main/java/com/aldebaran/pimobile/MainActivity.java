@@ -35,7 +35,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Displays π Mobile through the embedded ZeroTier relay. */
+/** Displays Aldera through the embedded ZeroTier relay. */
 public class MainActivity extends Activity {
 
     static final String HOST = "10.252.221.218"; // Windows 主机的 ZeroTier IP(portproxy → WSL)

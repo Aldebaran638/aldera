@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 手工构建 π Mobile APK(不依赖 Gradle/Kotlin)。
+# 手工构建 Aldera APK(不依赖 Gradle/Kotlin)。
 # 工具链: aapt2 + javac + d8 + zipalign + apksigner, 全在 home 目录(无 root)。
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # android/

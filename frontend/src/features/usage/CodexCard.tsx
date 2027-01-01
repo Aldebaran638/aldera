@@ -81,7 +81,7 @@ export function CodexCard({ data, busy, refresh }: { data: QuotaView["codex"]; b
 			<CodexCurvePanel data={data}/>
 			<CodexRateChart points={data?.windows}/>
 			<span className="quota-meta">
-				按账号各窗口开始至今的平均速度预测。Token 只计 Pi 与 Pi Mobile，按模型分非缓存输入、缓存读、缓存写、输出（含推理，不重复计数）。相对权重以输入为 1，由单模型额度变化估算，不采用 API 单价；样本不足或构成难区分时不报系数。其他客户端也会消耗额度，估算可能偏差。
+				按账号各窗口开始至今的平均速度预测。Token 只计 Pi 与 Aldera，按模型分非缓存输入、缓存读、缓存写、输出（含推理，不重复计数）。相对权重以输入为 1，由单模型额度变化估算，不采用 API 单价；样本不足或构成难区分时不报系数。其他客户端也会消耗额度，估算可能偏差。
 			</span>
 		</section>
 	);

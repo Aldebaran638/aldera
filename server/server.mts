@@ -1491,7 +1491,7 @@ const server = http.createServer(async (req, res) => {
 			return await handleFileDownload(url, res, req.method);
 		}
 
-		// 临时: 直接下发 π Mobile APK(token 鉴权上面已做), 供手机浏览器下载安装。用后删。
+		// 临时: 直接下发 Aldera APK(token 鉴权上面已做), 供手机浏览器下载安装。用后删。
 		if (req.method === "GET" && (url.pathname === "/api/apk" || url.pathname === "/pimobile.apk")) {
 			const apk = path.join(WORKSPACE, "android", "pimobile.apk");
 			if (!fs.existsSync(apk)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("apk not found"); }

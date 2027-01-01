@@ -28,7 +28,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/** Listens on Android loopback and relays only to the two π Mobile ZeroTier endpoints. */
+/** Listens on Android loopback and relays only to the two Aldera ZeroTier endpoints. */
 final class ZTProxy implements AutoCloseable {
     private static final String TAG = "ZTProxy";
     private static final long NETWORK = Long.parseUnsignedLong("a581878f7d0c9575", 16);
@@ -114,7 +114,7 @@ final class ZTProxy implements AutoCloseable {
                     throw new IOException("ZeroTier 网络配置超时（节点 " + node
                             + "，状态 " + networkStatus(NETWORK) + "）");
                 }
-                throw new IOException("连接 π Mobile 服务超时（ZeroTier 地址 " + address(NETWORK) + "）");
+                throw new IOException("连接 Aldera 服务超时（ZeroTier 地址 " + address(NETWORK) + "）");
             }
         } catch (IOException | InterruptedException | RejectedExecutionException e) {
             if (!isClosed()) {

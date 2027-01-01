@@ -1,4 +1,4 @@
-# 给 AI：为 π Mobile 制作主题插件
+# 给 AI：为 Aldera 制作主题插件
 
 先阅读 `REQUEST.json`、`docs/THEME_PLUGIN_SPEC.md` 和 `reference/theme-engine.ts`，再按用户另行提供的视觉需求制作。若用户没有提出设计方向，先向用户确认，不要自行改写应用。
 
@@ -26,5 +26,5 @@
 ## 验收和回传
 
 1. 运行 `node --check theme.js`。`reference/` 只用于对照引擎契约，不能代替插件运行验证。
-2. 在隔离浏览器把经审查的 `theme.js` 载入 π Mobile，检查 `PiThemeEngine.list()` 里可见，`PiThemeEngine.use(id)` 可正常切换。把 `validate(plugin)` 的错误和警告处理干净；验证深浅模式和窄屏菜单，若改了图标或动效也要验证相关状态。
+2. 在隔离浏览器把经审查的 `theme.js` 载入 Aldera，检查 `PiThemeEngine.list()` 里可见，`PiThemeEngine.use(id)` 可正常切换。把 `validate(plugin)` 的错误和警告处理干净；验证深浅模式和窄屏菜单，若改了图标或动效也要验证相关状态。
 3. 按 **`DELIVERY.md`** 回传一个可下载的 UTF-8 `theme.js`，不要把参考源码或文档一同交付。回复中可简述改了什么、主题 ID 和实际运行过的检查。没有运行浏览器就注明未验证，不要虚报通过。

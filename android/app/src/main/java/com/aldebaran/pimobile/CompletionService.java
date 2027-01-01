@@ -175,7 +175,7 @@ public final class CompletionService extends Service {
                     "回合完成", NotificationManager.IMPORTANCE_DEFAULT));
         }
         startForeground(CONNECTION_NOTIFICATION, notification(CONNECTION_CHANNEL)
-                .setContentTitle("π Mobile").setContentText("正在监听回合完成通知")
+                .setContentTitle("Aldera").setContentText("正在监听回合完成通知")
                 .setOngoing(true).setContentIntent(openApp()).build());
         if (!bound && !resetting) {
             connectingPort = getSharedPreferences(MainActivity.PREF, MODE_PRIVATE)
@@ -215,7 +215,7 @@ public final class CompletionService extends Service {
         } else if (reply.what == RelayService.FAILED) {
             startupFailures++;
             if (startupFailures == 1 && onError != null) {
-                onError.accept(reply.getData().getString("error", "无法连接 π Mobile"));
+                onError.accept(reply.getData().getString("error", "无法连接 Aldera"));
             }
             resetRelay();
         }

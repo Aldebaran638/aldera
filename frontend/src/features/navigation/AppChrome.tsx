@@ -42,7 +42,7 @@ export function ShellNav({cwd, apps}:{cwd?: string; apps?: ReactNode}){
   return <>
     <header className="sidebar-header">
       <IconButton aria-label="折叠导航" onClick={toggleSidebar}><Icon slot="ui.sidebar"/></IconButton>
-      <strong>π Mobile</strong>
+      <strong>Aldera</strong>
     </header>
     <NavGroup label="全局">
       <NavItem icon={<Icon slot="ui.folder"/>} onClick={() => navigate({screen: "browse"})}>选择工作目录</NavItem>

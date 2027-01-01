@@ -25,7 +25,7 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-/** Routes π Mobile traffic to the Windows host through the embedded ZeroTier node. */
+/** Routes Aldera traffic to the Windows host through the embedded ZeroTier node. */
 public class ZTService extends VpnService {
     static final String ACTION_READY = "com.aldebaran.pimobile.ZT_ONLINE";
     static volatile boolean active;
@@ -149,7 +149,7 @@ public class ZTService extends VpnService {
             }
             try {
                 ParcelFileDescriptor next = new Builder()
-                        .setSession("π Mobile ZeroTier")
+                        .setSession("Aldera ZeroTier")
                         .addAddress(ipv4, 32)
                         .addRoute(MainActivity.HOST, 32)
                         .addAllowedApplication(getPackageName())
