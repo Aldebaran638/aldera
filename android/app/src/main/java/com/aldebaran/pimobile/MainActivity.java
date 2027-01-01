@@ -188,9 +188,7 @@ public class MainActivity extends Activity {
         content.addView(menuBackdrop, new FrameLayout.LayoutParams(-1, -1));
 
         actions = new TextView[] {
-            wheelButton("4780", "切换到 4780 稳定版", () -> selectPort(PORT_STABLE), 52),
-            wheelButton("刷新", "刷新网页", this::refreshPage, 52),
-            wheelButton("4781", "切换到 4781 开发版", () -> selectPort(PORT_DEV), 52)
+            wheelButton("刷新", "刷新网页", this::refreshPage, 52)
         };
         ball = wheelButton("•••", "展开操作轮盘", () -> showWheel(!wheelOpen()), 38);
         ballHeight = getSharedPreferences(PREF, MODE_PRIVATE).getFloat(KEY_BALL_HEIGHT, 0.50f);
@@ -272,13 +270,8 @@ public class MainActivity extends Activity {
         ballHeight = center / height;
         ball.setX(dp(4));
         ball.setY(center - dp(19));
-        int spread = Math.min(dp(65), Math.max(0, inset - dp(26)));
-        actions[0].setX(dp(48));
-        actions[0].setY(center - spread - dp(26));
-        actions[1].setX(dp(86));
-        actions[1].setY(center - dp(26));
-        actions[2].setX(dp(48));
-        actions[2].setY(center + spread - dp(26));
+        actions[0].setX(dp(52));
+        actions[0].setY(center - dp(26));
     }
 
     private boolean wheelOpen() {
@@ -290,16 +283,6 @@ public class MainActivity extends Activity {
         for (TextView action : actions) action.setVisibility(open ? View.VISIBLE : View.GONE);
         ball.setText(open ? "×" : "•••");
         ball.setContentDescription(open ? "收起操作轮盘" : "展开操作轮盘");
-        actions[0].setBackground(circle(currentPort() == PORT_STABLE ? 0xff3853ad : 0xff2d3748));
-        actions[2].setBackground(circle(currentPort() == PORT_DEV ? 0xff3853ad : 0xff2d3748));
-    }
-
-    private void selectPort(int port) {
-        if (port != currentPort()) {
-            getSharedPreferences(PREF, MODE_PRIVATE).edit().putInt(KEY_PORT, port).apply();
-            startZT();
-        }
-        showWheel(false);
     }
 
     private void refreshPage() {
@@ -403,7 +386,7 @@ public class MainActivity extends Activity {
     }
 
     private int currentPort() {
-        return getSharedPreferences(PREF, MODE_PRIVATE).getInt(KEY_PORT, PORT_STABLE);
+        return PORT_DEV;
     }
 
     @Override
