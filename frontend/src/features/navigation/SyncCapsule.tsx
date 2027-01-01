@@ -7,6 +7,7 @@ import {DEFAULT_THEME} from "../../theme/defaultTheme";
 import {AlderaMark} from "../../ui/common/AlderaMark";
 import {Icon} from "../../ui/common/Icon";
 import {StatusDot} from "../../ui/common/Status";
+import {Button} from "../../ui/common/Controls";
 
 export function SyncCapsule({problem,onRetry}:{problem?:string;onRetry:()=>void}){
   const defaultTheme=useTheme(s=>s.active.id===DEFAULT_THEME.id);
@@ -16,7 +17,7 @@ export function SyncCapsule({problem,onRetry}:{problem?:string;onRetry:()=>void}
     <div className={`sync-capsule${problem?" has-problem":""}`}>
       {problem?<StatusDot tone="err"/>:<span ref={mark} className="sync-mark" aria-hidden="true">{defaultTheme?<AlderaMark size={26} state="loading" showPlate={false}/>:<Icon slot="pi" pi size={26} view={48} stroke={4.6}/>}</span>}
       <span className="sync-text">{problem??"正在同步会话"}</span>
-      {problem&&<button type="button" className="ui-btn sync-retry" onClick={onRetry}>重试</button>}
+      {problem&&<Button className="sync-retry" onClick={onRetry}>重试</Button>}
     </div>
   </main>;
 }

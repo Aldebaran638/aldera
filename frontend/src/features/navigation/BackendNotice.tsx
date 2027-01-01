@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from "react";
 import {useAuthStore,useNavigationStore} from "../../store/stores";
 import {StatusDot} from "../../ui/common/Status";
+import {Button} from "../../ui/common/Controls";
 import {motionTokens} from "../../theme/motionTokens";
 
 type Kind="requested"|"restarting"|"switching"|"recovered";
@@ -73,8 +74,8 @@ export function BackendNotice(){
       <span className="backend-title">{copy.title}</span>
       <span className="backend-meta">{copy.meta(secs)}</span>
       <span className="backend-actions">
-        {(shown.kind==="restarting"||shown.kind==="switching")&&<button type="button" className="ui-btn" onClick={retry}>重试</button>}
-        <button type="button" className="ui-btn" onClick={dismiss}>{shown.kind==="recovered"?"关闭":"收起"}</button>
+        {(shown.kind==="restarting"||shown.kind==="switching")&&<Button onClick={retry}>重试</Button>}
+        <Button onClick={dismiss}>{shown.kind==="recovered"?"关闭":"收起"}</Button>
       </span>
     </div>
   </div>;
