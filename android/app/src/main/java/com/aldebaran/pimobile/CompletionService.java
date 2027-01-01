@@ -48,7 +48,7 @@ public final class CompletionService extends Service {
         public void open(String id, int localPort) {
             CompletionService service = instance;
             int port = localPort - 10000;
-            if (service == null || (port != MainActivity.PORT_STABLE && port != MainActivity.PORT_DEV)) return;
+            if (service == null || port != MainActivity.PORT) return;
             service.main.post(() -> {
                 if (instance != service) return;
                 if (service.sessionSocket == null) service.sessionSocket = new SessionSocket(retainedPage);
@@ -122,9 +122,7 @@ public final class CompletionService extends Service {
     private int generation;
     private int healthFailures;
     private int startupFailures;
-    private volatile long stableReceived;
-    private volatile long devReceived;
-    private boolean portRecoveryAttempted;
+    private volatile long lastReceived;
     private String route;
     private final ServiceConnection relayConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -147,8 +145,7 @@ public final class CompletionService extends Service {
             if (bound) rebindRelay();
         }
     };
-    private Thread stableStream;
-    private Thread devStream;
+    private Thread stream;
     private boolean ready;
     private int connectingPort;
     private String visibleSession = "";
@@ -178,8 +175,7 @@ public final class CompletionService extends Service {
                 .setContentTitle("Aldera").setContentText("正在监听回合完成通知")
                 .setOngoing(true).setContentIntent(openApp()).build());
         if (!bound && !resetting) {
-            connectingPort = getSharedPreferences(MainActivity.PREF, MODE_PRIVATE)
-                    .getInt(MainActivity.KEY_PORT, MainActivity.PORT_STABLE);
+            connectingPort = MainActivity.PORT;
             bindRelay();
         }
         return START_STICKY;
@@ -191,7 +187,6 @@ public final class CompletionService extends Service {
         boolean changedPort = port != connectingPort;
         connectingPort = port;
         if (changedPort) {
-            portRecoveryAttempted = false;
             healthFailures = 0;
         }
         if (!bound && !resetting) bindRelay();
@@ -209,8 +204,7 @@ public final class CompletionService extends Service {
         if (reply.what == RelayService.READY) {
             ready = true;
             route = routeKey();
-            stableStream = startStream(MainActivity.PORT_STABLE, generation);
-            devStream = startStream(MainActivity.PORT_DEV, generation);
+            stream = startStream(MainActivity.PORT, generation);
             requestHealthCheck(false);
         } else if (reply.what == RelayService.FAILED) {
             startupFailures++;
@@ -271,8 +265,6 @@ public final class CompletionService extends Service {
         }
         new Thread(() -> {
             boolean currentOk = probeHttp(port);
-            boolean reachable = currentOk || probeHttp(port == MainActivity.PORT_STABLE
-                    ? MainActivity.PORT_DEV : MainActivity.PORT_STABLE);
             main.post(() -> {
                 if (!ready || generation != probeGeneration) return;
                 probing = false;
@@ -283,18 +275,15 @@ public final class CompletionService extends Service {
                 boolean repair = manualProbe;
                 manualProbe = false;
                 healthFailures = currentOk ? 0 : healthFailures + 1;
-                if (currentOk) portRecoveryAttempted = false;
-                long received = port == MainActivity.PORT_STABLE ? stableReceived : devReceived;
+                long received = lastReceived;
                 boolean liveStream = received != 0 && SystemClock.elapsedRealtime() - received < 35000;
-                boolean firstPortRecovery = !currentOk && !liveStream && !portRecoveryAttempted && healthFailures >= 2;
-                if (firstPortRecovery || (!reachable && !liveStream && healthFailures >= 2) || (repair && !currentOk)) {
+                if ((!currentOk && !liveStream && healthFailures >= 2) || (repair && !currentOk)) {
                     android.util.Log.i("PiNetwork", "Reset after HTTP probe: port=" + port + " failures=" + healthFailures
-                            + " reachable=" + reachable + " manual=" + repair);
-                    portRecoveryAttempted = true;
+                            + " manual=" + repair);
                     resetRelay();
                     return;
                 }
-                if (reachable) startupFailures = 0;
+                if (currentOk) startupFailures = 0;
                 if (currentOk && onReady != null) onReady.run();
                 main.postDelayed(healthTimer, HEALTH_INTERVAL_MS);
             });
@@ -355,8 +344,7 @@ public final class CompletionService extends Service {
                     long startedElapsed = SystemClock.elapsedRealtime();
                     String line;
                     while (!Thread.currentThread().isInterrupted() && (line = reader.readLine()) != null) {
-                        if (port == MainActivity.PORT_STABLE) stableReceived = SystemClock.elapsedRealtime();
-                        else devReceived = SystemClock.elapsedRealtime();
+                        lastReceived = SystemClock.elapsedRealtime();
                         if (line.isEmpty()) continue;
                         JSONObject event = new JSONObject(line);
                         long elapsedAtEvent = startedElapsed + event.getLong("at") - startedAt;
@@ -414,13 +402,10 @@ public final class CompletionService extends Service {
         manualProbe = false;
         healthFailures = 0;
         generation++;
-        stableReceived = 0;
-        devReceived = 0;
+        lastReceived = 0;
         main.removeCallbacks(healthTimer);
-        if (stableStream != null) stableStream.interrupt();
-        if (devStream != null) devStream.interrupt();
-        stableStream = null;
-        devStream = null;
+        if (stream != null) stream.interrupt();
+        stream = null;
     }
 
     private void unbindRelay() {

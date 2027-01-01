@@ -20,6 +20,8 @@ paren-test.mjs
 android/build/
 android/*.apk
 android/*.idsig
+# Local Android client config (may contain a server token)
+android/client-config.json
 # 预编译的 ZeroTier 原生库(由 libzt 构建链产出, 见 build-zt.sh; 本地保留不入库)
 android/app/src/main/jniLibs/**/*.so
 prompts/**

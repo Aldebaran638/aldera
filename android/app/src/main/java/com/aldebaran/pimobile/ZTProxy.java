@@ -31,9 +31,9 @@ import java.util.function.Consumer;
 /** Listens on Android loopback and relays only to the two Aldera ZeroTier endpoints. */
 final class ZTProxy implements AutoCloseable {
     private static final String TAG = "ZTProxy";
-    private static final long NETWORK = Long.parseUnsignedLong("a581878f7d0c9575", 16);
-    // Moon 节点(阿里云 120.77.233.172), 帮助客户端发现对端并打洞。
-    private static final long MOON = Long.parseUnsignedLong("bddf82cd57", 16);
+    private static final long NETWORK = LocalBuildConfig.NETWORK;
+    // Moon relay node (optional, 0 disables it); helps clients discover peers and hole-punch.
+    private static final long MOON = LocalBuildConfig.MOON;
     private static final int LOCAL_PORT_OFFSET = 10000;
     private static final int BUFFER_SIZE = 16384;
     private static final int READ_TIMEOUT = -2;
@@ -46,8 +46,7 @@ final class ZTProxy implements AutoCloseable {
     private final ExecutorService relay = Executors.newCachedThreadPool();
     private final Set<Socket> clients = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Semaphore connectionSlots = new Semaphore(24);
-    private volatile ServerSocket stable;
-    private volatile ServerSocket dev;
+    private volatile ServerSocket listener;
 
     ZTProxy(Context context) {
         System.loadLibrary("pimobile_zt");
@@ -81,25 +80,21 @@ final class ZTProxy implements AutoCloseable {
             if (isClosed()) return;
             if (!online()) throw new IOException("ZeroTier 节点上线超时");
             Log.i(TAG, "ZeroTier node " + Long.toHexString(nodeId()));
-            // 先注册 moon(阿里云中转节点), 再入网; 幂等, 失败不阻断入网。
-            int orbitResult = orbit(MOON, MOON);
-            if (orbitResult != 0) Log.w(TAG, "moon 注册失败(继续入网): " + orbitResult);
+            // Register the optional moon relay before joining; failures never block joining.
+            if (MOON != 0) {
+                int orbitResult = orbit(MOON, MOON);
+                if (orbitResult != 0) Log.w(TAG, "moon 注册失败(继续入网): " + orbitResult);
+            }
             check(join(NETWORK), "加入 ZeroTier 网络");
             joined = true;
             while (!isClosed() && SystemClock.elapsedRealtime() < deadline) {
                 if (ready(NETWORK)) {
                     int probe = connect(MainActivity.HOST, port);
-                    if (probe < 0 && !isClosed()) {
-                        int alternate = port == MainActivity.PORT_STABLE ? MainActivity.PORT_DEV : MainActivity.PORT_STABLE;
-                        probe = connect(MainActivity.HOST, alternate);
-                    }
                     if (probe >= 0) {
                         closeSocket(probe);
                         if (isClosed()) return;
-                        stable = listen(MainActivity.PORT_STABLE);
-                        dev = listen(MainActivity.PORT_DEV);
-                        relay.execute(() -> accept(stable, MainActivity.PORT_STABLE));
-                        relay.execute(() -> accept(dev, MainActivity.PORT_DEV));
+                        listener = listen(port);
+                        relay.execute(() -> accept(listener, port));
                         Log.i(TAG, "ZeroTier TCP ready on " + port);
                         onReady.run();
                         stopped.await();
@@ -291,8 +286,7 @@ final class ZTProxy implements AutoCloseable {
     @Override
     public void close() {
         stopped.countDown();
-        closeQuietly(stable);
-        closeQuietly(dev);
+        closeQuietly(listener);
         relay.shutdown();
         for (Socket client : clients) closeQuietly(client);
     }

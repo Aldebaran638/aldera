@@ -21,8 +21,7 @@ import java.util.Map;
 final class FrontendShell {
     private static final int LIMIT = 6 * 1024 * 1024;
     private final File directory;
-    private final Object stableNavigation = new Object();
-    private final Object devNavigation = new Object();
+    private final Object navigation = new Object();
     private final Map<Integer, Map<String, byte[]>> pages = new HashMap<>();
     private final Map<Integer, Boolean> offline = new HashMap<>();
 
@@ -37,11 +36,10 @@ final class FrontendShell {
         int port = uri.getPort();
         String path = uri.getPath();
         if (!"GET".equals(request.getMethod()) || !"http".equals(uri.getScheme()) || !"127.0.0.1".equals(uri.getHost())
-                || (port != ZTProxy.localPort(MainActivity.PORT_STABLE) && port != ZTProxy.localPort(MainActivity.PORT_DEV))
+                || port != ZTProxy.localPort(MainActivity.PORT)
                 || path == null || path.startsWith("/api/") || path.equals("/ws")) return null;
         if (request.isForMainFrame() && (path.equals("/") || path.equals("/index.html"))) {
-            Object lock = port == ZTProxy.localPort(MainActivity.PORT_STABLE) ? stableNavigation : devNavigation;
-            synchronized (lock) { return navigate(port); }
+            synchronized (navigation) { return navigate(port); }
         }
         synchronized (this) {
             Map<String, byte[]> files = pages.get(port);

@@ -21,22 +21,63 @@ echo "==> [2/6] aapt2 link (manifest+资源 → base.apk, 生成 R.java)"
   --java "$WORK/rgen" \
   "$WORK/compiled/res.zip"
 
-# Personal APKs authenticate with the paired server. Inject the token only
-# into generated sources; do not echo it or put it on the command line.
+# Client settings come from client-config.json (template: client-config.example.json).
+# The token is never echoed or committed; PI_MOBILE_TOKEN overrides the config token.
 mkdir -p "$WORK/private/com/aldebaran/pimobile"
-python3 - "$WORK/private/com/aldebaran/pimobile/LocalBuildConfig.java" <<'PYCFG'
-import json, os, pathlib, sys
-value = os.environ.get("PI_MOBILE_TOKEN")
-if not value:
+python3 - "$DIR" "$WORK/private/com/aldebaran/pimobile/LocalBuildConfig.java" <<'PYCFG'
+import json, os, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+out = pathlib.Path(sys.argv[2])
+config_path = pathlib.Path(os.environ.get("PI_MOBILE_ANDROID_CONFIG") or root / "client-config.json")
+if not config_path.is_file():
+    sys.exit(f"缺少客户端配置：{config_path}\n请先复制 {root / 'client-config.example.json'} 为 client-config.json，并修改 host/port/networkId/moonId/token")
+try:
+    cfg = json.loads(config_path.read_text(encoding="utf-8"))
+except Exception as error:
+    sys.exit(f"客户端配置不是有效 JSON：{config_path}（{error}）")
+if not isinstance(cfg, dict):
+    sys.exit("客户端配置必须是 JSON 对象")
+host = cfg.get("host")
+if not isinstance(host, str) or not host.strip() or len(host) > 253:
+    sys.exit("client-config.json: host 必须是非空主机名/IP")
+host = host.strip()
+port = cfg.get("port")
+if isinstance(port, str) and port.isdigit():
+    port = int(port)
+if not isinstance(port, int) or isinstance(port, bool) or not (1 <= port <= 65535):
+    sys.exit("client-config.json: port 必须是 1-65535 的整数")
+def hex_long(value, name, allow_empty):
+    text = str(value or "").strip().lower()
+    if text.startswith("0x"):
+        text = text[2:]
+    if not text and allow_empty:
+        return "0L"
+    if not re.fullmatch(r"[0-9a-f]{1,16}", text):
+        sys.exit(f"client-config.json: {name} 必须是 1-16 位十六进制数")
+    return "0x" + text + "L"
+network = hex_long(cfg.get("networkId"), "networkId", False)
+moon = hex_long(cfg.get("moonId"), "moonId", True)
+token = os.environ.get("PI_MOBILE_TOKEN") or str(cfg.get("token") or "").strip()
+if not token:
+    token_file = os.path.expanduser(str(cfg.get("tokenFile") or "~/.pi-mobile/token"))
     try:
-        value = pathlib.Path.home().joinpath(".pi-mobile/token").read_text().strip()
+        token = pathlib.Path(token_file).read_text(encoding="utf-8").strip()
     except OSError:
-        sys.exit("Set PI_MOBILE_TOKEN or start the server once to generate ~/.pi-mobile/token")
-if not value:
-    sys.exit("The server token cannot be empty")
-fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-with os.fdopen(fd, "w", encoding="utf-8") as out:
-    out.write("package com.aldebaran.pimobile;\nfinal class LocalBuildConfig { static final String TOKEN = " + json.dumps(value) + "; }\n")
+        pass
+if not token:
+    sys.exit("缺少服务端 token：在 client-config.json 填 token，或设置 tokenFile / 环境变量 PI_MOBILE_TOKEN")
+out.write_text(
+    "package com.aldebaran.pimobile;\n"
+    "final class LocalBuildConfig {\n"
+    f"    static final String TOKEN = {json.dumps(token)};\n"
+    f"    static final String HOST = {json.dumps(host)};\n"
+    f"    static final int PORT = {port};\n"
+    f"    static final long NETWORK = {network};\n"
+    f"    static final long MOON = {moon};\n"
+    "}\n",
+    encoding="utf-8",
+)
+print(f"  配置：{config_path} → {host}:{port} / network {network} / moon {moon or 'off'}")
 PYCFG
 
 echo "==> [3/6] javac (MainActivity + CompletionService + RelayService + ZTProxy + R.java → classes)"

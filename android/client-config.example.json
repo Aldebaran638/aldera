@@ -1,0 +1,8 @@
+{
+  "host": "10.252.221.218",
+  "port": 4781,
+  "networkId": "a581878f7d0c9575",
+  "moonId": "bddf82cd57",
+  "token": "",
+  "tokenFile": "~/.pi-mobile/token"
+}
