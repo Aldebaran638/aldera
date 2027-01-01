@@ -1,7 +1,7 @@
 // 思考强度调节盘：点击刻度真的发出档位，且只显示当前模型支持的档。
 import {cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
-import {ThinkPicker,clampLevel,permittedLevels} from "../src/features/composer/ThinkPicker";
+import {Effort,ThinkPicker,clampLevel,permittedLevels} from "../src/features/composer/ThinkPicker";
 import {send} from "../src/store/runtime";
 
 vi.mock("../src/store/runtime",()=>({send:vi.fn(()=>true)}));
@@ -38,11 +38,55 @@ test("模型不支持的档位不出现",()=>{
   expect(screen.getByRole("button",{name:"高"})).toBeTruthy();
 });
 
-test("拖动滑轨松手时提交落到的档位",()=>{
+// 轨宽 222、两端节点内缩 11px：pos 的 0..4 映射到 clientX 11..211。
+function mockTrackRect(track:Element){
+  vi.spyOn(track,"getBoundingClientRect").mockReturnValue({x:0,y:0,left:0,top:0,right:222,bottom:40,width:222,height:40,toJSON:()=>({})} as DOMRect);
+  return track;
+}
+
+test("拖动滑轨松手时磁吸提交落到的档位，拖动中不发",()=>{
   render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
-  const track=screen.getByLabelText("思考强度") as HTMLInputElement;
-  fireEvent.change(track,{target:{value:"2"}});
+  const track=mockTrackRect(screen.getByRole("slider",{name:"思考强度"}));
+  fireEvent.pointerDown(track,{pointerId:7,pointerType:"touch",clientX:111});
   expect(send).not.toHaveBeenCalled();
-  fireEvent.pointerUp(track);
+  fireEvent.pointerMove(track,{pointerId:7,clientX:161});
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByRole("button",{name:"极高"}).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.pointerUp(track,{pointerId:7,clientX:161});
+  expect(send).toHaveBeenCalledWith({type:"thinking",level:"xhigh"});
+});
+
+test("拖动取消不提交并回到当前档位",()=>{
+  render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
+  const track=mockTrackRect(screen.getByRole("slider",{name:"思考强度"}));
+  fireEvent.pointerDown(track,{pointerId:3,pointerType:"touch",clientX:211});
+  fireEvent.pointerMove(track,{pointerId:3,clientX:211});
+  fireEvent.pointerCancel(track,{pointerId:3});
+  expect(send).not.toHaveBeenCalled();
+  expect(track.getAttribute("aria-valuenow")).toBe("1");
+});
+
+test("浮层无标题与中文档位字，仅英文短码",()=>{
+  const {container}=render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
+  expect(container.textContent).not.toContain("思考强度 ·");
+  expect(screen.getByRole("button",{name:"低"}).textContent).toBe("LOW");
+  expect(screen.getByRole("button",{name:"中"}).textContent).toBe("MED");
+  expect(screen.getByRole("button",{name:"高"}).textContent).toBe("HIGH");
+  expect(screen.getByRole("button",{name:"极高"}).textContent).toBe("XH");
+  expect(screen.getByRole("button",{name:"最大"}).textContent).toBe("MAX");
+  expect(container.querySelector(".think-track")).not.toBeNull();
+  expect(container.querySelector("input[type=range]")).toBeNull();
+});
+
+test("键盘方向键移动档位并提交",()=>{
+  render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
+  fireEvent.keyDown(screen.getByRole("slider",{name:"思考强度"}),{key:"ArrowRight"});
   expect(send).toHaveBeenCalledWith({type:"thinking",level:"high"});
+});
+
+test("电池图标按连续档位交叉淡入并随色相插值",()=>{
+  const {container}=render(<Effort level="low" tierFloat={2.5}/>);
+  const glyphs=[...container.querySelectorAll(".effort-glyph")].map(el=>(el as HTMLElement).style.opacity);
+  expect(glyphs).toEqual(["0","0","0.5","0.5","0","0","0"]);
+  expect((container.querySelector(".effort") as HTMLElement).style.color).toContain("rgb(108");
 });

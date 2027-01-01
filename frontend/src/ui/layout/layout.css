@@ -151,3 +151,21 @@
 .sidebar-group { display: flex; flex-direction: column; }
 .sidebar-group + .sidebar-group { margin-top: var(--sp-2); }
 .sidebar-group-title { padding: var(--sp-1) var(--sp-2) 2px; font-size: .68rem; letter-spacing: .08em; color: var(--muted); }
+/* 同步会话胶囊：「正在同步会话」居中轻胶囊，主题吉祥物加载态在左，不做骨架占位 */
+.sync-stage { min-height: 0; flex: 1; display: grid; place-items: center; padding: var(--sp-4); }
+.sync-capsule { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--surface-2) 78%, transparent); box-shadow: var(--shadow-sm); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); animation: sync-in var(--dur-enter) var(--ease-out-soft) backwards; }
+@keyframes sync-in { from { opacity: 0; transform: translate3d(0, 6px, 0) scale(.98); } }
+.sync-mark { display: inline-flex; flex: none; }
+.sync-text { font-size: .86rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sync-capsule.has-problem .sync-text { color: var(--red); }
+.sync-retry { flex: none; min-height: 32px; padding: 0 var(--sp-2); font-size: .78rem; }
+/* 后端维护公告：顶栏正下方浮层滑出，不推挤聊天流；关闭走 transform+opacity 退场 */
+.backend-notice { position: fixed; top: calc(var(--safe-t) + 62px); left: 0; right: 0; z-index: var(--z-pop); display: flex; justify-content: center; padding-inline: var(--sp-3); pointer-events: none; }
+.backend-notice-card { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--sp-2); max-width: min(100%, var(--read-width)); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--glass-bg-firm); box-shadow: var(--shadow-md); font-size: .8rem; animation: backend-in .26s cubic-bezier(.22, 1, .36, 1) backwards; transition: opacity .18s ease, transform .18s ease; }
+.backend-notice.closing .backend-notice-card { opacity: 0; transform: translate3d(0, -8px, 0); }
+@keyframes backend-in { from { opacity: 0; transform: translate3d(0, -10px, 0); } }
+.backend-title { font-weight: 600; white-space: nowrap; }
+.backend-meta { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.backend-actions { display: flex; flex: none; gap: var(--sp-1); }
+.backend-actions .ui-btn { min-height: 32px; padding: 0 var(--sp-2); font-size: .78rem; }
+@media (prefers-reduced-motion: reduce) { .sync-capsule, .backend-notice-card { animation: none; transition: none; } }

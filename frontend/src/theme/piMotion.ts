@@ -11,7 +11,7 @@ function defaultTarget(state:MotionState,t:number):MotionFrame {
     default:return rest;
   }
 }
-export function usePiMotion(ref:RefObject<HTMLButtonElement|null>,state:MotionState){
+export function usePiMotion(ref:RefObject<HTMLElement|null>,state:MotionState){
   const plugin=useTheme(s=>s.active);
   const frame=useRef<MotionFrame>({...rest});
   useEffect(()=>{

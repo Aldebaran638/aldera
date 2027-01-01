@@ -1,6 +1,6 @@
 // 输入框快捷键：开头 ! 切指令模式、生成中 Ctrl+Enter 排队 / Ctrl+Shift+Enter 插入、
 // Shift+Tab 轮权限、Alt+P 切计划模式。
-import {cleanup,fireEvent,render,waitFor} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 
 const sent:unknown[]=[];
@@ -13,6 +13,7 @@ vi.mock("../src/store/runtime",()=>({
 
 const {Composer}=await import("../src/features/composer/Composer");
 const {setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore}=await import("../src/store/stores");
+const {useDelivery}=await import("../src/store/delivery");
 
 const file="/tmp/session.jsonl";
 const draft=()=>useComposerStore.getState().drafts[file]!;
@@ -27,7 +28,7 @@ function setup(busy=false,text=""){
 }
 const press=(el:Element,key:string,options:Record<string,unknown>={})=>fireEvent.keyDown(el,{key,...options});
 
-beforeEach(()=>{sent.length=0;useAuthStore.setState({connection:"online"});useChatStore.setState({bashRunning:false,plan:false});useOverlayStore.setState({image:undefined});});
+beforeEach(()=>{sent.length=0;useAuthStore.setState({connection:"online"});useChatStore.setState({bashRunning:false,plan:false});useOverlayStore.setState({image:undefined});useDelivery.setState({[file]:undefined});});
 afterEach(cleanup);
 
 describe("指令模式", () => {
@@ -208,5 +209,37 @@ describe("输入区图片附件", () => {
       src:"data:image/png;base64,AQ==",alt:"b.png",
       gallery:[{src:"data:image/png;base64,AA==",alt:"a.png"},{src:"data:image/png;base64,AQ==",alt:"b.png"}],
     });
+  });
+});
+
+describe("送达复核条", () => {
+  const pending=(state:"unknown"|"missing"|"checking")=>({state,input:{text:"hello delivery world hello delivery",files:[{name:"a.png",mime:"image/png",data:"AA==",isImage:true}],messageId:"m1",bang:0 as const}});
+  const button=(label:string)=>[...document.querySelectorAll("button")].find(el=>el.textContent?.trim()===label);
+  test("unknown 显示语义条与核对动作", async () => {
+    setup();
+    act(()=>useDelivery.setState({[file]:pending("unknown")}));
+    await waitFor(()=>expect(document.querySelector(".delivery-bar")).not.toBeNull());
+    expect(document.body.textContent).toContain("送达情况未知");
+    expect(document.body.textContent).toContain("已保留");
+    expect(document.querySelector(".delivery-bar")?.className).toContain("tone-warn");
+    expect(document.querySelector(".delivery-bar .ui-dot")?.className).toContain("ui-tone-warn");
+    expect(button("核对状态")).toBeTruthy();
+  });
+  test("checking 时状态点呼吸、标查询中", async () => {
+    setup();
+    act(()=>useDelivery.setState({[file]:pending("checking")}));
+    await waitFor(()=>expect(document.body.textContent).toContain("正在核对送达状态"));
+    expect(document.body.textContent).toContain("查询中");
+    expect(document.querySelector(".delivery-bar .ui-dot")?.className).toContain("is-pulse");
+  });
+  test("missing 显示重试与取消，点重试真的重发", async () => {
+    setup();
+    act(()=>useChatStore.setState(s=>({session:{...s.session!,sessionFile:file}})));
+    act(()=>useDelivery.setState({[file]:pending("missing")}));
+    await waitFor(()=>expect(button("重试原消息")).toBeTruthy());
+    expect(document.body.textContent).toContain("未查到送达记录");
+    expect(button("取消待发")).toBeTruthy();
+    fireEvent.click(button("重试原消息")!);
+    expect(sent.some(entry=>(entry as {type?:string})?.type==="prompt")).toBe(true);
   });
 });

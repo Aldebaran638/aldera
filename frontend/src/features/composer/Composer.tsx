@@ -8,6 +8,7 @@ import {send,submitPrompt,refreshSession,api} from "../../store/runtime";
 import {notify,readDraft,setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore} from "../../store/stores";
 import {Icon} from "../../ui/common/Icon";
 import {IconButton} from "../../ui/common/IconButton";
+import {StatusBadge,StatusDot} from "../../ui/common/Status";
 import {PullUpTray} from "../../ui/overlays/PullUpTray";
 import {ScreenLayer} from "../../ui/overlays/ScreenLayer";
 import {useBackLayer} from "../../ui/overlays/useBackLayer";
@@ -32,6 +33,7 @@ function findAt(value:string,caret:number):{start:number;query:string}|undefined
 }
 export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(id:string)=>void}){
   const [popup,setPopup]=useState<Popup>(), [closing,setClosing]=useState(false);
+  const [thinkTier,setThinkTier]=useState<number>();
   // 关弹层也走动画：先挂 .closing 播退场（--dur-exit），再真正卸载
   const exitTimer=useRef<ReturnType<typeof setTimeout>>(undefined);
   const close=useCallback(()=>{
@@ -176,15 +178,30 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
     if(name==="model")send({type:"model-catalog"});
     setPopup(name);
   };
+  // 送达复核条：状态出现时展开、清除时先收起再卸载（和高级操作行同一套节奏），不硬切高度。
+  const deliveryShown=!!pending&&pending.state!=="saving"&&pending.state!=="sending";
+  const [deliveryMounted,setDeliveryMounted]=useState(deliveryShown);
+  const [deliveryClosing,setDeliveryClosing]=useState(false);
+  useEffect(()=>{
+    if(deliveryShown){setDeliveryMounted(true);setDeliveryClosing(false);return;}
+    if(!deliveryMounted)return;
+    setDeliveryClosing(true);
+    const timer=setTimeout(()=>{setDeliveryMounted(false);setDeliveryClosing(false);},motionTokens().exit);
+    return()=>clearTimeout(timer);
+  },[deliveryShown,deliveryMounted]);
   const sendOrStop=()=>{if(busy)send({type:bangRunning?"bash_abort":"abort"});else submitPrompt(sessionFile);};
   if(!draft)return null;
   return <footer className={`composer mode-${draft.bang}`} ref={root}>
     <div className="composer-inner read-width">
-      {pending&&pending.state!=="saving"&&pending.state!=="sending"&&<div role="status" className="menu-actions">
-        <small className={pending.state==="missing"?"error":""}>{pending.state==="checking"?"正在核对送达状态":pending.state==="missing"?"未查到送达记录":"送达情况未知，原消息已保留"} · {pending.input.text.slice(0,24)}{pending.input.files.length?`（${pending.input.files.length} 个附件）`:""}</small>
-        {pending.state==="unknown"&&<button className="ui-btn" onClick={()=>checkDelivery(sessionFile,send)}>核对状态</button>}
-        {pending.state==="missing"&&<><button className="ui-btn" onClick={()=>retryDelivery(sessionFile,send)}>重试原消息</button><button className="ui-btn" onClick={()=>discardDelivery(sessionFile)}>取消待发</button></>}
-      </div>}
+      {deliveryMounted&&pending&&<div className={`delivery-wrap${deliveryClosing?" closing":""}`}><div className="delivery-slot"><div role="status" className={`delivery-bar tone-${pending.state==="checking"?"active":pending.state==="missing"?"err":"warn"}`}>
+        <StatusDot tone={pending.state==="checking"?"active":pending.state==="missing"?"err":"warn"} pulse={pending.state==="checking"}/>
+        <span className="delivery-copy"><strong>{pending.state==="checking"?"正在核对送达状态":pending.state==="missing"?"未查到送达记录":"送达情况未知"}</strong><small>{pending.input.text.slice(0,24)}{pending.input.files.length?`（${pending.input.files.length} 个附件）`:""}</small></span>
+        <StatusBadge tone={pending.state==="checking"?"active":pending.state==="missing"?"err":"warn"}>{pending.state==="checking"?"查询中":pending.state==="missing"?"待处理":"已保留"}</StatusBadge>
+        <span className="delivery-actions">
+          {pending.state==="unknown"&&<button className="ui-btn" onClick={()=>checkDelivery(sessionFile,send)}>核对状态</button>}
+          {pending.state==="missing"&&<><button className="ui-btn" onClick={()=>retryDelivery(sessionFile,send)}>重试原消息</button><button className="ui-btn" onClick={()=>discardDelivery(sessionFile)}>取消待发</button></>}
+        </span>
+      </div></div></div>}
       <QueueDock queue={chat.queue} sessionFile={sessionFile} canSend={!chat.streaming && !session?.compacting}/>
       {advMounted&&<div className={`composer-adv ${advClosing?"out":"in"}`} id="composer-adv" data-reason={busy?"busy":driftShown?"drift":"context"} aria-hidden={advClosing||undefined}>
         <button className={`adv-btn${driftShown?" drift":""}`} id="btn-refresh" title="从会话文件刷新状态 (Alt+R)" aria-label="刷新" onClick={refreshSession}><Icon slot="refresh"/></button>
@@ -243,7 +260,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
         <span className="spacer"/>
         <div className="ct-cell"><button className="ct-btn" id="btn-perm" aria-label="权限模式" aria-expanded={popup==="perm"} title="权限模式 (Shift+Tab 轮换)" onClick={()=>toggle("perm")}><span className="perm-ic"><Icon slot={`permModes.${permission}`} className="ic on"/></span></button></div>
         <div className="ct-cell model-cell"><button className="ct-btn" id="btn-model" aria-label="模型" aria-expanded={popup==="model"} onClick={()=>toggle("model")}><ModelMark model={session?.model}/><span className="ct-caption" id="model-btn-label">{session?.model?.name??"模型"}</span></button></div>
-        <div className="ct-cell"><button className="ct-btn" id="btn-think" aria-label="思考强度" aria-expanded={popup==="think"} onClick={()=>toggle("think")}><Effort level={effort}/></button></div>
+        <div className="ct-cell"><button className="ct-btn" id="btn-think" aria-label="思考强度" aria-expanded={popup==="think"} onClick={()=>toggle("think")}><Effort level={effort} tierFloat={thinkTier}/></button></div>
       </div>
     </div>
     {/* 弹层统一挂在这一层：containing block 固定为输入区宽度，不与按钮格子的定位纠缠 */}
@@ -256,7 +273,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
       }}/>}
       {popup==="perm"&&<PermissionPopup current={permission} close={close} closing={closing}/>}
       {popup==="model"&&<ModelsPopup closing={closing} close={close}/>}
-      {popup==="think"&&<ThinkPicker level={effort} model={session?.model} close={close} closing={closing}/>}
+      {popup==="think"&&<ThinkPicker level={effort} model={session?.model} close={close} closing={closing} onPreviewTier={setThinkTier}/>}
     </div>
     {dragging&&<ScreenLayer className="drop-veil" role="status"><Icon slot="ui.attach"/>松开以添加文件</ScreenLayer>}
   </footer>;

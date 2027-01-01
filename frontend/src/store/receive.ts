@@ -145,7 +145,15 @@ export function receive(message:ServerMessage) {
     case "plan-state":useChatStore.setState({plan:message.active,planMarkdown:message.planMarkdown});break;
     case "pending-execution":useChatStore.setState({pendingExecution:message.pending});break;
     case "permission-mode":if(session)useChatStore.setState({session:{...session,permissionMode:message.mode}});break;
-    case "error":promptRejected(message.sessionFile,message.message);notify(message.message);if(state.bashRunning){useChatStore.setState({bashRunning:false});updateChat({type:"bash",frame:{type:"bash_result",output:message.message,cancelled:false,truncated:false,exitCode:1}});}if(session)updateChat({type:"notice",tone:"warn",text:message.message});break;
+    case "error":{
+      // 后端切换期这条错误只驱动顶栏公告，不弹长 toast、不进聊天流当噪音。
+      if(message.message.includes("切换后端")){
+        useNavigationStore.setState({backendSwitchAt:Date.now()});
+        promptRejected(message.sessionFile,message.message);
+        if(state.bashRunning){useChatStore.setState({bashRunning:false});updateChat({type:"bash",frame:{type:"bash_result",output:message.message,cancelled:false,truncated:false,exitCode:1}});}
+        break;
+      }
+      promptRejected(message.sessionFile,message.message);notify(message.message);if(state.bashRunning){useChatStore.setState({bashRunning:false});updateChat({type:"bash",frame:{type:"bash_result",output:message.message,cancelled:false,truncated:false,exitCode:1}});}if(session)updateChat({type:"notice",tone:"warn",text:message.message});break;}
     case "reload_done":notify("已重载扩展与设置");break;
     case "__dev_reload":if(!import.meta.env.DEV){if(state.chat.streaming)reloadQueued=true;else reloadWhenReady();}break;
   }

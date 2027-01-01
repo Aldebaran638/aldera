@@ -1,6 +1,8 @@
 import {AppLinks,AppPage,useApplications} from "./screens/Applications";
 import {useState} from "react";
 import {AppChrome,Appearance,NavToggle,ShellNav} from "./features/navigation/AppChrome";
+import {BackendNotice} from "./features/navigation/BackendNotice";
+import {SyncCapsule} from "./features/navigation/SyncCapsule";
 import {ImageLightbox} from "./features/media/ImageLightbox";
 import {MarkdownSession} from "./features/chat/MarkdownSession";
 import {SessionMenu} from "./features/menus/SessionMenu";
@@ -32,8 +34,9 @@ export function App() {
   const chatVisible=route.screen==="chat"&&session?.sessionFile===route.target.sessionFile&&!pending;
   return <MarkdownSession><PluginEntriesProvider entries={apps.entries??[]}><AppChrome sidebar={<ShellNav cwd={cwd} apps={<AppLinks apps={apps}/>}/>}>
     {!chatVisible&&<header className="topbar"><NavToggle/>{route.screen!=="home"&&<BackButton label="返回主页" fallback={()=>navigate({screen:"home"})}/>}<strong>Aldera</strong><span className="spacer"/><IconButton aria-label="主题与设置" onClick={()=>setSettings(true)}><Icon slot="ui.moreV"/></IconButton><Appearance/></header>}
-    {route.screen==="cockpit"||isNativePageScreen(route.screen)?<AppPage apps={apps} screen={route.screen}/>:route.screen==="chat"?chatVisible?<ChatScreen key={route.target.sessionFile} sessionFile={route.target.sessionFile}/>:<main className="page read-width" role="status">{problem??"正在同步会话…"}{problem&&<p><button className="ui-btn" onClick={()=>navigate(route)}>重试</button></p>}</main>:
+    {route.screen==="cockpit"||isNativePageScreen(route.screen)?<AppPage apps={apps} screen={route.screen}/>:route.screen==="chat"?chatVisible?<ChatScreen key={route.target.sessionFile} sessionFile={route.target.sessionFile}/>:<SyncCapsule problem={problem} onRetry={()=>navigate(route)}/>:
       route.screen==="plugins"?<Plugins/>:route.screen==="session-skills"?<SessionSkills sessionFile={route.sessionFile}/>:route.screen==="lab-review"?<LabReview batchId={route.batchId}/>:route.screen==="lab-report"?<LabReport batchId={route.batchId}/>:route.screen==="ideas"?<Ideas cwd={route.cwd} sessionFile={route.sessionFile}/>:route.screen==="browse"?<BrowseScreen cwd={route.cwd}/>:route.screen==="sessions"?<SessionsScreen cwd={route.cwd}/>:route.screen==="ports"?<PortsScreen/>:route.screen==="settings"?<SettingsScreen/>:<HomeScreen/>}
+    <BackendNotice/>
     {settings&&<SessionMenu close={()=>setSettings(false)}/>}
     <ImageLightbox/>{overlay&&<div id="toast" role="status" className="toast">{overlay}</div>}
     {uiStatus&&<div className="ui-status" role="status">{uiStatus}</div>}

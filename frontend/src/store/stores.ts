@@ -11,7 +11,7 @@ export const useAuthStore=create<{token:string;connection:Connection;dev:boolean
 // Live per-session status, pushed by the server for the one session that changed. Ordinary status changes update rows in place;
 // running/pending priority flips bump recentRevision because a row may need to move up (or be fetched back) in the recent list.
 export type SessionStatus={phase:SessionPhase;running:boolean;pending?:SessionPending};
-export const useNavigationStore=create<{route:Route; pending:boolean;problem?:string;mobileDrawerOpen:boolean;desktopSidebarCollapsed:boolean;statuses:Record<string,SessionStatus>;listRevision:number;recentRevision:number}>()(()=>({route:{screen:"home"},pending:false,mobileDrawerOpen:false,desktopSidebarCollapsed:false,statuses:{},listRevision:0,recentRevision:0}));
+export const useNavigationStore=create<{route:Route; pending:boolean;problem?:string;mobileDrawerOpen:boolean;desktopSidebarCollapsed:boolean;statuses:Record<string,SessionStatus>;listRevision:number;recentRevision:number;backendSwitchAt?:number}>()(()=>({route:{screen:"home"},pending:false,mobileDrawerOpen:false,desktopSidebarCollapsed:false,statuses:{},listRevision:0,recentRevision:0}));
 export const useChatStore=create<{board?:TaskBoard;taskResult?:{requestId:string;error?:string;ideaTaskIds?:string[]};session?:SessionState;chat:Chat;cursor?:HistoryCursor;models:Model[];bashRunning:boolean;sent:number;plan:boolean;planMarkdown?:string;pendingExecution:boolean;deliveries:Record<string,string>}>()(()=>({chat:emptyChat(),models:[],bashRunning:false,sent:0,plan:false,pendingExecution:false,deliveries:{}}));
 export type Draft=PersistedDraft;
 const emptyDraft:Draft={text:"",files:[],bang:0};
