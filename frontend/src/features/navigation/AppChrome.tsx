@@ -47,7 +47,6 @@ export function ShellNav({cwd, apps}:{cwd?: string; apps?: ReactNode}){
     <NavGroup label="全局">
       <NavItem icon={<Icon slot="ui.folder"/>} onClick={() => navigate({screen: "browse"})}>选择工作目录</NavItem>
       <NavItem icon={<Icon slot="ui.chat"/>} onClick={() => navigate({screen: "sessions"})}>全部历史会话</NavItem>
-      <NavItem icon={<Icon slot="ui.ports"/>} onClick={() => navigate({screen: "ports"})}>端口转发</NavItem>
       <NavItem icon={<Icon slot="ui.moreV"/>} onClick={() => navigate({screen: "settings"})}>设置</NavItem>
     </NavGroup>
     <ScrollArea className="sidebar-body"><SidebarLists cwd={cwd}/>{apps}</ScrollArea>
