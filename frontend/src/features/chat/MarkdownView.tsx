@@ -3,6 +3,7 @@ import {useMemo,type ReactNode} from "react";
 import {api} from "../../store/runtime";
 import {notify,useOverlayStore} from "../../store/stores";
 import {FileLink as BaseFileLink,ImageButton as BaseImageButton,MarkdownView as BaseMarkdownView,type MarkdownAdapter} from "../../ui/common/MarkdownView";
+import {VideoAttachment} from "../media/VideoAttachment";
 
 type DeliveryFor=(path:string)=>string|undefined;
 
@@ -12,6 +13,7 @@ function useAdapter(sessionFile?:string,deliveryFor?:DeliveryFor):MarkdownAdapte
     probeFile:async url=>{const response=await api.fileStatus(url);return {status:response.status,ok:response.ok};},
     openImage:image=>useOverlayStore.setState({image}),
     copy:text=>{void navigator.clipboard?.writeText(text).then(()=>notify("已复制"),()=>notify("无法访问剪贴板"));},
+    renderVideo:video=><VideoAttachment path={video.path} sessionFile={sessionFile??""} alt={video.alt} delivery={video.delivery}/>,
   }),[sessionFile,deliveryFor]);
 }
 

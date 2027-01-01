@@ -16,7 +16,7 @@ function fileCategory(path:string){
   if(/\.pdf$/.test(name))return "pdf";
   if(/\.(zip|gz|tar|7z|rar)$/.test(name))return "archive";
   if(/\.(mp3|wav|m4a|ogg|flac)$/.test(name))return "audio";
-  if(/\.(mp4|mkv|mov|webm)$/.test(name))return "video";
+  if(/\.(mp4|m4v|mkv|mov|webm|ogv|ogg)$/i.test(name))return "video";
   if(/\.(docx?|odt)$/.test(name))return "word";
   if(/\.(xlsx?|ods)$/.test(name))return "sheet";
   if(/\.(pdf|pptx?|odp)$/.test(name))return "slides";
@@ -26,9 +26,12 @@ function fileCategory(path:string){
   return "generic";
 }
 export function FileLink({path,adapter,children,deliveryFor}:{path:string;adapter:MarkdownAdapter;children:ReactNode;deliveryFor?:DeliveryFor}){
-  const url=adapter.fileUrl(path,deliveryFor?.(path));
+  const delivery=deliveryFor?.(path);
+  const url=adapter.fileUrl(path,delivery);
   const category=fileCategory(path);
-  if(category==='image'||imagePattern.test(plain(children)))return <ImageButton key={url} src={url} alt={plain(children)||path.split('/').at(-1)||'图片'} probe adapter={adapter}/>;
+  const label=plain(children)||path.split('/').at(-1)||'文件';
+  if(category==='image'||imagePattern.test(label))return <ImageButton key={url} src={url} alt={label||'图片'} probe adapter={adapter}/>;
+  if(category==='video'&&adapter.renderVideo)return <>{adapter.renderVideo({path,src:url,alt:label,delivery})}</>;
   return <a className="file-dl" href={url} download><Icon slot={`file.${category}`}/><span>{children}</span></a>;
 }
 export function ImageButton({src,alt,probe=false,adapter}:{src:string;alt:string;probe?:boolean;adapter:MarkdownAdapter}){

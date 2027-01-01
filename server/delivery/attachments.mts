@@ -31,6 +31,16 @@ const MIME: Record<string, string> = {
 	".csv": "text/csv",
 	".zip": "application/zip",
 	".html": "text/html",
+	".mp4": "video/mp4",
+	".m4v": "video/mp4",
+	".webm": "video/webm",
+	".mov": "video/quicktime",
+	".ogv": "video/ogg",
+	".ogg": "video/ogg",
+	".mp3": "audio/mpeg",
+	".wav": "audio/wav",
+	".m4a": "audio/mp4",
+	".flac": "audio/flac",
 };
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;

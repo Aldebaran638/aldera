@@ -38,6 +38,12 @@ try {
 	assert.equal(writes[0]?.deliveries[0]?.size, 2);
 	assert.equal(writes[0]?.deliveries[0]?.mime, "image/png");
 
+	// 1b. Video deliveries keep a video MIME so delivered copies stream inline.
+	fs.writeFileSync(path.join(dir, "out/clip.webm"), "webm-bytes");
+	const video = await recordDeliveries({ markdown: "[clip](file:out/clip.webm)", messageId: "m1v", environment: "host", workspace: dir, read: readLocal, write });
+	assert.equal(video[0]?.mime, "video/webm");
+	assert.equal(video[0]?.kind, "file");
+
 	// 2. A message without file: links records nothing.
 	const before = writes.length;
 	await recordDeliveries({ markdown: "正文提到 out/chart.png 和 [web](https://example.com)", messageId: "m2", environment: "host", workspace: dir, read: readLocal, write });

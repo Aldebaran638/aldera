@@ -3,12 +3,13 @@ import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 
 const play=vi.fn(()=>Promise.resolve());
-vi.mock("../src/store/runtime",()=>({api:{fileUrl:(path:string,session?:string)=>`/api/file?path=${encodeURIComponent(path)}&s=${session??""}`},send:vi.fn()}));
+vi.mock("../src/store/runtime",()=>({api:{fileUrl:(path:string,session?:string,delivery?:string)=>`/api/file?${delivery?`delivery=${encodeURIComponent(delivery)}`:`path=${encodeURIComponent(path)}`}&s=${session??""}`},send:vi.fn()}));
 const {VideoPlayer}=await import("../src/features/media/VideoPlayer");
 const {VideoAttachment}=await import("../src/features/media/VideoAttachment");
 const {VideoLightbox}=await import("../src/features/media/VideoLightbox");
 const {useOverlayStore}=await import("../src/store/stores");
 const {splitUploadNotes}=await import("../src/domain/chatModel");
+const {MarkdownView:ChatMarkdownView}=await import("../src/features/chat/MarkdownView");
 
 beforeEach(()=>{
   play.mockClear();
@@ -74,6 +75,18 @@ describe("视频附件与放大预览",()=>{
     expect(video.getAttribute("poster")).toContain("uploads%2Fa.mp4.poster.jpg");
     fireEvent.click(screen.getByRole("button",{name:"放大视频"}));
     expect(useOverlayStore.getState().video?.src).toContain("uploads%2Fa.mp4");
+  });
+
+  test("聊天里的视频 file 链接直接渲染内联视频卡片，不走下载链接",()=>{
+    const {container}=render(<ChatMarkdownView source="[simple-test.webm](file:/home/x/uploads/simple-test.webm)" sessionFile="/tmp/s.jsonl" deliveryFor={()=>"abc123"}/>);
+    expect(container.querySelector(".video-attachment")).toBeTruthy();
+    expect(container.querySelector("a.file-dl")).toBeNull();
+    expect(container.querySelector("video")).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"播放 simple-test.webm"}));
+    const video=container.querySelector("video")!;
+    expect(video.getAttribute("src")).toContain("delivery=abc123");
+    expect(video.getAttribute("poster")).toContain("simple-test.webm.poster.jpg");
+    expect(video.getAttribute("poster")).not.toContain("delivery=abc123");
   });
 
   test("VideoLightbox 用基础 Lightbox 壳显示自定义播放器",()=>{

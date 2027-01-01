@@ -7,11 +7,20 @@ export interface ImageTarget {
   gallery?: {src: string; alt: string}[];
 }
 
+export interface VideoTarget {
+  path: string;
+  src: string;
+  alt: string;
+  delivery?: string;
+}
+
 export interface MarkdownAdapter {
   fileUrl: (path: string, deliveryHash?: string) => string;
   probeFile?: (url: string) => Promise<{status: number; ok: boolean}>;
   openImage: (image: ImageTarget) => void;
   copy: (text: string) => void;
+  /** Optional inline renderer for `file:` video links; without it they remain download links. */
+  renderVideo?: (video: VideoTarget) => ReactNode;
 }
 
 export const defaultMarkdownAdapter: MarkdownAdapter = {

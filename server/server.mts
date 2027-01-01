@@ -1293,13 +1293,25 @@ async function handleFileDownload(url: URL, res: http.ServerResponse, method: st
 			return res.end("delivery not found");
 		}
 		const record = deliveries.list().findLast(item => item.sha256 === digest);
-		res.writeHead(200, {
-			"Content-Type": record?.mime ?? "application/octet-stream",
-			"Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(record?.path ?? "delivery"))}`,
-			"Content-Length": data.byteLength,
+		const name = path.basename(record?.path ?? "delivery");
+		// 旧记录可能只有 application/octet-stream；按路径后缀补回视频/音频 MIME，老消息也能直接播放。
+		const mime = MIME[path.extname(name).toLowerCase()] ?? record?.mime ?? "application/octet-stream";
+		const range = rangeOf(rangeHeader, data.byteLength);
+		if (range === null) {
+			res.writeHead(416, { "Content-Range": `bytes */${data.byteLength}` });
+			return res.end();
+		}
+		const start = range?.start ?? 0, end = range?.end ?? Math.max(0, data.byteLength - 1);
+		const length = data.byteLength === 0 ? 0 : end - start + 1;
+		res.writeHead(range ? 206 : 200, {
+			"Content-Type": mime,
+			"Content-Disposition": `${mime.startsWith("video/") ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+			"Accept-Ranges": "bytes",
+			...(range ? { "Content-Range": `bytes ${start}-${end}/${data.byteLength}` } : {}),
+			"Content-Length": length,
 			"Cache-Control": "no-store",
 		});
-		return res.end(method === "HEAD" ? undefined : data);
+		return res.end(method === "HEAD" || length === 0 ? undefined : data.subarray(start, end + 1));
 	}
 	const reqPath = url.searchParams.get("path");
 	const key = url.searchParams.get("sessionFile");
