@@ -15,7 +15,7 @@ export type ChatItem = Item & (
 );
 export type Tool = Extract<ChatItem,{kind:"tool"}>;
 // 排队消息：服务端尽量给结构化条目（带附件），旧服务端只给纯字符串，两种都要吃。
-export type QueueAttachment = {name:string; mime?:string; isImage?:boolean; path?:string; size?:number};
+export type QueueAttachment = {name:string; mime?:string; isImage?:boolean; isVideo?:boolean; path?:string; size?:number};
 export type QueueItem = {id:string; text:string; files:QueueAttachment[]};
 export type Queue = {steering:QueueItem[]; followUp:QueueItem[]};
 export type Chat = {
@@ -36,6 +36,7 @@ function queueAttachment(value:unknown):QueueAttachment|undefined {
     name,
     ...(typeof raw.mime==="string"?{mime:raw.mime}:{}),
     ...(raw.isImage===true?{isImage:true}:{}),
+    ...(raw.isVideo===true?{isVideo:true}:{}),
     ...(typeof raw.path==="string"?{path:raw.path}:{}),
     ...(typeof raw.size==="number"?{size:raw.size}:{}),
   };
@@ -66,7 +67,7 @@ export function contentText(value:unknown) {
   return Array.isArray(value) ? value.map(object).filter(part=>part?.type==="text").map(part=>text(part?.text)).join("\n") : "";
 }
 export function splitUploadNotes(value:string) {
-  const pattern=/[\r\n]*📎?\s*用户上传了文件\s+uploads\/(.+?),\s*请读取处理。/g;
+  const pattern=/[\r\n]*📎?\s*用户上传了(?:文件|视频)\s+uploads\/([^,\n]+?)[,，]\s*(?:请读取处理|请查看或处理)。/g;
   const files=[...value.matchAll(pattern)].flatMap(match=>match[1] ? [match[1]] : []);
   const result=value.replace(pattern,"");
   return {files,text:files.length ? result.trim() : result};

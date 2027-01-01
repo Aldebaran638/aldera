@@ -35,7 +35,7 @@ export const historyItemSchema = z.discriminatedUnion("kind", [
   z.object({...base,kind:z.literal("deferred"),itemKind:str,bytes:num,toolName:str.optional(),text:str.optional(),summary:str.optional(),tokensBefore:num.optional(),customType:str.optional(),parts:z.array(partSchema).optional(),command:str.optional(),exitCode:num.nullish(),tone:str.optional(),model:str.optional(),provider:str.optional()}),
 ]);
 export type HistoryItem = z.infer<typeof historyItemSchema>;
-export const queueFileSchema = z.object({name:str,mime:str.optional(),isImage:bool.optional(),path:str.optional(),size:num.optional()});
+export const queueFileSchema = z.object({name:str,mime:str.optional(),isImage:bool.optional(),isVideo:bool.optional(),path:str.optional(),size:num.optional()});
 export const queueItemSchema = z.object({id:str,text:str,files:z.array(queueFileSchema)});
 export const versionSchema = z.object({count:num,tailId:str.nullable(),format:str.optional()});
 export const cursorSchema = z.object({sessionFile:str.optional(),before:str.nullable(),total:num});
@@ -123,7 +123,7 @@ export const messageSchema = z.union([
   z.object({type:z.literal("aliases"),aliases:z.record(str,str),requestId:str.optional()}),
 ]);
 export type ServerMessage = z.infer<typeof messageSchema>;
-export type Attachment = {name:string;data:string;mime:string;isImage:boolean};
+export type Attachment = {name:string;data:string;mime:string;isImage:boolean;isVideo?:boolean;poster?:string};
 export type QuestionAnswer = {status:"answered"|"deferred"|"cancelled"|"skipped";answer?:string;option?:number;options?:number[];customAnswer?:string;draft?:QuestionDraft};
 export type ClientMessage =
   // cwd is the pool key; sessionFile still routes the reply to the session that asked.

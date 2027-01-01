@@ -2,6 +2,8 @@ import {useState} from "react";
 import type {ChatItem,SkillUse} from "../../domain/chatModel";
 import {splitUploadNotes} from "../../domain/chatModel";
 import {requestPanel,useChatStore} from "../../store/stores";
+import {isVideoFile} from "../../domain/media";
+import {VideoAttachment} from "../media/VideoAttachment";
 import {FileLink, ImageButton, MarkdownView} from "./MarkdownView";
 import {Icon} from "../../ui/common/Icon";
 import {StatusDot} from "../../ui/common/Status";
@@ -39,7 +41,7 @@ export function UserMessage({item,sessionFile,pending}:{item:Extract<ChatItem,{k
       ?<LoadBodyButton historyId={item.historyId} sessionFile={sessionFile} bytes={item.deferredBytes} label="完整消息"/>
       :data.text&&<div className="user-text">{data.text}</div>}
     {item.images.map((image,i)=><ImageButton key={i} src={`data:${/^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(image.mimeType)?image.mimeType:"image/png"};base64,${image.data}`} alt={`附件图片 ${i+1}`}/>)}
-    {!item.bodyDeferred&&data.files.map((file,i)=><FileLink key={i} path={`uploads/${file}`} sessionFile={sessionFile}>{file}</FileLink>)}
+    {!item.bodyDeferred&&data.files.map((file,i)=>isVideoFile(file)?<VideoAttachment key={i} path={`uploads/${file}`} sessionFile={sessionFile} alt={file}/>:<FileLink key={i} path={`uploads/${file}`} sessionFile={sessionFile}>{file}</FileLink>)}
   </article>;
 }
 export function ThinkingBlock({text,streaming,memory,sessionFile}:{text:string;streaming:boolean;memory:string;sessionFile:string}){

@@ -56,7 +56,13 @@ function Attachment({file,sessionFile}:{file:QueueAttachment;sessionFile:string}
   if(file.isImage&&src)return <button type="button" className="q-thumb" onClick={()=>useOverlayStore.setState({image:{src,alt:file.name}})} aria-label={`查看图片 ${file.name}`}>
     <img loading="lazy" src={src} alt={file.name}/>
   </button>;
-  return <span className="q-file"><Icon slot={`file.${/\.(png|jpe?g|gif|webp|avif)$/i.test(file.name)?"image":"generic"}`} size={16}/><span>{file.name}</span>{size(file.size)&&<small>{size(file.size)}</small>}</span>;
+  if(file.isVideo&&src){
+    const poster=file.path?api.fileUrl(`${file.path}.poster.jpg`,sessionFile):undefined;
+    return <button type="button" className="q-thumb" onClick={()=>useOverlayStore.setState({video:{src,poster,alt:file.name}})} aria-label={`查看视频 ${file.name}`}>
+      {poster?<img loading="lazy" src={poster} alt={file.name} onError={event=>{event.currentTarget.style.display="none";}}/>:<Icon slot="file.video" size={22}/>}
+    </button>;
+  }
+  return <span className="q-file"><Icon slot={`file.${/\.(png|jpe?g|gif|webp|avif)$/i.test(file.name)?"image":file.isVideo?"video":"generic"}`} size={16}/><span>{file.name}</span>{size(file.size)&&<small>{size(file.size)}</small>}</span>;
 }
 
 function Row({kind,item,sessionFile,action}:{kind:Kind;item:QueueItem;sessionFile:string;action?:ReactNode}){

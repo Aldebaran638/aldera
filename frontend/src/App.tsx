@@ -4,6 +4,7 @@ import {AppChrome,Appearance,NavToggle,ShellNav} from "./features/navigation/App
 import {BackendNotice} from "./features/navigation/BackendNotice";
 import {SyncCapsule} from "./features/navigation/SyncCapsule";
 import {ImageLightbox} from "./features/media/ImageLightbox";
+import {VideoLightbox} from "./features/media/VideoLightbox";
 import {MarkdownSession} from "./features/chat/MarkdownSession";
 import {SessionMenu} from "./features/menus/SessionMenu";
 import {BackButton} from "./ui/overlays/BackButton";
@@ -38,7 +39,7 @@ export function App() {
       route.screen==="plugins"?<Plugins/>:route.screen==="session-skills"?<SessionSkills sessionFile={route.sessionFile}/>:route.screen==="lab-review"?<LabReview batchId={route.batchId}/>:route.screen==="lab-report"?<LabReport batchId={route.batchId}/>:route.screen==="ideas"?<Ideas cwd={route.cwd} sessionFile={route.sessionFile}/>:route.screen==="browse"?<BrowseScreen cwd={route.cwd}/>:route.screen==="sessions"?<SessionsScreen cwd={route.cwd}/>:route.screen==="ports"?<PortsScreen/>:route.screen==="settings"?<SettingsScreen/>:<HomeScreen/>}
     <BackendNotice/>
     {settings&&<SessionMenu close={()=>setSettings(false)}/>}
-    <ImageLightbox/>{overlay&&<div id="toast" role="status" className="toast">{overlay}</div>}
+    <ImageLightbox/><VideoLightbox/>{overlay&&<div id="toast" role="status" className="toast">{overlay}</div>}
     {uiStatus&&<div className="ui-status" role="status">{uiStatus}</div>}
   </AppChrome></PluginEntriesProvider></MarkdownSession>;
 }

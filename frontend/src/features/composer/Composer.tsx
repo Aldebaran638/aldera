@@ -19,6 +19,7 @@ import {ModelMark} from "./ModelPicker";
 import {TerminalPopup} from "./TerminalPopup";
 import {SkillPicker,type SkillChoice} from "./SkillPicker";
 import {PluginSlot,usePluginEntries} from "../plugins/PluginEntries";
+import {AttachmentStrip} from "./AttachmentStrip";
 import "./composer.css";
 
 type Popup="files"|"model"|"perm"|"think"|"terminal"|"more";
@@ -47,7 +48,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
   const session=useChatStore(s=>s.session),chat=useChatStore(s=>s.chat),plan=useChatStore(s=>s.plan);
   const bangRunning=useChatStore(s=>s.bashRunning),connection=useAuthStore(s=>s.connection),terminals=useOverlayStore(s=>s.terminals);
   const composerEntries=usePluginEntries("composer");
-  const input=useRef<HTMLTextAreaElement>(null),root=useRef<HTMLElement>(null),imagePicker=useRef<HTMLInputElement>(null),filePicker=useRef<HTMLInputElement>(null),attachStrip=useRef<HTMLDivElement>(null);
+  const input=useRef<HTMLTextAreaElement>(null),root=useRef<HTMLElement>(null),imagePicker=useRef<HTMLInputElement>(null),videoPicker=useRef<HTMLInputElement>(null),filePicker=useRef<HTMLInputElement>(null);
   const busy=bangRunning||chat.streaming||!!session?.streaming||!!session?.compacting;
   const ready=!!draft&&(!!draft.text.trim()||draft.files.length>0);
   const permission=session?.permissionMode??"ask", effort=clampLevel(session?.thinkingLevel??"off",session?.model);
@@ -130,19 +131,6 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
     document.addEventListener("pointerdown",outside);
     return()=>document.removeEventListener("pointerdown",outside);
   },[close,popup]);
-  // 桌面端滚轮没有横向轴：悬停附件条时把竖滚转横滚（触摸横滑走原生 overflow，不受影响）。
-  const attachCount=draft?.files.length??0;
-  useEffect(()=>{
-    const el=attachStrip.current;
-    if(!el||!attachCount)return;
-    const onWheel=(event:WheelEvent)=>{
-      if(Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
-      event.preventDefault();
-      el.scrollLeft+=event.deltaY*(event.deltaMode===1?16:1);
-    };
-    el.addEventListener("wheel",onWheel,{passive:false});
-    return()=>el.removeEventListener("wheel",onWheel);
-  },[attachCount]);
   // 全局快捷键（暂停 / 权限轮换 / 计划模式 / 刷新）全部来自可配置绑定表，键位在设置页改。
   // 挂在 document 上：焦点在输入框里也要能按。发送类绑定留在输入框里处理。
   useEffect(()=>{
@@ -208,14 +196,13 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
         <button className={`adv-btn${session?.compacting?" busy":""}`} id="btn-compact" title="压缩上下文" aria-label="压缩上下文" onClick={()=>send({type:session?.compacting?"abort":"compact"})}><Icon slot="compact"/></button>
         {chat.streaming&&<><button className="adv-btn" id="btn-steer" aria-label="转向当前回合" title="插入当前回合 (Ctrl+Shift+Enter)" disabled={!ready} onClick={()=>submitPrompt(sessionFile,"steer")}><Icon slot="steer"/></button><button className="adv-btn" id="btn-queue" aria-label="排队为跟进消息" title="排队为跟进消息 (Ctrl+Enter)" disabled={!ready} onClick={()=>submitPrompt(sessionFile,"followUp")}><Icon slot="queue"/></button></>}
       </div>}
-      {!!draft.files.length&&<div className="attach-preview" ref={attachStrip}>{draft.files.map((file,index)=><div className="attachment" key={`${file.name}-${index}`}>
-        {file.isImage?<button type="button" className="attachment-thumb" aria-label={`查看图片 ${file.name}`} onClick={()=>useOverlayStore.setState({image:{src:`data:${file.mime};base64,${file.data}`,alt:file.name,gallery:draft.files.filter(item=>item.isImage).map(item=>({src:`data:${item.mime};base64,${item.data}`,alt:item.name}))}})}><img src={`data:${file.mime};base64,${file.data}`} alt=""/></button>:<Icon slot="ui.doc"/>}<span>{file.name}</span><IconButton aria-label={`移除 ${file.name}`} onClick={()=>update({files:draft.files.filter((_x,i)=>index!==i)})}><Icon slot="ui.x" size={15}/></IconButton>
-      </div>)}</div>}
+      {!!draft.files.length&&<AttachmentStrip files={draft.files} onRemove={index=>update({files:draft.files.filter((_x,i)=>index!==i)})}/>}
       <div className="composer-main">
         {at&&<SkillPicker choices={shown} active={Math.min(atActive,Math.max(shown.length-1,0))} onPick={pickSkill}/>}
         <div className="ct-cell"><button className="attach-btn" id="btn-attach" aria-label="附加文件" aria-expanded={popup==="files"} onClick={()=>toggle("files")}><Icon slot="ui.attach" size={22}/></button>
         </div>
         <input ref={imagePicker} type="file" hidden multiple accept="image/*" onChange={event=>{add([...event.target.files??[]]);event.target.value="";}}/>
+        <input ref={videoPicker} type="file" hidden multiple accept="video/*" onChange={event=>{add([...event.target.files??[]]);event.target.value="";}}/>
         <input ref={filePicker} type="file" hidden multiple onChange={event=>{add([...event.target.files??[]]);event.target.value="";}}/>
         <textarea ref={input} id="chat-input" rows={1} aria-label="消息输入" value={draft.text} onChange={onDraftChange}
           onPaste={event=>{const files=[...event.clipboardData.files];if(files.length){event.preventDefault();add(files);}}}
@@ -265,7 +252,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
     </div>
     {/* 弹层统一挂在这一层：containing block 固定为输入区宽度，不与按钮格子的定位纠缠 */}
     <div className="composer-popups">
-      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} onClose={close} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button><PluginSlot slot="plus" className="popover-row plugin-slot-plus" terminal={terminal&&<button className="popover-row" onClick={()=>toggle("terminal")}><Icon slot="terminal"/>持久终端</button>}/></div></PullUpTray>}
+      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} onClose={close} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{videoPicker.current?.click();close();}}><Icon slot="file.video"/>视频 · 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button><PluginSlot slot="plus" className="popover-row plugin-slot-plus" terminal={terminal&&<button className="popover-row" onClick={()=>toggle("terminal")}><Icon slot="terminal"/>持久终端</button>}/></div></PullUpTray>}
       {popup==="more"&&<PullUpTray className="ct-more" closing={closing} onClose={close} label="更多功能"><div className="pop-body"><PluginSlot slot="composer" className="popover-row plugin-slot-plus" terminal={terminal&&<button className="popover-row" onClick={()=>toggle("terminal")}><Icon slot="terminal"/>持久终端</button>}/></div></PullUpTray>}
       {terminal&&popup==="terminal"&&<TerminalPopup closing={closing} onClose={close} onSelect={id=>{
         close();

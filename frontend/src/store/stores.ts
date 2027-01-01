@@ -37,7 +37,7 @@ export function setDraft(session:string,patch:Partial<Draft>){
 }
 export function clearDraft(session:string){setDraft(session,emptyDraft);}
 export interface BrowserPage {id:string;url:string;title:string;active:boolean;favicon?:string}
-export const useOverlayStore=create<{questions:BackgroundQuestion[];dialog?:Dialog;terminals:Terminal[];terminalId?:string;terminalText:string;termNotice?:string;uiStatus?:string;toast?:string;image?:{src:string;alt:string;gallery?:{src:string;alt:string}[]};panelRequest?:{panel:"inbox"|"tasks";nonce:number};browserPages:BrowserPage[];browserActiveId?:string;browserController:string;browserFrame?:string;browserError?:string}>()(()=>({questions:[],terminals:[],terminalText:"",browserPages:[],browserController:"ai"}));
+export const useOverlayStore=create<{questions:BackgroundQuestion[];dialog?:Dialog;terminals:Terminal[];terminalId?:string;terminalText:string;termNotice?:string;uiStatus?:string;toast?:string;image?:{src:string;alt:string;gallery?:{src:string;alt:string}[]};video?:{src:string;poster?:string;alt:string;startAt?:number;autoplay?:boolean};panelRequest?:{panel:"inbox"|"tasks";nonce:number};browserPages:BrowserPage[];browserActiveId?:string;browserController:string;browserFrame?:string;browserError?:string}>()(()=>({questions:[],terminals:[],terminalText:"",browserPages:[],browserController:"ai"}));
 /** Ask the chat screen to open a panel; any card can link back to the requirement tree. */
 export function requestPanel(panel:"inbox"|"tasks"){useOverlayStore.setState(s=>({panelRequest:{panel,nonce:(s.panelRequest?.nonce??0)+1}}));}
 let noticeTimer:ReturnType<typeof setTimeout>;

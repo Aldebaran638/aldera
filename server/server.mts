@@ -1219,7 +1219,22 @@ const MIME: Record<string, string> = {
 	".gif": "image/gif", ".bmp": "image/bmp",
 	".svg": "image/svg+xml",
 	".ico": "image/x-icon",
+	".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm",
+	".mov": "video/quicktime", ".ogv": "video/ogg", ".ogg": "video/ogg",
 };
+
+/** Parsed single-range request; null when the header is present but unsatisfiable. */
+function rangeOf(header: string | undefined, size: number): { start: number; end: number } | undefined | null {
+	if (!header) return undefined;
+	const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+	if (!match) return undefined;
+	const startText = match[1] ?? "", endText = match[2] ?? "";
+	if (!startText && !endText) return null;
+	const start = startText ? Number(startText) : Math.max(0, size - Number(endText));
+	const end = startText && endText ? Math.min(Number(endText), size - 1) : size - 1;
+	if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) return null;
+	return { start, end };
+}
 
 function readBody(req: http.IncomingMessage): Promise<string> {
 	return new Promise((resolve, reject) => {
@@ -1266,7 +1281,7 @@ async function handleBrowse(url: URL, res: http.ServerResponse) {
 
 // 下载助手发给用户的文件。用户明确要求不限制目录：AI 经常把截图写到 /tmp 或父仓库，
 // 按 cwd 限制会让手机端只拿到 403、图裂开且没有提示。鉴权仍在 checkAuth（token 即边界）。
-async function handleFileDownload(url: URL, res: http.ServerResponse, method: string) {
+async function handleFileDownload(url: URL, res: http.ServerResponse, method: string, rangeHeader?: string) {
 	// A saved delivery is opened by digest: it stays the version that was handed over, even if the file changed.
 	const digest = url.searchParams.get("delivery");
 	if (digest) {
@@ -1287,7 +1302,7 @@ async function handleFileDownload(url: URL, res: http.ServerResponse, method: st
 	const reqPath = url.searchParams.get("path");
 	const key = url.searchParams.get("sessionFile");
 	const keyContainer = key ? containerNameOf(key) : undefined;
-	if (keyContainer && reqPath) return handleContainerFileDownload(reqPath, res, method, keyContainer);
+	if (keyContainer && reqPath) return handleContainerFileDownload(reqPath, res, method, keyContainer, rangeHeader);
 	const dir = key ? sessions.get(key)?.cwd : cwd;
 	if (!reqPath || !dir) {
 		res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
@@ -1300,18 +1315,28 @@ async function handleFileDownload(url: URL, res: http.ServerResponse, method: st
 		return res.end("file not found");
 	}
 	const name = path.basename(abs);
-	res.writeHead(200, {
-		"Content-Type": MIME[path.extname(abs).toLowerCase()] ?? "application/octet-stream",
-		"Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
-		"Content-Length": st.size,
+	const mime = MIME[path.extname(abs).toLowerCase()] ?? "application/octet-stream";
+	const range = rangeOf(rangeHeader, st.size);
+	if (range === null) {
+		res.writeHead(416, { "Content-Range": `bytes */${st.size}` });
+		return res.end();
+	}
+	const start = range?.start ?? 0, end = range?.end ?? Math.max(0, st.size - 1);
+	const length = st.size === 0 ? 0 : end - start + 1;
+	res.writeHead(range ? 206 : 200, {
+		"Content-Type": mime,
+		"Content-Disposition": `${mime.startsWith("video/") ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+		"Accept-Ranges": "bytes",
+		...(range ? { "Content-Range": `bytes ${start}-${end}/${st.size}` } : {}),
+		"Content-Length": length,
 		"Cache-Control": "no-store",
 	});
-	if (method === 'HEAD') return res.end();
-	fs.createReadStream(abs).on('error', () => res.destroy()).pipe(res);
+	if (method === 'HEAD' || length === 0) return res.end();
+	fs.createReadStream(abs, { start, end }).on('error', () => res.destroy()).pipe(res);
 }
 
 // 开发容器里的附件：只从容器内读，路径越不出容器；容器停了就明说，不回落本机同名文件。
-async function handleContainerFileDownload(reqPath: string, res: http.ServerResponse, method: string, containerName: string) {
+async function handleContainerFileDownload(reqPath: string, res: http.ServerResponse, method: string, containerName: string, rangeHeader?: string) {
 	const abs = containerPath(reqPath);
 	const name = path.posix.basename(abs);
 	try {
@@ -1320,14 +1345,24 @@ async function handleContainerFileDownload(reqPath: string, res: http.ServerResp
 			res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
 			return res.end("file not found in dev container");
 		}
-		res.writeHead(200, {
-			"Content-Type": MIME[path.posix.extname(abs).toLowerCase()] ?? "application/octet-stream",
-			"Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
-			"Content-Length": size,
+		const mime = MIME[path.posix.extname(abs).toLowerCase()] ?? "application/octet-stream";
+		const range = rangeOf(rangeHeader, size);
+		if (range === null) {
+			res.writeHead(416, { "Content-Range": `bytes */${size}` });
+			return res.end();
+		}
+		const start = range?.start ?? 0, end = range?.end ?? Math.max(0, size - 1);
+		res.writeHead(range ? 206 : 200, {
+			"Content-Type": mime,
+			"Content-Disposition": `${mime.startsWith("video/") ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+			"Accept-Ranges": "bytes",
+			...(range ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+			"Content-Length": size === 0 ? 0 : end - start + 1,
 			"Cache-Control": "no-store",
 		});
 		if (method === "HEAD") return res.end();
-		res.end(await readContainerFile(abs, containerName));
+		const bytes = await readContainerFile(abs, containerName);
+		res.end(range ? bytes.subarray(start, end + 1) : bytes);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		const down = message === "开发容器未运行";
@@ -1488,7 +1523,7 @@ const server = http.createServer(async (req, res) => {
 
 		// 图片加载失败时只取响应头，避免重新传输整张图。
 		if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/api/file") {
-			return await handleFileDownload(url, res, req.method);
+			return await handleFileDownload(url, res, req.method, req.headers.range);
 		}
 
 		// 临时: 直接下发 Aldera APK(token 鉴权上面已做), 供手机浏览器下载安装。用后删。

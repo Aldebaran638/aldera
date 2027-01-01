@@ -123,6 +123,9 @@ export const DEFAULT_THEME = {
       "power": "<path d=\"M12 3.5v8\"/><path d=\"M6.8 6.6a7.4 7.4 0 1 0 10.4 0\"/>",
       "play": "<path d=\"M9 5.6 18.4 12 9 18.4z\"/>",
       "pause": "<path d=\"M10 5.5v13M14 5.5v13\"/>",
+      "expand": "<path d=\"M9 4.5H4.5V9M15 4.5h4.5V9M9 19.5H4.5V15M15 19.5h4.5V15\"/>",
+      "volume": "<path d=\"M4.5 9.5h3L11.5 6v12L7.5 14.5h-3z\"/><path d=\"M15 9a4.2 4.2 0 0 1 0 6M17.8 6.4a8 8 0 0 1 0 11.2\"/>",
+      "mute": "<path d=\"M4.5 9.5h3L11.5 6v12L7.5 14.5h-3z\"/><path d=\"m15.5 9.5 5 5m0-5-5 5\"/>",
       "idea": "<path d=\"M12 4a5.2 5.2 0 0 0-3 9.4V16h6v-2.6A5.2 5.2 0 0 0 12 4z\"/><path d=\"M9.6 19h4.8\"/>"
     },
     "thinking": "<path d=\"M10 2 Q11.5 8.5 18 10 Q11.5 11.5 10 18 Q8.5 11.5 2 10 Q8.5 8.5 10 2 Z\" fill=\"currentColor\" stroke=\"none\"/>"

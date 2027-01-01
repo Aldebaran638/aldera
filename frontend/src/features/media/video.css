@@ -1,0 +1,43 @@
+/* 视频附件：内联卡片 + 全屏放大，封面阶段不请求视频字节；所有控件自绘（不用原生 controls） */
+.video-attachment { margin-block: var(--sp-2); max-width: 100%; }
+.video-frame { position: relative; width: min(100%, 420px); max-width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-0); color: var(--text); outline: none; }
+.video-frame:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
+.video-frame video { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--surface-0); }
+/* 原生媒体控件在任何平台都不露出（自绘条代替） */
+.video-frame video::-webkit-media-controls { display: none !important; }
+.video-cover { position: absolute; inset: 0; display: grid; place-items: center; background: var(--surface-0); }
+.video-cover img { width: 100%; height: 100%; object-fit: cover; opacity: .82; }
+.video-cover-empty { display: grid; justify-items: center; gap: var(--sp-1); max-width: 80%; color: var(--muted); font-size: .72rem; text-align: center; }
+.video-cover-empty small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.video-frame .video-cover-play { position: absolute; min-height: 0; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 1px solid color-mix(in srgb, var(--text) 24%, transparent); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--surface-0) 72%, transparent); color: var(--accent); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); box-shadow: var(--shadow-sm); transition: transform var(--dur-micro) var(--ease-std), border-color var(--dur-micro) var(--ease-std); }
+.video-frame .video-cover-play:active { transform: scale(.92); }
+.video-badge { position: absolute; left: var(--sp-2); bottom: var(--sp-2); padding: 1px 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--surface-0) 72%, transparent); color: var(--muted); font-size: .64rem; letter-spacing: .04em; }
+.video-error { position: absolute; left: var(--sp-2); bottom: var(--sp-2); color: var(--red); font-size: .72rem; }
+.video-shade { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; }
+.video-frame .video-center { position: absolute; min-height: 0; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 54px; height: 54px; padding: 0; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--surface-0) 76%, transparent); color: var(--text); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); box-shadow: var(--shadow-sm); animation: video-fade var(--dur-micro) var(--ease-std); }
+.video-frame .video-center:active { transform: translate(-50%, -50%) scale(.92); }
+@keyframes video-fade { from { opacity: 0; } }
+.video-controls { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) 6px; background: linear-gradient(to top, color-mix(in srgb, var(--surface-0) 86%, transparent), transparent); }
+.video-frame .video-btn { flex: none; min-height: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); transition: transform var(--dur-micro) var(--ease-std), color var(--dur-micro) var(--ease-std); }
+.video-frame .video-btn:active { transform: scale(.92); color: var(--accent); }
+.video-time { flex: none; color: var(--muted); font-size: .68rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.video-seek { position: relative; flex: 1; min-width: 28px; height: 28px; display: flex; align-items: center; touch-action: none; cursor: pointer; }
+.video-seek-rail { position: absolute; left: 0; right: 0; height: 4px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 22%, transparent); }
+.video-seek-fill { position: absolute; left: 0; height: 4px; border-radius: var(--radius-pill); background: var(--accent); }
+.video-seek-thumb { position: absolute; width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--accent); transform: translateX(-50%); box-shadow: 0 0 0 2px var(--surface-0); transition: left var(--dur-micro) var(--ease-std); }
+.video-seek.dragging .video-seek-thumb { transition-duration: 0s; }
+.video-thumb.ui-btn, .video-thumb { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; overflow: hidden; }
+.video-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-thumb-play { position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent); background: color-mix(in srgb, var(--surface-0) 46%, transparent); pointer-events: none; }
+/* 全屏放大层：沿用 Lightbox 的遮罩与关闭约定 */
+#video-lightbox { background: var(--lightbox-scrim); }
+#video-lightbox .video-frame.fullscreen { width: min(92vw, 1120px); max-height: 86dvh; aspect-ratio: auto; height: auto; min-height: min(52dvh, 360px); background: var(--surface-0); box-shadow: var(--shadow-md); }
+#video-lightbox .video-frame.fullscreen video { max-height: 86dvh; }
+@media (hover: hover) {
+  .video-frame .video-cover-play:hover { border-color: var(--accent); }
+  .video-frame .video-btn:hover { color: var(--accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-cover-play, .video-btn, .video-seek-thumb { transition: none; }
+  .video-frame .video-center { animation: none; }
+}

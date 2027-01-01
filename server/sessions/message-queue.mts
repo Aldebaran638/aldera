@@ -7,12 +7,13 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { AgentSession, AgentSessionEvent } from "../agent/pi.mts";
 import type { ImageContent } from "../agent/pi.mts";
-import { storeQueueUploads } from "./queue-uploads.mts";
+import { storeQueueUploads, uploadNote } from "./queue-uploads.mts";
 
 const FileInfo = Type.Object({
 	name: Type.String(),
 	mime: Type.String(),
 	isImage: Type.Boolean(),
+	isVideo: Type.Optional(Type.Boolean()),
 	path: Type.String(),
 	size: Type.Integer(),
 });
@@ -329,7 +330,7 @@ export class MessageQueue {
 	}
 
 	private buildQueueInput(text: string, files: QueueFile[], images: ImageContent[]): string {
-		const notes = files.filter(file => !file.isImage).map(file => `\n📎 用户上传了文件 ${this.attachmentKey(file)},请读取处理。`).join("");
+		const notes = files.filter(file => !file.isImage).map(file => uploadNote({ path: this.attachmentKey(file), isVideo: file.isVideo })).join("");
 		return text ? text + notes : (notes.trim() || (images.length > 0 ? "（用户上传了图片，请查看）" : ""));
 	}
 

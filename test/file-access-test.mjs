@@ -42,6 +42,12 @@ check("cwd 之外的文件同样可下载", outsideRes.status === 200, `status $
 const homeFile = await get("/etc/hostname");
 check("cwd 之外的绝对路径可读", homeFile.status === 200, `status ${homeFile.status}`);
 
+// Range requests keep video playback and seeking working (206 + Content-Range + inline disposition).
+fs.writeFileSync(`${CWD}/clip.mp4`, "0123456789");
+const rangeRes = await fetch(`http://127.0.0.1:${PORT}/api/file?token=${TOKEN}&path=${encodeURIComponent(`${CWD}/clip.mp4`)}`, { headers: { Range: "bytes=2-5" } });
+const rangeBody = await rangeRes.text();
+check("视频 Range 返回 206 与片段", rangeRes.status === 206 && rangeBody === "2345" && rangeRes.headers.get("content-range") === "bytes 2-5/10" && rangeRes.headers.get("accept-ranges") === "bytes" && rangeRes.headers.get("content-type") === "video/mp4" && (rangeRes.headers.get("content-disposition") || "").startsWith("inline"), `status ${rangeRes.status} range ${rangeRes.headers.get("content-range")}`);
+
 const missing = await get(`${CWD}/missing.txt`);
 check("不存在的文件仍然 404", missing.status === 404, `status ${missing.status}`);
 

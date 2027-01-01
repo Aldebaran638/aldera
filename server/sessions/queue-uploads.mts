@@ -8,8 +8,14 @@ export interface StoredQueueFile {
 	name: string;
 	mime: string;
 	isImage: boolean;
+	isVideo?: boolean;
 	path: string;
 	size: number;
+}
+
+/** Prompt note for an uploaded file; videos ask the model to look/view, other files to read. */
+export function uploadNote(file: {path: string; isVideo?: boolean}): string {
+	return file.isVideo ? `\n📎 用户上传了视频 ${file.path},请查看或处理。` : `\n📎 用户上传了文件 ${file.path},请读取处理。`;
 }
 
 export interface StoredUploads {
@@ -42,15 +48,22 @@ export function storeQueueUploads(cwd: string, rawFiles: unknown[]): StoredUploa
 		} catch (error) {
 			throw new Error(`上传保存失败：${name}，消息未发送`, { cause: error });
 		}
+		if (f.isVideo === true && typeof f.poster === "string") {
+			const poster = f.poster.slice(f.poster.indexOf(",") + 1);
+			if (poster.length > 0 && poster.length <= 512 * 1024) {
+				try { fs.writeFileSync(path.join(upDir, `${stored}.poster.jpg`), Buffer.from(poster, "base64"), { flag: "wx" }); } catch { /* The video still plays without a cover. */ }
+			}
+		}
 		files.push({
 			name,
 			mime: String(f.mime ?? "application/octet-stream"),
 			isImage: f.isImage === true,
+			...(f.isVideo === true ? { isVideo: true } : {}),
 			path: path.join("uploads", stored),
 			size: Buffer.byteLength(data, "base64"),
 		});
 		if (f.isImage === true) images.push({ type: "image", data, mimeType: String(f.mime ?? "image/png") });
-		else notes += `\n📎 用户上传了文件 ${path.join("uploads", stored)},请读取处理。`;
+		else notes += uploadNote({ path: path.join("uploads", stored), isVideo: f.isVideo === true });
 	}
 	return { files, images, notes };
 }
