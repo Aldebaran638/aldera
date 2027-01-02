@@ -7,6 +7,7 @@ import {IconButton} from "../ui/common/IconButton";
 import {PageStage} from "../ui/layout/PageStage";
 import "./settings.css";
 import {WebReading} from './WebReading';
+import {ProviderAccounts} from './ProviderAccounts';
 import {Button} from "../ui/common/Controls";
 import {PageInfo} from "../ui/common/PageInfo";
 import {useBackLayer} from "../ui/overlays/useBackLayer";
@@ -47,6 +48,7 @@ export function SettingsScreen(){
   // 进来先问服务端要一次：直接打开 #/settings 时还没收过广播
   useEffect(()=>{requestBindings();},[]);
   return <PageStage className="settings-page">
+    <ProviderAccounts/>
     <WebReading/>
     <section className="settings-section">
       <header className="settings-head">

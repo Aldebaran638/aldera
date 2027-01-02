@@ -6,6 +6,7 @@ import {labTrialSchema,labTrialStartSchema} from "../domain/labTrial";
 export type SkillWritePayload={action:"read"|"edit"|"import"|"copy"|"move"|"enable"|"trash"|"restore"|"drop";scope?:"user"|"project";name?:string;fromScope?:"user"|"project";fromName?:string;toScope?:"user"|"project";toName?:string;description?:string;body?:string;hidden?:boolean;sourceDir?:string;enabled?:boolean;key?:string};
 import {labConfig,type LabConfig} from "../domain/labSamples";
 import { z } from "zod";
+import {providerList,authFlow,type AuthAction} from '../domain/providerAuth';
 import { opencodeGoSchema } from "../domain/opencodeGo";
 import { quotaRefreshResponseSchema, quotaSchema } from "../domain/quota";
 import { browseSchema, historyItemSchema, historyPageSchema, modelSchema, packSchema, portsSchema, sessionsSchema, stateSchema } from "../domain/protocol";
@@ -104,6 +105,8 @@ export function createApi(getToken: () => string, request: typeof fetch = (...ar
     open: (cwd:string, sessionFile?:string, signal?:AbortSignal) => json("/api/open",stateSchema.extend({ok:z.literal(true)}),{body:{cwd,sessionFile},signal}),
     close: () => json("/api/close",z.object({ok:z.literal(true)}),{body:{}}),
     webReading:(body?:ReadingSettings)=>json('/api/apps/web-reading',readingSchema,{body}),
+    providerAccounts:()=>json('/api/provider-auth',providerList,{body:{action:'list'}}),
+    providerAuth:(body:AuthAction)=>json('/api/provider-auth',authFlow,{body}),
     models: () => json("/api/models",z.object({models:z.array(modelSchema)})),
     history: (sessionFile:string,before?:string,signal?:AbortSignal) => json(query("/api/history",before ? {sessionFile,before} : {sessionFile}),historyPageSchema,{signal}),
     historyItem: (sessionFile:string,item:string,signal?:AbortSignal) => json(query("/api/history",{sessionFile,item}),z.object({item:historyItemSchema}),{signal}),

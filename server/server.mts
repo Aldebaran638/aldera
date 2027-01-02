@@ -43,6 +43,7 @@ import { configureModelNetwork } from "./network/model-network.mts";
 import { getThemePack, parseThemePackRequest, prepareThemePack } from "./platform/theme-pack.mts";
 import { selectWebDirectory } from "./platform/web-directory.mts";
 import { ShortcutStore } from "./platform/shortcuts.mts";
+import { createProviderAuth } from "./agent/provider-auth.mts";
 import { AliasStore } from "./platform/directory-aliases.mts";
 import { CONTAINER_TITLE, ContainerChat, containerFileSize, containerHistory, containerNameOf, containerPath, readContainerFile } from "./containers/container-chat.mts";
 import { ContainerTerminal, containerOwner, type ContainerOwner } from "./containers/container-terminal.mts";
@@ -460,6 +461,7 @@ async function loadCatalogExtensions(rt: Awaited<ReturnType<typeof ModelRuntime.
 	}
 }
 
+const providerAuth = createProviderAuth();
 async function getRuntime() {
 	if (runtimeSync) return runtimeSync;
 	runtimeSync = (async () => {
@@ -1747,6 +1749,19 @@ function withStatus<T extends { path: string }>(list: T[]) {
 		if (req.method === "POST" && url.pathname === "/api/close") {
 			await withExclusive(teardown);
 			return sendJson(res, 200, { ok: true });
+		}
+
+		if (req.method === "POST" && url.pathname === "/api/provider-auth") {
+			if (NO_AUTH || url.search || !req.headers.authorization?.startsWith("Bearer ")) {
+				return sendJson(res, 403, { error: "需要使用 Aldera 登录令牌管理账号" });
+			}
+			try {
+				const body = JSON.parse(await readBody(req));
+				const result = await providerAuth(await getRuntime(), body);
+				return sendJson(res, result.error ? 409 : 200, result);
+			} catch {
+				return sendJson(res, 400, { error: "账号操作失败，请刷新后重试" });
+			}
 		}
 
 		if (req.method === "GET" && url.pathname === "/api/models") {

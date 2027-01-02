@@ -1,0 +1,11 @@
+.provider-accounts summary { cursor: pointer; }
+.provider-accounts h2 { display: inline; }
+.provider-row, .provider-step, .provider-confirm { min-width: 0; overflow-wrap: anywhere; padding-block: var(--sp-2); }
+.provider-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); border-bottom: 1px solid var(--border); font-size: .88rem; }
+.provider-row > :first-child { min-width: 0; }
+.provider-row > :nth-child(2):not(.provider-confirm) { flex: none; display: grid; }
+.provider-row small { display: block; color: var(--muted); }
+.provider-step { display: grid; gap: var(--sp-2); max-width: 32rem; grid-template-columns: minmax(0, 1fr); }
+.provider-step a { color: var(--accent); }
+.provider-step code { user-select: all; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.provider-step .settings-head { justify-content: space-between; }
