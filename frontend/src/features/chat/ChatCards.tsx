@@ -36,8 +36,8 @@ function SkillChip({skill}:{skill:SkillUse}){
 }
 function clockTime(timestamp?:number){
   if(!timestamp||!Number.isFinite(timestamp))return undefined;
-  const date=new Date(timestamp);
-  return `${String(date.getHours()).padStart(2,"0")}:${String(date.getMinutes()).padStart(2,"0")}`;
+  const date=new Date(timestamp),pad=(value:number)=>String(value).padStart(2,"0");
+  return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 export function UserMessage({item,sessionFile,pending}:{item:Extract<ChatItem,{kind:"user"}>;sessionFile:string;pending?:boolean}){
   const data=splitUploadNotes(item.text);

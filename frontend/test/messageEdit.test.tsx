@@ -32,7 +32,7 @@ describe("用户消息编辑", () => {
     const tools=container.querySelector(".user-tools")!;
     expect([...tools.children].map(node=>node.tagName)).toEqual(["TIME","BUTTON","BUTTON"]);
     expect(tools.children[0]?.classList.contains("user-time")).toBe(true);
-    expect(tools.querySelector(".user-time")?.textContent).toBe("09:05");
+    expect(tools.querySelector(".user-time")?.textContent).toBe("2026-01-02 09:05");
     const buttons=[...tools.querySelectorAll("button")];
     expect(buttons.map(button=>button.getAttribute("aria-label"))).toEqual(["复制这条消息","编辑这条消息"]);
     fireEvent.click(buttons[0]!);
