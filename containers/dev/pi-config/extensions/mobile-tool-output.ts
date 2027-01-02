@@ -68,7 +68,7 @@ function isFailedResult(event: ToolResultEvent): boolean {
 	if (event.isError) return true;
 	const structured = event.structuredContent;
 	if (!structured || typeof structured !== "object" || Array.isArray(structured)) return false;
-	const code = (structured as Record<string, unknown>).exit_code;
+	const code = (structured as Record<string, unknown>).exitCode ?? (structured as Record<string, unknown>).exit_code;
 	return typeof code === "number" && code !== 0;
 }
 
@@ -100,11 +100,19 @@ export default function (pi: ExtensionAPI) {
 
 		const selected = Math.max(1, head.length + tail.length);
 		const budget = Math.max(512, BYTE_LIMIT - PREVIEW_RESERVE - selected);
-		const perLine = Math.max(48, Math.min(MAX_LINE_BYTES, Math.floor(budget / selected)));
-		const marker = `[输出已截断 totalLines=${totalLines} totalBytes=${totalBytes} omittedLines=${omittedLines} savedTo: ${savedTo}]`;
+		// Give short lines only the bytes they need; share the remainder among longer lines.
+		const lengths = [...head, ...tail].map(line => Buffer.byteLength(line)).sort((a, b) => a - b);
+		let remaining = budget;
+		let perLine = MAX_LINE_BYTES;
+		for (let i = 0; i < lengths.length; i++) {
+			const share = Math.floor(remaining / (lengths.length - i));
+			if (lengths[i] > share) { perLine = Math.min(perLine, share); break; }
+			remaining -= lengths[i];
+		}
 		const singleErrorLine = failed && totalLines === 1;
 		const headPreview = head.map(line => truncateLine(line, perLine, singleErrorLine));
 		const tailPreview = tail.map(line => truncateLine(line, perLine, failed));
+		const marker = `[输出已截断 totalLines=${totalLines} totalBytes=${totalBytes} omittedLines=${omittedLines} preview≤${LINE_LIMIT}行/${BYTE_LIMIT}B 单行≤${perLine}B，完整输出分段读取 savedTo: ${savedTo}]`;
 		const preview = omittedLines > 0
 			? [...headPreview, marker, ...tailPreview].join("\n")
 			: [...headPreview, ...tailPreview, marker].join("\n");

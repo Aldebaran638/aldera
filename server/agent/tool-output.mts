@@ -124,11 +124,19 @@ export function guardToolOutput(text: string, options: ToolOutputOptions = {}): 
 
 	const selectedCount = Math.max(1, head.length + tail.length);
 	const contentBudget = Math.max(512, TOOL_OUTPUT_BYTE_LIMIT - PREVIEW_BUDGET_RESERVE - selectedCount);
-	const perLine = Math.max(48, Math.min(MAX_LINE_BYTES, Math.floor(contentBudget / selectedCount)));
+	// Give short lines only the bytes they need; share the remainder among longer lines.
+	const lengths = [...head, ...tail].map(line => Buffer.byteLength(line)).sort((a, b) => a - b);
+	let remaining = contentBudget;
+	let perLine = MAX_LINE_BYTES;
+	for (let i = 0; i < lengths.length; i++) {
+		const share = Math.floor(remaining / (lengths.length - i));
+		if (lengths[i] > share) { perLine = Math.min(perLine, share); break; }
+		remaining -= lengths[i];
+	}
 	const singleErrorLine = failed && totalLines === 1;
 	const headPreview = head.map(line => truncateUtf8(line, perLine, singleErrorLine));
 	const tailPreview = tail.map(line => truncateUtf8(line, perLine, failed));
-	const marker = `[输出已截断 totalLines=${totalLines} totalBytes=${totalBytes} omittedLines=${omittedLines} savedTo: ${savedTo}]`;
+	const marker = `[输出已截断 totalLines=${totalLines} totalBytes=${totalBytes} omittedLines=${omittedLines} preview≤${TOOL_OUTPUT_LINE_LIMIT}行/${TOOL_OUTPUT_BYTE_LIMIT}B 单行≤${perLine}B，完整输出分段读取 savedTo: ${savedTo}]`;
 	const preview = omittedLines > 0
 		? [...headPreview, marker, ...tailPreview].join("\n")
 		: [...headPreview, ...tailPreview, marker].join("\n");
@@ -139,7 +147,7 @@ function failedResult(event: ToolResultEvent): boolean {
 	if (event.isError) return true;
 	const structured = event.structuredContent;
 	if (!structured || typeof structured !== "object" || Array.isArray(structured)) return false;
-	const exitCode = (structured as Record<string, unknown>).exit_code;
+	const exitCode = (structured as Record<string, unknown>).exitCode ?? (structured as Record<string, unknown>).exit_code;
 	return typeof exitCode === "number" && exitCode !== 0;
 }
 

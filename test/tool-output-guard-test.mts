@@ -31,6 +31,10 @@ function checkFiles() {
 	assert.ok(previewLines.includes("line-91") && previewLines.includes(`line-${lines.length - 1}`), "tail kept");
 	assert.ok(!previewLines.includes("line-50") && !previewLines.includes("line-90"), "middle omitted");
 	assert.match(result.preview, /totalLines=121/);
+	assert.match(result.preview, /120行\/8192B 单行≤/);
+	const long = "中文".repeat(140);
+	const uneven = guardToolOutput(`${long}\n${original}`, { rootDir: root, toolCallId: "uneven" });
+	assert.ok(uneven?.preview.startsWith(long));
 	assert.match(result.preview, /totalBytes=\d+/);
 	assert.match(result.preview, /omittedLines=41/);
 	assert.match(result.preview, /savedTo: .*call_one\.log/);

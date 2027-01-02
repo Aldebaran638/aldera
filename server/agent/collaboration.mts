@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { interrupted, TerminalLink } from "./terminal-link.mts";
-import { targetsHost } from "../platform/host-guard.mts";
+import { hostStopCommand } from "../platform/host-guard.mts";
 import { stripVTControlCharacters } from "node:util";
 import { type Static, Type } from "typebox";
 import type { AgentSession, AgentSessionEvent } from "./pi.mts";
@@ -547,7 +547,7 @@ export class MobileCollaboration {
 			} }],
 			["tasks.update", {
 				...editor,
-				description: "In plan mode use tasks.draft for all proposals. Outside plan mode use {read:true} to inspect the board, {read:{ids}} for full rows (a partial read also unlocks edits for those ids), {items} to append tasks (temporary key + depends between batch rows), {list:'project',change} to edit or {list:'project',changes} for several atomic edits, or {id,status,result,next,proof} (single task, same as {ids:[id]}) / {ids:[...],status,result,next,proof} for verified progress. Batch ids cannot carry checks; checks only fits exactly one task id, one per acceptance row in order. Archiving is phone-only. Finish children before parents. Tasks are not authorization.",
+				description: "In plan mode use tasks.draft for all proposals. Outside plan mode use {read:true} for the board, {read:{includeDone:true,limit:20,offset:0}} for pages (default unfinished; 600 unfinished slots), {read:{ids}} for full rows (a partial read also unlocks edits for those ids), {items} to append tasks (temporary key + depends between batch rows), {list:'project',change} to edit or {list:'project',changes} for several atomic edits, or {id,status,result,next,proof} (single task, same as {ids:[id]}) / {ids:[...],status,result,next,proof} for verified progress. Batch ids cannot carry checks; checks only fits exactly one task id, one per acceptance row in order. Archiving is phone-only. Finish children before parents. Tasks are not authorization.",
 				execute: (input, signal) => {
 					if (this.collaboration.active && input.read !== true) throw new Error("计划模式只可通过 tasks.draft 保存草稿");
 					return editor.execute(input, signal);
@@ -1406,12 +1406,12 @@ export class MobileCollaboration {
 		}
 		// Guard against accidental self-termination in common restart recipes. This is not a shell sandbox.
 		const command = tool === "terminal.write" ? input.data : input.command;
-		if (["bash", "terminal.execute", "terminal.write"].includes(tool) && typeof command === "string" &&
-			targetsHost(command, {
+		if (["bash", "terminal.execute", "terminal.write"].includes(tool) && typeof command === "string") {
+			const blocked = hostStopCommand(command, {
 				pids: [process.pid, process.ppid],
 				ports: [4780, 4781, Number(process.env.PI_MOBILE_PORT) || 4780],
-			})) {
-			return "Do not stop the Mobile host. Only use mobile.restart with the user's approval.";
+			});
+			if (blocked) return `Do not stop the Mobile host (${blocked}). Only use mobile.restart with the user's approval.`;
 		}
 		if (tool === "feedback.submit" && !isToolFeedbackEnabled())
 			return "工具反馈当前已关闭，无需提交，请继续原任务，不要重试。";

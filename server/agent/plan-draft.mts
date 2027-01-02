@@ -137,16 +137,9 @@ export function taskDraftAction(session: AgentSession, checklist: Checklist, con
 				readRevision = board.revision;
 				readDraft = previous;
 				// Same compact board as tasks.update, but done history is opt-in and bounded by default.
-				const summary = checklist.summary();
 				const options = Value.Check(readPage, input) ? input.read : {};
-				const available = options.includeDone === true ? summary.rows : summary.rows.filter(row => row.status !== "done");
-				const offset = options.offset ?? 0;
-				const limit = options.limit ?? available.length;
-				const rows = available.slice(offset, offset + limit);
 				return {
-					...summary,
-					rows,
-					page: { offset, limit, total: available.length, hasMore: offset + rows.length < available.length },
+					...checklist.page(options),
 					previous,
 					draft: last?.type === "custom" ? last.data : null,
 				};

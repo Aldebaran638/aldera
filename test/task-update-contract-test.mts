@@ -2,6 +2,8 @@
 // phone-only archive kinds, batch items carry key/depends, batch changes are atomic,
 // and zero-acceptance tasks report acceptanceCount and complete cleanly.
 process.env.PI_MOBILE_TASK_CONTEXT = "v2";
+import { Value } from "typebox/value";
+import { appendTasks, Project } from "../server/tasks/task-edit.mts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -53,7 +55,7 @@ try {
 	// A partial read unlocks edits for exactly the ids it returned; others still need a full read.
 	await update.execute({ read: { ids: [first.id] } });
 	await assert.rejects(
-		() => update.execute({ list: "project", change: { kind: "rename", id: second.id, text: "blocked" } }),
+		async () => update.execute({ list: "project", change: { kind: "rename", id: second.id, text: "blocked" } }),
 		/read:true/,
 	);
 	await update.execute({ list: "project", change: { kind: "rename", id: first.id, text: "first renamed" } });
@@ -75,7 +77,7 @@ try {
 	await checklist.edit(session, checklist.snapshot().revision, { list: "project", change: { kind: "rename", id: second.id, text: "phone again" } });
 	await update.execute({ read: { ids: [second.id] } });
 	await assert.rejects(
-		() => update.execute({ list: "project", change: { kind: "rename", id: first.id, text: "stale unlock" } }),
+		async () => update.execute({ list: "project", change: { kind: "rename", id: first.id, text: "stale unlock" } }),
 		/read:true/,
 	);
 	// A partial read at this digest also allows appending top-level tasks without reloading the whole board.
@@ -98,16 +100,17 @@ try {
 	// `open` returns only unfinished rows; done rows stay out of the compact view.
 	await update.execute({ read: true });
 	await update.execute({ id: first.id, status: "done", checks: [] });
-	const openBoard = await update.execute({ read: { open: true } }) as { rows: { id: string; status: string }[]; limit: { max: number } };
+	const openBoard = await update.execute({ read: { open: true } }) as { rows: { id: string; status: string }[]; limit: { max: number; remaining: number } };
 	assert.ok(openBoard.rows.every(row => row.status !== "done"), "open read omits done tasks");
 	assert.ok(!openBoard.rows.some(row => row.id === first.id), "done task not in open view");
 	assert.equal(openBoard.limit.max, 600);
+	assert.equal(openBoard.limit.remaining,600-openBoard.rows.length);
 
 	// Batch changes apply atomically: a bad second edit saves nothing.
 	await update.execute({ read: true });
 	const before = checklist.snapshot().project.map(row => row.text);
 	await assert.rejects(
-		() => update.execute({ list: "project", changes: [
+		async () => update.execute({ list: "project", changes: [
 			{ kind: "rename", id: first.id, text: "should not stick" },
 			{ kind: "rename", id: "U999999", text: "missing" },
 		] }),
@@ -127,6 +130,20 @@ try {
 	assert.equal(done.ok, true);
 	assert.equal(checklist.snapshot().project.find(row => row.id === first.id)?.status, "done");
 
+	const page = { read: { includeDone: true, limit: 1, offset: 1 } };
+	assert.ok(Value.Check(update.parameters, page));
+	const part = await update.execute(page) as { rows: {id:string}[]; page: {hasMore:boolean} };
+	assert.deepEqual(part.rows.map(row => row.id), [checklist.snapshot().project[1].id]);
+	assert.ok(part.page.hasMore);
+	manager.appendCompaction("summary", null, 1024);
+	await assert.rejects(async () => update.execute({items:[{text:"stale child",status:"pending",parent:first.id}]}), /read:true/);
+	const added = await update.execute({ items: [{ text:"standalone", status:"active" }] }) as {added: unknown[]};
+	assert.equal(added.added.length,1);
+	const history = Array.from({length:600},(_,i)=>({id:`U${10000+i}`,group:"test",text:"retained",status:"done" as const,proof:"/proof"}));
+	const expanded = appendTasks(history,[{text:"active",status:"active"}]);
+	assert.ok(Value.Check(Project,expanded));
+	assert.deepEqual(expanded.slice(0,600),history);
+	assert.throws(()=>appendTasks(history.map(row=>({...row,status:"pending"})),[{text:"too many",status:"pending"}]),/600/);
 	session.dispose();
 	console.log("PASS tasks.update contract: partial reads, limit, open view, child ids, batch items/changes");
 } finally {

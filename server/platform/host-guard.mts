@@ -8,7 +8,9 @@
 // Judged by target (pid, port, host entry file), never by words in the line: the workspace path
 // contains "pi-mobile", which used to block every kill here, isolated test ports included.
 
-const KILL = /\b(?:kill|pkill|killall|fuser|systemctl|pm2|kill-port)\b/;
+// A read-only service query may share a shell invocation with a health probe of the host.
+const CONTROL = /\b(?:kill-port|killall|pkill|kill|fuser|systemctl|pm2|service(?=\s+pi-mobile(?:\.service)?\s+(?:stop|restart|reload)))\b/g;
+const QUERY = /^systemctl(?:[ \t]+--[\w-]+)*[ \t]+(?:is-active|is-enabled|is-failed|status|show|list-units|list-timers|list-unit-files|cat)\b|^kill\s+-0(?:\s|$)/;
 // Only numbers that read as a port count: ":4790", "tcp:4790", "-ti:4790", "4790/tcp".
 const PORTS = /(?:tcp:|-ti:|:)(\d{2,5})\b|\b(\d{2,5})\/tcp\b/g;
 
@@ -17,9 +19,20 @@ export type HostTargets = {
 	ports: number[];
 };
 
-/** True when the command names a host process, a host port or a host entry file. */
-export function targetsHost(command: string, targets: HostTargets) {
-	if (!KILL.test(command)) return false;
+/** Return only the offending program name; do not echo arguments that may contain secrets. */
+export function hostStopCommand(command: string, targets: HostTargets) {
+	for (const match of command.matchAll(CONTROL)) {
+		const tail = command.slice(match.index);
+		if (QUERY.test(tail)) continue;
+		// Keep the producer of a pipeline such as lsof | xargs kill in the same check.
+		const before = command.slice(0, match.index).split(/[;\n]|&&|\|\|/).at(-1) ?? "";
+		const segment = before + tail.split(/[;\n]|&&|\|\|/, 1)[0];
+		if (namesHost(segment, targets)) return match[0];
+	}
+}
+
+function namesHost(command: string, targets: HostTargets) {
+	if (targets.ports.some(port => new RegExp(`\\bkill-port\\s+${port}\\b`).test(command))) return true;
 	for (const match of command.matchAll(PORTS)) {
 		const port = Number(match[1] ?? match[2]);
 		if (targets.ports.includes(port)) return true;
