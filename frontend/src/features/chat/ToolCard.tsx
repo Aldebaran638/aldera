@@ -3,6 +3,7 @@ import {motionTokens} from "../../theme/motionTokens";
 import type {ChatItem,Tool} from "../../domain/chatModel";
 import {Icon} from "../../ui/common/Icon";
 import {Disclosure} from "../../ui/common/Disclosure";
+import {useCollapseSignal} from "../../ui/common/CollapseScope";
 import {ChatAppCard,appMarkers} from "./ChatAppCard";
 import {DeferredBodyStatus,deferredSize,useDeferredBody} from "./DeferredBody";
 import {rendererFor,type ToolImagePhase} from "./toolRenderers";
@@ -35,6 +36,7 @@ export function CollapsibleOutput({children}:{children:ReactNode}){
       timer.current=setTimeout(()=>{el.style.maxHeight="";},motionTokens().enter+40);
     });
   };
+  useCollapseSignal(()=>{if(open)toggle();});
   return <><div className={`tool-body${long&&!open?" long":""}`} ref={ref}><div ref={content}>{children}</div></div>
     {long&&<button className="expand-btn" type="button" aria-expanded={open} onClick={toggle}><Icon slot="ui.arrowDown" size={14}/>{open?"收起":"展开完整输出"}</button>}</>;
 }
@@ -67,6 +69,7 @@ export function ToolCard({tool,sessionFile}:{tool:Tool;sessionFile?:string}){
   const needsLoad=deferred||imagesPending;
   const {phase,load}=useDeferredBody(tool.historyId,sessionFile,needsLoad);
   const [showRaw,setShowRaw]=useState(false);
+  useCollapseSignal(()=>setShowRaw(false));
   // 工具结果里带了应用标记时，消息里出现的是一张卡片，而不是那行标记与整段路径。
   const apps=sessionFile?appMarkers(tool.output??""):[];
   const imagePhase:ToolImagePhase=deferred||!imagesPending?"ready":phase==="error"?"error":phase==="loading"?"loading":"meta";

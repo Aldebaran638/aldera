@@ -2,6 +2,7 @@
 // 收起动画根本来不及播。这里延迟 260ms 摘掉 open，期间用 grid-template-rows 把正文收上去。
 import {useEffect,useLayoutEffect,useRef,useState,type MouseEvent,type ReactNode} from "react";
 import {motionTokens} from "../../theme/motionTokens";
+import {useCollapseSignal} from "./CollapseScope";
 
 // 展开前先看正文有没有内容：工具还在跑、数据还没到的时候是 0 高，这时先停在 0fr，
 // 等内容出来再缓缓展开，避免之后内容一到就瞬间撑开。
@@ -77,6 +78,7 @@ export function Disclosure({className,summary,children,defaultOpen=false,onOpenC
     event.preventDefault();                           // 不让浏览器瞬间开合，改由状态驱动
     toggle();
   };
+  useCollapseSignal(()=>{if(open&&phase.current!=="closing")toggle();});
   return <details ref={ref} id={id} className={className} open={open} onClick={onClick} data-collapsed={collapsed?"":undefined}>
     <summary>{summary}</summary>
     <div className="disclosure-body"><div className="disclosure-inner" ref={innerRef}>{children}</div></div>

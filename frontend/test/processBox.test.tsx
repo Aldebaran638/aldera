@@ -8,7 +8,7 @@ import type {FlowNode} from "../src/domain/projectFlow";
 import {emptyChat,type Chat,type ChatItem} from "../src/domain/chatModel";
 import type {WirePart} from "../src/domain/protocol";
 
-afterEach(cleanup);
+afterEach(()=>{cleanup();localStorage.clear();});
 
 const tools=5;
 
@@ -100,16 +100,37 @@ describe("过程块：卡片展开与滚筒",()=>{
     expect(box.dataset.mode, "从整块收回应回到自动滚筒").toBe("drum");
     expect(evicted(box)).toHaveLength(drum());
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    // 焦点态（窗口里有卡片被点开）同样只在展开/收回之间走，不会关死；
-    // 卡片还开着，所以收回后停在 focus，全部合上才回 drum（另一条用例已覆盖）
+    // 焦点态（窗口里有卡片被点开）点过程块按钮：内部卡片也统一关闭，整个清单收回滚筒。
     const summary=box.querySelector(".thinking summary")!;
     fireEvent.click(summary);
     await waitFor(()=>expect(box.dataset.mode).toBe("focus"));
     fireEvent.click(toggle);
-    expect(box.dataset.mode).toBe("full");
-    fireEvent.click(toggle);
-    expect(box.dataset.mode).toBe("focus");
+    expect(box.dataset.mode).toBe("drum");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await waitFor(()=>expect((summary.closest("details") as HTMLDetailsElement).open).toBe(false));
+    fireEvent.click(toggle);
+    expect(box.dataset.mode).toBe("full");
+  });
+  test("点击过程块按钮会关闭内部所有已展开卡片并收起整个清单",async()=>{
+    const {container}=render(<MessageList chat={chatWithThinking(false)} sessionFile="/s.jsonl" holdAnchor={()=>()=>{}}/>);
+    const box=container.querySelector<HTMLElement>(".process-box")!;
+    const toggle=box.querySelector(".process-toggle")!;
+    expect(box.dataset.mode).toBe("closed");
+    fireEvent.click(toggle);
+    expect(box.dataset.mode).toBe("full");
+    const summaries=[...box.querySelectorAll(".thinking summary")];
+    fireEvent.click(summaries[0]!);
+    fireEvent.click(summaries[1]!);
+    await waitFor(()=>expect((summaries[0]!.closest("details") as HTMLDetailsElement).open).toBe(true));
+    fireEvent.click(toggle);
+    expect(box.dataset.mode).toBe("closed");
+    await waitFor(()=>{
+      expect((summaries[0]!.closest("details") as HTMLDetailsElement).open).toBe(false);
+      expect((summaries[1]!.closest("details") as HTMLDetailsElement).open).toBe(false);
+    });
+    fireEvent.click(toggle);
+    expect(box.dataset.mode).toBe("full");
+    expect((summaries[0]!.closest("details") as HTMLDetailsElement).open).toBe(false);
   });
   test("点开整块后模式切到 full 并解除所有裁剪",()=>{
     const {container}=render(<MessageList chat={chatWithThinking(false)} sessionFile="/s.jsonl" holdAnchor={()=>()=>{}}/>);

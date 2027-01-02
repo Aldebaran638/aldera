@@ -6,6 +6,7 @@ import {notify,useAuthStore,useChatStore} from "../../store/stores";
 import {buildRequestBill} from "../../domain/requestBill";
 import {motionTokens} from "../../theme/motionTokens";
 import {CollapsePanel} from "../../ui/common/Collapse";
+import {useCollapseSignal} from "../../ui/common/CollapseScope";
 import {copyToClipboard} from "../../ui/common/clipboard";
 import {Icon} from "../../ui/common/Icon";
 import {IconButton} from "../../ui/common/IconButton";
@@ -29,6 +30,7 @@ type Props = {
 export function MessageActions({text,timestamp,meta,retryFrom,detailOnly,inline,id}:Props){
   const [open,setOpen]=useState(false);
   const [mounted,setMounted]=useState(false);
+  useCollapseSignal(()=>setOpen(false));
   useEffect(()=>{
     if(open||!mounted)return;
     if(motionTokens().reduced){setMounted(false);return;}
