@@ -1,7 +1,8 @@
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import type {ChatItem,SkillUse} from "../../domain/chatModel";
 import {splitUploadNotes} from "../../domain/chatModel";
-import {requestPanel,useAuthStore,useChatStore} from "../../store/stores";
+import {notify,requestPanel,useAuthStore,useChatStore} from "../../store/stores";
+import {copyToClipboard} from "../../ui/common/clipboard";
 import {api} from "../../store/runtime";
 import {Button} from "../../ui/common/Controls";
 import {TextArea} from "../../ui/common/TextArea";
@@ -33,6 +34,11 @@ function SkillChip({skill}:{skill:SkillUse}){
     </ModalSheet>
   </>;
 }
+function clockTime(timestamp?:number){
+  if(!timestamp||!Number.isFinite(timestamp))return undefined;
+  const date=new Date(timestamp);
+  return `${String(date.getHours()).padStart(2,"0")}:${String(date.getMinutes()).padStart(2,"0")}`;
+}
 export function UserMessage({item,sessionFile,pending}:{item:Extract<ChatItem,{kind:"user"}>;sessionFile:string;pending?:boolean}){
   const data=splitUploadNotes(item.text);
   const busy=useChatStore(s=>!!s.session&&(s.session.streaming||s.session.compacting)||s.chat.streaming||s.bashRunning||s.chat.queue.steering.length+s.chat.queue.followUp.length>0);
@@ -41,9 +47,28 @@ export function UserMessage({item,sessionFile,pending}:{item:Extract<ChatItem,{k
   const [value,setValue]=useState(data.text);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState<string>();
+  const [toolsShown,setToolsShown]=useState(false);
+  const row=useRef<HTMLDivElement>(null);
   const canEdit=!!item.historyId&&!item.bodyDeferred&&!pending;
+  const time=clockTime(item.timestamp);
+  useEffect(()=>{
+    if(!toolsShown)return;
+    const hide=(event:PointerEvent)=>{if(row.current&&event.target instanceof Node&&row.current.contains(event.target))return;setToolsShown(false);};
+    document.addEventListener("pointerdown",hide);
+    return()=>document.removeEventListener("pointerdown",hide);
+  },[toolsShown]);
+  // 触屏没有 hover：点气泡才展开操作条；桌面交给 :hover，不做点击固定。
+  const toggleTools=()=>{
+    if(typeof window.matchMedia==="function"&&window.matchMedia("(hover: hover)").matches)return;
+    setToolsShown(value=>!value);
+  };
+  const copy=()=>{
+    if(!data.text.trim()){notify("没有可复制的文字");return;}
+    setToolsShown(false);
+    void copyToClipboard(data.text).then(ok=>notify(ok?"已复制":"无法访问剪贴板"));
+  };
   const canSave=canEdit&&online&&!busy&&!saving&&(!!value.trim()||data.files.length>0||item.images.length>0);
-  const start=()=>{setValue(data.text);setError(undefined);setEditing(true);};
+  const start=()=>{setToolsShown(false);setValue(data.text);setError(undefined);setEditing(true);};
   const cancel=()=>{if(saving)return;setEditing(false);setError(undefined);};
   const save=async()=>{
     if(!canSave||!item.historyId)return;
@@ -52,7 +77,9 @@ export function UserMessage({item,sessionFile,pending}:{item:Extract<ChatItem,{k
     catch(failure){setError(failure instanceof Error?failure.message:"保存失败，请重试");}
     finally{setSaving(false);}
   };
-  return <article className="msg-user" aria-label="用户消息" data-pending={pending?"true":undefined} data-editing={editing?"true":undefined}>
+  return <div className="user-row" ref={row} data-editing={editing?"true":undefined} data-tools={toolsShown?"shown":undefined}>
+    <article className="msg-user" aria-label="用户消息" data-pending={pending?"true":undefined} data-editing={editing?"true":undefined}
+      onClick={event=>{if(event.target instanceof Element&&event.target.closest("a,button,video"))return;toggleTools();}}>
     {pending&&<small className="pending-badge" role="status">消息已保存 · 尚未处理</small>}
     {!!item.skills?.length&&<div className="skill-chips">
       {item.skills.map(skill=><SkillChip key={skill.location} skill={skill}/>)}
@@ -72,10 +99,13 @@ export function UserMessage({item,sessionFile,pending}:{item:Extract<ChatItem,{k
         :data.text&&<div className="user-text">{data.text}</div>)}
     {item.images.map((image,i)=><ImageButton key={i} src={`data:${/^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(image.mimeType)?image.mimeType:"image/png"};base64,${image.data}`} alt={`附件图片 ${i+1}`}/>)}
     {!item.bodyDeferred&&data.files.map((file,i)=>isVideoFile(file)?<VideoAttachment key={i} path={`uploads/${file}`} sessionFile={sessionFile} alt={file}/>:<FileLink key={i} path={`uploads/${file}`} sessionFile={sessionFile}>{file}</FileLink>)}
+    </article>
     {canEdit&&!editing&&<div className="msg-tools user-tools">
+      {time&&<time className="user-time" dateTime={new Date(item.timestamp as number).toISOString()}>{time}</time>}
+      <IconButton type="button" className="msg-tool" aria-label="复制这条消息" title="复制" onClick={copy}><Icon slot="ui.copy" size={17}/></IconButton>
       <IconButton type="button" className="msg-tool" aria-label="编辑这条消息" title={!online?"离线时不能编辑":busy?"等当前回复结束后再编辑":"编辑"} disabled={!online||busy} onClick={start}><Icon slot="ui.themeEdit" size={17}/></IconButton>
     </div>}
-  </article>;
+  </div>;
 }
 export function ThinkingBlock({text,streaming,memory,sessionFile}:{text:string;streaming:boolean;memory:string;sessionFile:string}){
   const key=`pi-mobile:thinking:${sessionFile}:${memory}`;

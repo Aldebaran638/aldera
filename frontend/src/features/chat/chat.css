@@ -101,7 +101,15 @@
 .request-bill-foot { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); min-width: 0; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
 .request-bill-foot b { color: var(--ink-primary); font-weight: 600; overflow-wrap: anywhere; }
 .request-bill-error { margin: 0; color: var(--red); overflow-wrap: anywhere; }
-@media (hover: hover) { .msg-user:hover .msg-tools, .assistant-bubble:hover .msg-tools, .msg-tools:focus-within { opacity: 1; } }
+/* 用户消息操作条（时间/复制/编辑）：触屏默认隐藏、点气泡展开；桌面悬停出现，预留位置避免抖动 */
+.user-row .user-tools { display: none; }
+.user-row[data-tools="shown"] .user-tools { display: flex; opacity: 1; pointer-events: auto; }
+.user-row:focus-within .user-tools { opacity: 1; pointer-events: auto; }
+@media (hover: hover) {
+  .user-row .user-tools { display: flex; opacity: 0; pointer-events: none; }
+  .user-row:hover .user-tools { opacity: 1; pointer-events: auto; }
+  .msg-user:hover .msg-tools, .assistant-bubble:hover .msg-tools, .msg-tools:focus-within { opacity: 1; }
+}
 .process-box { min-width: 0; }
 .process-toggle { margin: 0; justify-content: flex-start; padding-inline: 0 var(--sp-2); min-height: 34px; font-size: .82rem; }
 /* 高度是量出来的像素值，靠过渡从"3 行"长到"全部内容"或缩到 0 */
@@ -251,9 +259,12 @@ details[data-collapsed] .disclosure-body { grid-template-rows: 0fr; opacity: 0; 
 .review-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); pointer-events: none; }
 @media (hover: hover) { .tmb-review:hover { color: var(--text); } }
 
-/* 用户消息原地编辑：气泡在编辑时放宽到正文宽度，保留下方附件与上面的技能标签 */
-.msg-user[data-editing="true"] { width: min(100%, 660px); max-width: 100%; }
-.user-tools { justify-content: flex-end; }
+/* 用户消息原地编辑：编辑按钮落在气泡外，编辑时气泡放宽到正文宽度，保留下方附件与上面的技能标签 */
+.user-row { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); min-width: 0; }
+.user-row[data-editing="true"] { width: min(100%, 660px); max-width: 100%; margin-inline-start: auto; align-items: stretch; }
+.msg-user[data-editing="true"] { width: 100%; max-width: 100%; }
+.user-tools { justify-content: flex-end; align-items: center; margin-top: 0; }
+.user-time { color: var(--muted); font-size: .72rem; font-variant-numeric: tabular-nums; }
 .msg-edit { display: grid; gap: var(--sp-2); min-width: 0; margin-top: var(--sp-1); }
 .msg-edit .text-area { min-height: 44px; max-height: 200px; field-sizing: content; background: var(--surface-1); border-radius: var(--radius-sm); }
 .msg-edit-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); }

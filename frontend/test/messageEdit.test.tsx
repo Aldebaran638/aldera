@@ -24,6 +24,44 @@ beforeEach(()=>{
 afterEach(cleanup);
 
 describe("用户消息编辑", () => {
+  test("时间在复制左边，复制在编辑左边；复制只带用户文字不带文件提示", async () => {
+    const writeText=vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText}});
+    const stamp=new Date(2026,0,2,9,5).getTime();
+    const {container}=render(<UserMessage item={item({text:"看这个\n\n📎 用户上传了文件 uploads/a.txt,请读取处理。",timestamp:stamp})} sessionFile={file}/>);
+    const tools=container.querySelector(".user-tools")!;
+    expect([...tools.children].map(node=>node.tagName)).toEqual(["TIME","BUTTON","BUTTON"]);
+    expect(tools.children[0]?.classList.contains("user-time")).toBe(true);
+    expect(tools.querySelector(".user-time")?.textContent).toBe("09:05");
+    const buttons=[...tools.querySelectorAll("button")];
+    expect(buttons.map(button=>button.getAttribute("aria-label"))).toEqual(["复制这条消息","编辑这条消息"]);
+    fireEvent.click(buttons[0]!);
+    await waitFor(()=>expect(writeText).toHaveBeenCalledWith("看这个"));
+  });
+
+  test("触屏点气泡展开/收起操作条，点别处收起；桌面悬停不靠点击固定", () => {
+    const original=window.matchMedia;
+    const {container}=render(<UserMessage item={item({timestamp:Date.now()})} sessionFile={file}/>);
+    const row=container.querySelector(".user-row")!;
+    expect(row.getAttribute("data-tools")).toBeNull();
+    fireEvent.click(container.querySelector(".msg-user")!);
+    expect(row.getAttribute("data-tools")).toBe("shown");
+    fireEvent.pointerDown(document.body);
+    expect(row.getAttribute("data-tools")).toBeNull();
+    window.matchMedia=vi.fn().mockReturnValue({matches:true,media:"(hover: hover)",addEventListener:vi.fn(),removeEventListener:vi.fn()});
+    try{
+      fireEvent.click(container.querySelector(".msg-user")!);
+      expect(row.getAttribute("data-tools")).toBeNull();
+    }finally{window.matchMedia=original;}
+  });
+
+  test("编辑按钮在气泡外面", () => {
+    const {container}=render(<UserMessage item={item()} sessionFile={file}/>);
+    const bubble=container.querySelector(".msg-user")!;
+    expect(bubble.querySelector('button[aria-label="编辑这条消息"]')).toBeNull();
+    expect(container.querySelector('.user-row > .msg-tools.user-tools button[aria-label="编辑这条消息"]')).not.toBeNull();
+  });
+
   test("点编辑原地打开输入框，保存调用接口并退出编辑", async () => {
     render(<UserMessage item={item()} sessionFile={file}/>);
     fireEvent.click(screen.getByLabelText("编辑这条消息"));
