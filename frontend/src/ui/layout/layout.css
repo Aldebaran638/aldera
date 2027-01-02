@@ -22,8 +22,6 @@
 .sidebar-collapse { margin-inline-start: auto; }
 /* 品牌按钮固定在窗口左上角：侧栏开关时它的位置与形状不变，展开后由侧栏从它右侧带出标题。 */
 .brand-toggle.icon-btn { position: fixed; top: calc(var(--safe-t) + 7px); left: calc(env(safe-area-inset-left, 0px) + 6px); width: 40px; height: 40px; padding: 0; border-radius: var(--radius-sm); color: var(--accent); z-index: var(--z-topbar); }
-.brand-toggle.icon-btn:active { transform: scale(.92); }
-@media (hover: hover) { .brand-toggle.icon-btn:hover { background: var(--surface-2); color: var(--accent); } }
 /* 有侧栏时顶栏不再重复 Aldera 字样；无侧栏（工作区）保留。 */
 .app-shell:not(.no-sidebar) .topbar > strong { display: none; }
 .sidebar-body { min-height: 0; flex: 1; }
