@@ -65,6 +65,19 @@ const systemWire = historyWireItem({ kind: "system", historyId: "h-s", timestamp
 assert.deepEqual({ kind: systemWire.kind, tone: systemWire.tone, bodyDeferred: systemWire.bodyDeferred }, { kind: "system", tone: "warn", bodyDeferred: true });
 assert.ok(!("text" in systemWire));
 
+// toolResult 图片：列表只下发 mimeType 元信息，base64 原图不随首屏/分页走；展开时单条接口才给原图。
+const imageData = "QUFB".repeat(100);
+const smallTool = { kind: "toolResult", historyId: "h-img", timestamp: stamp, toolCallId: "call-img", toolName: "read", isError: false, text: "Read image file [image/png]", images: [{ data: imageData, mimeType: "image/png" }] };
+const smallToolWire = historyWireItem(smallTool).wire;
+assert.equal(smallToolWire.text, "Read image file [image/png]", "小工具结果的文本照常随首屏");
+assert.deepEqual(smallToolWire.images, [{ mimeType: "image/png" }], "工具图片只下发元信息");
+assert.ok(!JSON.stringify(smallToolWire).includes(imageData), "工具图片 base64 不进列表");
+const bigTool = { ...smallTool, historyId: "h-img-big", text: big, details: { diff: big } };
+const bigToolWire = historyWireItem(bigTool).wire;
+assert.equal(bigToolWire.bodyDeferred, true);
+assert.deepEqual(bigToolWire.images, [{ mimeType: "image/png" }], "大工具结果骨架也保留图片元信息");
+assert.ok(!JSON.stringify(bigToolWire).includes(imageData) && !JSON.stringify(bigToolWire).includes(big.slice(0, 50)), "骨架不带原图与正文");
+
 const small = { kind: "user", historyId: "h-small", timestamp: stamp, text: "hi" };
 assert.equal(historyWireItem(small).wire, small, "小项保持原对象");
 const page = historyPage([

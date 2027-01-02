@@ -1,6 +1,6 @@
 import type { AgentEvent, Hello, HistoryItem, ServerMessage } from "./protocol";
 import {type Chat, type ChatItem, type Part, emptyChat, historyToItems, number, object, queueFrom, text, toolId} from "./chatModel";
-import {agentItem, contentParts, toolOutput} from "./agentMessages";
+import {agentItem, contentImages, contentParts, toolOutput} from "./agentMessages";
 
 type BashFrame = Extract<ServerMessage,{type:"bash_start"|"bash_chunk"|"bash_result"}>;
 export type ChatAction = {type:"snapshot";hello:Hello}|{type:"older";history:HistoryItem[]}
@@ -16,6 +16,7 @@ function incoming(chat:Chat, item:ChatItem):Chat {
     const prior=chat.items.findLast(x=>x.id===item.id && x.kind==="tool");
     if(prior?.kind==="tool")item={...item,args:item.args ?? prior.args,parentToolCallId:item.parentToolCallId ?? prior.parentToolCallId,
       animate:item.animate||prior.animate,status:item.status==="running" && prior.status!=="running" ? prior.status:item.status,
+      images:item.images?.length?item.images:prior.images,
       output:item.status==="running" && prior.status!=="running" ? prior.output:item.output,historyId:item.historyId??prior.historyId};
   }
   if(item.kind==="compaction"||item.kind==="branch"){
@@ -61,9 +62,10 @@ function toolEvent(chat:Chat,ev:AgentEvent):Chat {
   const id=toolId(ev.toolCallId), prior=chat.items.findLast(x=>x.id===id);
   const existing=prior?.kind==="tool"?prior:undefined;
   const result=ev.type==="tool_execution_end"?ev.result:ev.partialResult;
+  const images=result===undefined?[]:contentImages(object(result)?.content);
   return incoming(chat,{...existing,id,kind:"tool",toolCallId:ev.toolCallId,name:text(ev.toolName)||existing?.name||"工具",
     args:ev.args??existing?.args,parentToolCallId:text(ev.parentToolCallId)||existing?.parentToolCallId,output:result===undefined?existing?.output??"":toolOutput(result),
-    details:object(result)?.details??existing?.details,animate:true,enter:"live",status:ev.type==="tool_execution_end"?(ev.isError===true?"error":"ok"):"running"});
+    details:object(result)?.details??existing?.details,...(images.length?{images}:{}),animate:true,enter:"live",status:ev.type==="tool_execution_end"?(ev.isError===true?"error":"ok"):"running"});
 }
 function customEntry(chat:Chat,raw:unknown):Chat {
   const e=object(raw);if(!e)return chat;

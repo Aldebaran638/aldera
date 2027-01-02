@@ -4,14 +4,27 @@ const HISTORY_PAGE_ITEMS = 40;
 const HISTORY_PAGE_BYTES = 192 * 1024;
 const HISTORY_INLINE_BYTES = 24 * 1024;
 
+// 工具结果里的图片只在列表里露元信息（张数与类型），原图 base64 等用户展开该条时
+// 才经 /api/history 的单条接口拉取，避免首屏被几张截图撑爆。
+function toolImageRefs(item: Record<string, unknown>): Record<string, unknown>[] | undefined {
+	if (!Array.isArray(item.images) || !item.images.length) return undefined;
+	return item.images.map(image => ({ mimeType: (image as Record<string, unknown>)?.mimeType }));
+}
+
+export function stripToolImageData(item: Record<string, unknown>) {
+	const refs = item.kind === "toolResult" ? toolImageRefs(item) : undefined;
+	return refs ? { ...item, images: refs } : item;
+}
+
 // 大项只剥离正文，保留原 kind 与配对所需骨架；展开时再按 historyId 拉完整条目。
 export function historyWireItem(item: Record<string, unknown>) {
 	const bytes = Buffer.byteLength(JSON.stringify(item));
-	if (bytes <= HISTORY_INLINE_BYTES) return { wire: item, bytes };
+	if (bytes <= HISTORY_INLINE_BYTES) return { wire: stripToolImageData(item), bytes };
 	const base = { historyId: item.historyId, timestamp: item.timestamp, bodyDeferred: true, deferredBytes: bytes };
 	const kind = item.kind;
 	if (kind === "toolResult") {
-		return { wire: { ...base, kind, toolCallId: item.toolCallId, toolName: item.toolName, isError: item.isError }, bytes };
+		const refs = toolImageRefs(item);
+		return { wire: { ...base, kind, toolCallId: item.toolCallId, toolName: item.toolName, isError: item.isError, ...(refs ? { images: refs } : {}) }, bytes };
 	}
 	if (kind === "bash") {
 		return { wire: { ...base, kind, command: item.command, exitCode: item.exitCode, cancelled: item.cancelled, excluded: item.excluded, truncated: item.truncated }, bytes };

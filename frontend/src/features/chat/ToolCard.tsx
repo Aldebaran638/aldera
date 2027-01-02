@@ -1,12 +1,11 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {motionTokens} from "../../theme/motionTokens";
 import type {ChatItem,Tool} from "../../domain/chatModel";
-import {object,text} from "../../domain/chatModel";
-import {diffLines} from "../../domain/diff";
-import {Icon, type IconSlot} from "../../ui/common/Icon";
+import {Icon} from "../../ui/common/Icon";
 import {Disclosure} from "../../ui/common/Disclosure";
 import {ChatAppCard,appMarkers} from "./ChatAppCard";
 import {DeferredBodyStatus,deferredSize,useDeferredBody} from "./DeferredBody";
+import {rendererFor,type ToolImagePhase} from "./toolRenderers";
 
 const CLIP=240;
 export function CollapsibleOutput({children}:{children:ReactNode}){
@@ -58,29 +57,35 @@ function useMinimumCycle(ref:React.RefObject<HTMLElement|null>,active:boolean,an
 function ToolStatus({state}:{state:"running"|"ok"|"error"}){
   return <span className={`status ${state}`} data-tool-status={state} aria-label={state==="running"?"执行中":state==="ok"?"成功":"失败"}><Icon slot={state==="running"?"ui.toolRunning":state==="ok"?"ui.toolOk":"ui.toolError"} size={15}/></span>;
 }
-const labels:Record<string,string>={bash:"Bash",read:"读取",edit:"编辑",write:"写入",grep:"搜索",find:"查找",ls:"列目录"};
 export function ToolCard({tool,sessionFile}:{tool:Tool;sessionFile?:string}){
   const ref=useRef<HTMLSpanElement>(null), running=useMinimumCycle(ref,tool.status==="running",tool.animate);
   const status=running?"running":tool.status;
-  const args=object(tool.args), command=text(args?.command), description=text(args?.description);
-  const details=object(tool.details), diff=text(details?.diff);
+  const renderer=rendererFor(tool.name);
   const deferred=!!tool.bodyDeferred;
-  const {phase,load}=useDeferredBody(tool.historyId,sessionFile,deferred);
+  // 只有元信息的工具图片同属待加载：展开时拉单条原图水合，缩略图占位先不动布局。
+  const imagesPending=(tool.images??[]).some(image=>!image.data);
+  const needsLoad=deferred||imagesPending;
+  const {phase,load}=useDeferredBody(tool.historyId,sessionFile,needsLoad);
+  const [showRaw,setShowRaw]=useState(false);
   // 工具结果里带了应用标记时，消息里出现的是一张卡片，而不是那行标记与整段路径。
   const apps=sessionFile?appMarkers(tool.output??""):[];
-  const summary=command?command.replace(/\s+/g," "):description||text(args?.path)||text(args?.pattern)||text(args?.action);
-  const icon=["read","edit","write","grep","find","ls","bash"].includes(tool.name)?tool.name:"default";
+  const imagePhase:ToolImagePhase=deferred||!imagesPending?"ready":phase==="error"?"error":phase==="loading"?"loading":"meta";
   return <Disclosure className={`tool-exec ${status}${tool.parentToolCallId?" nested-tool":""}${deferred?" deferred":""}`}
-    onOpenChange={open=>{if(open&&deferred)void load();}} summary={<>
-    <span ref={ref}><Icon slot={`tool.${icon}` as IconSlot} size={16} className={running&&tool.animate?"ic tool-motion":"ic"}/></span>
-    <span className="tool-label">{labels[tool.name]??tool.name}</span><span className="tool-args">{summary}</span>
+    onOpenChange={open=>{if(open&&needsLoad)void load();}} summary={<>
+    <span ref={ref}><Icon slot={renderer.icon(tool.name)} size={16} className={running&&tool.animate?"ic tool-motion":"ic"}/></span>
+    <span className="tool-label">{renderer.label(tool.name)}</span><span className="tool-args">{renderer.summary(tool)}</span>
     {deferred&&<span className="tool-size">{deferredSize(tool.deferredBytes)}</span>}
     <ToolStatus state={status}/>
   </>}>
     {apps.map(app=><ChatAppCard key={`${app.name}-${app.hash}`} {...app} sessionFile={sessionFile!}/>)}
     {deferred
       ?<DeferredBodyStatus phase={phase} bytes={tool.deferredBytes} onRetry={()=>void load()}/>
-      :<CollapsibleOutput>{command&&<pre className="tool-cmd">{command}</pre>}{diff?<pre className="diff">{diffLines(diff).map((line,index)=><span key={index} data-diff={line.kind}>{line.text}{"\n"}</span>)}</pre>:<pre className="tool-out">{tool.output||(tool.status==="running"?"":"(无输出)")}</pre>}</CollapsibleOutput>}
+      :<>
+        <CollapsibleOutput>{showRaw
+          ?<pre className="tool-out">{JSON.stringify({name:tool.name,args:tool.args,output:tool.output,details:tool.details},null,2)}</pre>
+          :renderer.renderBody(tool,{imagePhase,onRetryImages:()=>void load()})}</CollapsibleOutput>
+        {renderer.rawToggle&&<div className="tool-raw-row"><button className="expand-btn" type="button" aria-expanded={showRaw} onClick={()=>setShowRaw(value=>!value)}>{showRaw?"收起原始":"原始 JSON"}</button></div>}
+      </>}
   </Disclosure>;
 }
 export function BashCard({item,sessionFile}:{item:Extract<ChatItem,{kind:"bash"}>;sessionFile?:string}){

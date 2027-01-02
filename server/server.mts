@@ -47,7 +47,7 @@ import { AliasStore } from "./platform/directory-aliases.mts";
 import { CONTAINER_TITLE, ContainerChat, containerFileSize, containerHistory, containerNameOf, containerPath, readContainerFile } from "./containers/container-chat.mts";
 import { ContainerTerminal, containerOwner, type ContainerOwner } from "./containers/container-terminal.mts";
 import { bindSkillFilter, disabledSkills } from "./skills/skill-session.mts";
-import { historyPage } from "./sessions/history-page.mts";
+import { historyPage, stripToolImageData } from "./sessions/history-page.mts";
 import { startCodex, startOpenCodeAutoRefresh } from "./usage/channel-quota.mts";
 
 configureModelNetwork();
@@ -701,7 +701,9 @@ function buildHistory(manager = sm) {
 					});
 				} else if (m.role === "toolResult") {
 					const text = (m.content ?? []).map((b) => (b.type === "text" ? b.text : "")).join("\n");
-					items.push({ kind: "toolResult", toolCallId: m.toolCallId, toolName: m.toolName, text, isError: m.isError, details: m.details, timestamp: ts });
+					// 读图等工具的图片块要原样保留给前端看；列表下发时由 historyWireItem 剥成元信息。
+					const images = (m.content ?? []).filter((b: any) => b.type === "image").map((b: any) => ({ data: b.data, mimeType: b.mimeType }));
+					items.push({ kind: "toolResult", toolCallId: m.toolCallId, toolName: m.toolName, text, isError: m.isError, details: m.details, ...(images.length ? { images } : {}), timestamp: ts });
 				} else if (m.role === "bashExecution") {
 					items.push({ kind: "bash", command: m.command, output: m.output, exitCode: m.exitCode, cancelled: m.cancelled, excluded: m.excludeFromContext, truncated: m.truncated, timestamp: ts });
 				} else if (m.role === "custom") {
@@ -1164,7 +1166,8 @@ async function helloPayload(clientVersion?: { count: number; tailId: string | nu
 	// 把整份 history 灌过去(那是每次启动/重连的主要流量)。省掉它。
 	const fresh = !!clientVersion && clientVersion.count === version.count && clientVersion.tailId === version.tailId
 		&& (!paged || clientVersion.format === "paged-v1");
-	const page = paged ? historyPage(history, ve?.session.sessionFile) : { history };
+	// 非分页老路也一样：工具图片只下发元信息，展开时再拉单条原图。
+	const page = paged ? historyPage(history, ve?.session.sessionFile) : { history: history.map(item => stripToolImageData(item as Record<string, unknown>)) };
 	// F3: 若当前查看的会话正在跑, 附带在途 assistant 消息的当前 blocks,
 	// 让刷新/重连的客户端重建"进行中"的 turn (thinking/部分文本), 不丢已显示内容。
 	let liveTail: unknown;

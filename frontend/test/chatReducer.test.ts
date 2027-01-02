@@ -42,6 +42,17 @@ test("prepending deduplicates pages and large tool skeleton keeps pairing then h
   expect(hydrated.items.map(x=>x.kind)).toEqual(["user","assistant","tool"]);
   expect(hydrated.items.find(x=>x.kind==="tool")).toMatchObject({id:"tool:x",toolCallId:"x",output:"contents"});
 });
+test("tool result images survive realtime events, message_end and history replay",()=>{
+  const image={type:"image",data:"QUFB",mimeType:"image/png"};
+  const imageResult={...result,content:[{type:"text",text:"Read image file [image/png]"},image]};
+  const live=[{type:"tool_execution_start",toolName:"read",toolCallId:"x",args:{path:"/tmp/a.png"}},{type:"tool_execution_end",toolName:"read",toolCallId:"x",result:{content:imageResult.content},isError:false},{type:"message_end",message:imageResult}]
+    .reduce((state,event)=>chatReducer(state,{type:"event",event}),emptyChat());
+  const liveTool=live.items.find(item=>item.kind==="tool");
+  expect(liveTool?.kind==="tool"?liveTool.images:undefined).toEqual([{mimeType:"image/png",data:"QUFB"}]);
+  const replay=chatReducer(emptyChat(),{type:"snapshot",hello:hello([{...metadata("3"),kind:"toolResult",toolCallId:"x",toolName:"read",text:"Read image file [image/png]",isError:false,images:[{mimeType:"image/png",data:"QUFB"}]}])});
+  const replayTool=replay.items.find(item=>item.kind==="tool");
+  expect(replayTool?.kind==="tool"?replayTool.images:undefined).toEqual([{mimeType:"image/png",data:"QUFB"}]);
+});
 test("large compaction skeleton uses the same summary kind without summary text until hydrate",()=>{
   const item={...metadata("9"),kind:"compaction" as const,bodyDeferred:true,deferredBytes:83000,tokensBefore:12000};
   const state=chatReducer(emptyChat(),{type:"snapshot",hello:hello([item])});

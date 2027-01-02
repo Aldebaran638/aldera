@@ -205,6 +205,22 @@ details[data-collapsed] .disclosure-body { grid-template-rows: 0fr; opacity: 0; 
 .expand-btn { display: inline-flex; align-items: center; gap: var(--sp-1); background: none; border: 0; color: var(--muted); padding: var(--sp-1); }
 .expand-btn .ic { transition: transform var(--dur-micro) var(--ease-out-soft); }
 .expand-btn[aria-expanded="true"] .ic { transform: rotate(180deg); }
+/* 工具图片缩略图：固定 96px 方框占位，加载完成只换图、不撑动布局。 */
+.tool-images { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.tool-img { width: 96px; height: 96px; flex: none; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--panel); display: grid; place-items: center; }
+.tool-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tool-img.is-waiting { color: var(--muted); font-size: .72rem; text-align: center; gap: var(--sp-1); padding: var(--sp-1); }
+.tool-img.is-waiting .expand-btn { min-height: 0; padding: 0; }
+/* question.ask 问答卡：问题在上、答案在下，答案只留选中项与补充文本。 */
+.tool-qa { display: grid; gap: var(--sp-2); padding: var(--sp-1) 0; }
+.tool-q { display: grid; gap: 2px; min-width: 0; }
+.tool-q-text { margin: 0; overflow-wrap: anywhere; }
+.tool-q-answer { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+/* tasks.* 摘要：每行一条（计数/状态/编号+文本），全量走原始 JSON。 */
+.tool-task { display: grid; gap: var(--sp-1); padding: var(--sp-1) 0; }
+.tool-task p { margin: 0; overflow-wrap: anywhere; }
+.tool-task-more { color: var(--muted); }
+.tool-raw-row { display: flex; justify-content: flex-end; }
 .diff span[data-diff="add"] { color: var(--green); background: var(--green-bg); }
 .diff span[data-diff="del"] { color: var(--red); background: var(--red-bg); }
 .diff span[data-diff="meta"] { color: var(--muted); }

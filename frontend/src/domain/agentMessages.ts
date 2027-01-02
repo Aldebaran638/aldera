@@ -14,17 +14,22 @@ export function toolOutput(result:unknown) {
   if(typeof result==="string")return result;
   return contentText(object(result)?.content);
 }
+// 工具结果里的 image 块（读图工具）原样留给前端逐张看；实时事件直接带原图数据。
+export function contentImages(value:unknown):Image[] {
+  if(!Array.isArray(value))return [];
+  return value.flatMap(part=>{
+    if(object(part)?.type!=="image")return [];
+    const image=imageSchema.safeParse(part);
+    return image.success?[image.data]:[];
+  });
+}
 export function agentItem(id:string, raw:unknown, historyId?:string):ChatItem|undefined {
   const m=object(raw);
   const timestamp=number(m?.timestamp);
   if(!m)return;
   switch(m.role){
     case "user":{
-      const images:Array<Image>=[];
-      if(Array.isArray(m.content))for(const part of m.content){
-        if(object(part)?.type!=="image")continue;
-        const image=imageSchema.safeParse(part);if(image.success)images.push(image.data);
-      }
+      const images=contentImages(m.content);
       const raw=contentText(m.content);
       const parsed=parseSkills(raw);
       return {id,timestamp,kind:"user",text:parsed.text,images,
@@ -38,7 +43,9 @@ export function agentItem(id:string, raw:unknown, historyId?:string):ChatItem|un
         ...(m.usage!==undefined&&m.usage!==null?{usage:m.usage}:{}),
         ...(stopReason?{stopReason}:{}),...(errorMessage?{errorMessage}:{})};
     }
-    case "toolResult":return typeof m.toolCallId==="string" ? {id:toolId(m.toolCallId),timestamp,kind:"tool",toolCallId:m.toolCallId,name:text(m.toolName),args:undefined,output:contentText(m.content),details:m.details,status:m.isError===true?"error":"ok",animate:false} : undefined;
+    case "toolResult":{ if(typeof m.toolCallId!=="string")return undefined;
+      const images=contentImages(m.content);
+      return {id:toolId(m.toolCallId),timestamp,kind:"tool",toolCallId:m.toolCallId,name:text(m.toolName),args:undefined,output:contentText(m.content),details:m.details,...(images.length?{images}:{}),status:m.isError===true?"error":"ok",animate:false}; }
     case "custom":return m.display===true ? {id,timestamp,kind:"custom",customType:text(m.customType),text:contentText(m.content)} : undefined;
     case "bashExecution":return {id,timestamp,kind:"bash",command:text(m.command),output:text(m.output),exitCode:number(m.exitCode),excluded:m.excludeFromContext===true,status:m.cancelled===true||!!number(m.exitCode)?"error":"ok",cancelled:m.cancelled===true,truncated:m.truncated===true};
   }

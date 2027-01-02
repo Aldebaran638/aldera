@@ -17,6 +17,9 @@ export const stateSchema = z.object({
 export type SessionState = z.infer<typeof stateSchema>;
 export const imageSchema = z.object({data:str,mimeType:str});
 export type Image = z.infer<typeof imageSchema>;
+// 工具结果图片：列表里只有 mimeType 元信息，展开时单条水合才带 data 原图。
+export const toolImageSchema = z.object({mimeType:str.optional(),data:str.optional()});
+export type ToolImage = z.infer<typeof toolImageSchema>;
 export const partSchema = z.union([
   z.object({type:z.enum(["text","thinking"]),text:str,contentIndex:num.optional()}),
   z.object({type:z.literal("toolCall"),toolCallId:str,toolName:str,args:z.unknown(),parentToolCallId:str.optional(),contentIndex:num.optional()}),
@@ -26,13 +29,13 @@ const base = {historyId:str,timestamp:str,bodyDeferred:bool.optional(),deferredB
 export const historyItemSchema = z.discriminatedUnion("kind", [
   z.object({...base,kind:z.literal("user"),text:str.optional(),images:z.array(imageSchema).optional()}),
   z.object({...base,kind:z.literal("assistant"),parts:z.array(partSchema),messageTimestamp:num.optional(),model:str.optional(),provider:str.optional(),usage:z.unknown().optional(),stopReason:str.optional(),errorMessage:str.optional()}),
-  z.object({...base,kind:z.literal("toolResult"),toolCallId:str,toolName:str,text:str.optional(),isError:bool,details:z.unknown().optional()}),
+  z.object({...base,kind:z.literal("toolResult"),toolCallId:str,toolName:str,text:str.optional(),isError:bool,details:z.unknown().optional(),images:z.array(toolImageSchema).optional()}),
   z.object({...base,kind:z.literal("bash"),command:str,output:str.optional(),exitCode:num.nullish(),cancelled:bool.optional(),excluded:bool.optional(),truncated:bool.optional()}),
   z.object({...base,kind:z.literal("compaction"),summary:str.optional(),tokensBefore:num}),
   z.object({...base,kind:z.literal("branch"),summary:str.optional(),tokensBefore:num.optional()}),
   z.object({...base,kind:z.literal("custom"),customType:str,text:str.optional()}),
   z.object({...base,kind:z.literal("system"),tone:str,text:str.optional(),label:str.optional()}),
-  z.object({...base,kind:z.literal("deferred"),itemKind:str,bytes:num,toolName:str.optional(),text:str.optional(),summary:str.optional(),tokensBefore:num.optional(),customType:str.optional(),parts:z.array(partSchema).optional(),command:str.optional(),exitCode:num.nullish(),tone:str.optional(),model:str.optional(),provider:str.optional()}),
+  z.object({...base,kind:z.literal("deferred"),itemKind:str,bytes:num,toolName:str.optional(),text:str.optional(),summary:str.optional(),tokensBefore:num.optional(),customType:str.optional(),parts:z.array(partSchema).optional(),command:str.optional(),exitCode:num.nullish(),tone:str.optional(),model:str.optional(),provider:str.optional(),images:z.array(toolImageSchema).optional()}),
 ]);
 export type HistoryItem = z.infer<typeof historyItemSchema>;
 export const queueFileSchema = z.object({name:str,mime:str.optional(),isImage:bool.optional(),isVideo:bool.optional(),path:str.optional(),size:num.optional()});

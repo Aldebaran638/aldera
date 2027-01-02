@@ -1,4 +1,4 @@
-import type { HistoryItem, Image, WirePart } from "./protocol";
+import type { HistoryItem, Image, ToolImage, WirePart } from "./protocol";
 
 export type Part = WirePart;
 // enter:"live" 只由实时路径（WS event / bash / notice）标记；snapshot、older、hydrate 造出的项不带，
@@ -7,7 +7,7 @@ interface Item {id:string; timestamp?:number; historyId?:string; enter?:"live"; 
 export type ChatItem = Item & (
   | {kind:"user";text:string;images:Image[];skills?:SkillUse[];raw?:string}
   | {kind:"assistant";parts:Part[];isStreaming:boolean;stopReason?:string;errorMessage?:string;model?:string;provider?:string;usage?:unknown}
-  | {kind:"tool";toolCallId:string;name:string;args:unknown;parentToolCallId?:string;output:string;details?:unknown;status:"running"|"ok"|"error";animate:boolean}
+  | {kind:"tool";toolCallId:string;name:string;args:unknown;parentToolCallId?:string;output:string;details?:unknown;images?:ToolImage[];status:"running"|"ok"|"error";animate:boolean}
   | {kind:"bash";command:string;output:string;exitCode?:number|null;excluded:boolean;status:"running"|"ok"|"error";cancelled?:boolean;truncated?:boolean}
   | {kind:"compaction"|"branch";summary:string;tokensBefore?:number}
   | {kind:"custom";customType:string;text:string}
@@ -107,7 +107,7 @@ function legacyDeferredItems(item:Extract<HistoryItem,{kind:"deferred"}>,base:It
   if(kind==="system")return [{...base,kind:"system",tone:item.tone??"info",text:item.text??""}];
   const common={...base,bodyDeferred:true,deferredBytes:item.bytes};
   if(kind==="assistant")return [{...common,kind:"assistant",parts:item.parts??[],isStreaming:false,model:item.model,provider:item.provider}];
-  if(kind==="toolResult")return [{...common,kind:"tool",name:item.toolName??"工具",toolCallId:"",args:undefined,output:"",status:"ok",animate:false}];
+  if(kind==="toolResult")return [{...common,kind:"tool",name:item.toolName??"工具",toolCallId:"",args:undefined,output:"",...(item.images?.length?{images:item.images}:{}),status:"ok",animate:false}];
   if(kind==="bash")return [{...common,kind:"bash",command:item.command??"",output:"",exitCode:item.exitCode,excluded:false,status:typeof item.exitCode==="number"&&item.exitCode!==0?"error":"ok"}];
   if(kind==="custom")return [{...common,kind:"custom",customType:item.customType??"custom",text:""}];
   return [{...common,kind:"system",tone:"info",text:item.text??"历史条目"}];
@@ -120,7 +120,7 @@ export function historyToItems(item:HistoryItem):ChatItem[] {
   switch(item.kind){
     case "deferred":return legacyDeferredItems(item,base);
     case "assistant":return [{...base,kind:"assistant",parts:item.parts.map((part,i)=>({...part,contentIndex:part.contentIndex ?? i})),isStreaming:false,stopReason:item.stopReason,errorMessage:item.errorMessage,model:item.model,provider:item.provider,...(item.usage!==undefined&&item.usage!==null?{usage:item.usage}:{})}];
-    case "toolResult":return [{...base,id:toolId(item.toolCallId),kind:"tool",name:item.toolName,args:undefined,toolCallId:item.toolCallId,output:item.text??"",details:item.details,status:item.isError?"error":"ok",animate:false}];
+    case "toolResult":return [{...base,id:toolId(item.toolCallId),kind:"tool",name:item.toolName,args:undefined,toolCallId:item.toolCallId,output:item.text??"",details:item.details,...(item.images?.length?{images:item.images}:{}),status:item.isError?"error":"ok",animate:false}];
     case "user":{
       const textValue=item.text??"";
       const parsed=parseSkills(textValue);
