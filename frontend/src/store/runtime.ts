@@ -1,5 +1,6 @@
 import {resumeIdeas} from "./ideas";
 import {deliver,receipt,restoreDelivery} from "./delivery";
+import {rememberInput} from "./inputHistory";
 import {emptyChat} from "../domain/chatModel";
 import type {ClientMessage, Hello, ServerMessage} from "../domain/protocol";
 import {consumeToken,parseRoute,rememberTarget,restoreRoute,routeHash,targetOf,TOKEN_KEY,type Route,type Target} from "../domain/sessionRouter";
@@ -234,7 +235,7 @@ export function promptAcknowledged(sessionFile:string|undefined,text:string){
   if((sessionFile??"")!==pendingPrompt.sessionFile||text!==pendingPrompt.text)return;
   const file=pendingPrompt.sessionFile;
   clearTimeout(pendingPrompt.timer);
-  pendingPrompt=undefined;clearDraft(file);useChatStore.setState(s=>({sent:s.sent+1}));
+  pendingPrompt=undefined;clearDraft(file);rememberInput(file,text,0);useChatStore.setState(s=>({sent:s.sent+1}));
 }
 export function promptRejected(sessionFile:string|undefined,message:string){
   if(!pendingPrompt)return;
@@ -248,6 +249,7 @@ export function submitPrompt(sessionFile:string,queue?:"steer"|"followUp"){
   // Shell commands answer through the bash stream, not a user_prompt echo.
   if(draft.bang||draft.text.trimStart().startsWith("!")){
     if(send({type:"prompt",text:draft.text,files:draft.files,bang:draft.bang,queue})){
+      rememberInput(sessionFile,draft.text,draft.bang);
       useChatStore.setState({bashRunning:true});clearDraft(sessionFile);useChatStore.setState(s=>({sent:s.sent+1}));
     }
     return;

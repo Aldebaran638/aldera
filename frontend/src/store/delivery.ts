@@ -2,10 +2,11 @@
 import {create} from "zustand";
 import type {ClientMessage,ServerMessage} from "../domain/protocol";
 import {persistDraft,persistedDraft} from "./draftPersistence";
+import {rememberInput} from "./inputHistory";
 import {clearDraft,notify,readDraft,setDraft,useChatStore,type Draft} from "./stores";
 
 type Send=(message:ClientMessage)=>boolean;
-type Pending=Draft & {messageId:string};
+type Pending=Draft & {messageId:string;origin?:"discussion"};
 type Delivery={input:Pending;state:"saving"|"sending"|"checking"|"missing"|"unknown"};
 export const useDelivery=create<Record<string,Delivery|undefined>>(()=>({}));
 const timers=new Map<string,ReturnType<typeof setTimeout>>();
@@ -52,6 +53,7 @@ export function receipt({sessionFile:file,messageId,status}:Extract<ServerMessag
     return;
   }
   if(readDraft(file).messageId===messageId)clearDraft(file);
+  if(row.input.origin!=="discussion")rememberInput(file,row.input.text,row.input.bang);
   if(useChatStore.getState().session?.sessionFile===file)useChatStore.setState(s=>({sent:s.sent+1}));
 }
 
@@ -65,7 +67,7 @@ export async function deliver(file:string,send:Send,queue?:Pending["queue"],disc
   const draft:Draft=discussion?{text:discussion,files:[],bang:0}:readDraft(file);
   // getRandomValues also works on local-network HTTP, unlike randomUUID.
   const messageId=draft.messageId??Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,"0")).join("");
-  const input={...draft,messageId,queue:draft.messageId?draft.queue:queue};
+  const input:Pending={...draft,messageId,queue:draft.messageId?draft.queue:queue,...discussion?{origin:"discussion" as const}:{}};
   useDelivery.setState({[file]:{input,state:"saving"}});
   if(!discussion)setDraft(file,input);
   if(!await persistDraft(key(file),input)){

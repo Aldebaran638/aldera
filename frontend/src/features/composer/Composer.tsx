@@ -6,6 +6,7 @@ import {motionTokens} from "../../theme/motionTokens";
 import {checkDelivery,discardDelivery,retryDelivery,useDelivery} from "../../store/delivery";
 import {send,submitPrompt,refreshSession,api} from "../../store/runtime";
 import {notify,readDraft,setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore} from "../../store/stores";
+import {useInputHistory} from "./useInputHistory";
 import {Icon} from "../../ui/common/Icon";
 import {IconButton} from "../../ui/common/IconButton";
 import {StatusBadge,StatusDot} from "../../ui/common/Status";
@@ -45,7 +46,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
   useEffect(()=>()=>clearTimeout(exitTimer.current),[]);
   const pending=useDelivery(s=>s[sessionFile]);
   const draft=useComposerStore(s=>s.drafts[sessionFile]);
-  const session=useChatStore(s=>s.session),chat=useChatStore(s=>s.chat),plan=useChatStore(s=>s.plan);
+  const session=useChatStore(s=>s.session),chat=useChatStore(s=>s.chat),plan=useChatStore(s=>s.plan),sentCount=useChatStore(s=>s.sent);
   const bangRunning=useChatStore(s=>s.bashRunning),connection=useAuthStore(s=>s.connection),terminals=useOverlayStore(s=>s.terminals);
   const composerEntries=usePluginEntries("composer");
   const input=useRef<HTMLTextAreaElement>(null),root=useRef<HTMLElement>(null),imagePicker=useRef<HTMLInputElement>(null),videoPicker=useRef<HTMLInputElement>(null),filePicker=useRef<HTMLInputElement>(null);
@@ -54,6 +55,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
   const permission=session?.permissionMode??"ask", effort=clampLevel(session?.thinkingLevel??"off",session?.model);
   const available=connection==="online";
   const update=(next:Parameters<typeof setDraft>[1])=>setDraft(sessionFile,next);
+  const history=useInputHistory({sessionFile,text:draft?.text??"",bang:draft?.bang??0,sent:sentCount,textarea:input,update});
   // @ opens the Skill panel; the list comes from this session's own catalog, nothing new on the wire.
   const [at,setAt]=useState<{start:number;query:string}>(),[atActive,setAtActive]=useState(0),[choices,setChoices]=useState<SkillChoice[]>([]);
   const loadedSkills=useRef(false);
@@ -177,7 +179,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
     const timer=setTimeout(()=>{setDeliveryMounted(false);setDeliveryClosing(false);},motionTokens().exit);
     return()=>clearTimeout(timer);
   },[deliveryShown,deliveryMounted]);
-  const sendOrStop=()=>{if(busy)send({type:bangRunning?"bash_abort":"abort"});else submitPrompt(sessionFile);};
+  const sendOrStop=()=>{if(busy)send({type:bangRunning?"bash_abort":"abort"});else{history.reset();submitPrompt(sessionFile);}};
   if(!draft)return null;
   return <footer className={`composer mode-${draft.bang}`} ref={root}>
     <div className="composer-inner read-width">
@@ -222,6 +224,8 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
                 return;
               }
             }
+            // @ 面板关闭时，上下键先交给终端式输入历史；历史没消费才继续走普通按键。
+            if(history.onKeyDown(event))return;
             // 光标在最前面时按 ! 直接切指令模式（0→1→2→0），字符本身不插入
             if(event.key==="!"&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&input.current?.selectionStart===0&&input.current.selectionEnd===0){
               event.preventDefault();update({bang:draft.bang===0?1:draft.bang===1?2:0});return;
@@ -232,6 +236,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
             event.preventDefault();
             if(!available||!ready||session?.compacting)return;
             // 生成中：排队发送绑到 followUp，插入当前回合绑到 steer；空闲时两者都是普通发送
+            history.reset();
             if(busy)submitPrompt(sessionFile,send==="steerSend"?"steer":"followUp");
             else submitPrompt(sessionFile);
           }}/>
