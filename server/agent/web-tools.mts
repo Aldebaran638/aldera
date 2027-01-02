@@ -1,24 +1,27 @@
 // Mobile web tools: expose only public results, not routing, billing or key metadata.
-import {Type} from 'typebox';
-import type {ExtensionAPI,ExtensionContext} from './pi.mts';
-import { loadReadingSettings } from './web-reading.mts';
+import {Type, type TSchema} from 'typebox';
+import {Value} from 'typebox/value';
+import type {ExtensionContext} from './pi.mts';
+import { rankSources } from "./web-sources.mts";
+import { loadReadingSettings, type readingSettings } from './web-reading.mts';
 
-const page={url:Type.String({minLength:1,maxLength:4096}),prompt:Type.Optional(Type.String({maxLength:4000}))};
+
 const result=(text:string)=>({content:[{type:'text' as const,text}],details:{}});
 
 
 type RequestFailure={ok:false;status:number;code:string;message:string;retryable:boolean;retryAfterSeconds?:number};
-type RequestResult={ok:true;data:unknown}|RequestFailure;
+export type RequestResult={ok:true;data:unknown}|RequestFailure;
 
 // Gateway responses are external wire input; validate before exposing any fields.
 function isRecord(value:unknown):value is Record<string,unknown>{
  return typeof value==='object'&&value!==null&&!Array.isArray(value);
 }
-function failureFromResponse(parsed:unknown,status:number):RequestFailure{
+export function failureFromResponse(parsed:unknown,status:number):RequestFailure{
  const record=isRecord(parsed)?parsed:{};
- const code=typeof record.code==='string'&&record.code?record.code
+ const code=typeof record.code==='string'&&/^[a-z_]{1,40}$/.test(record.code)?record.code
   :status===400?'invalid_request':status===429?'rate_limited':status===504?'timeout':status>=500?'service_unavailable':'http_error';
- const message=typeof record.error==='string'&&record.error?record.error:status===503?'搜索网关暂时不可用':`网关返回 HTTP ${status}`;
+ const messages:Record<string,string>={rate_limited:'服务限流',blocked_url:'仅限符合安全策略的公开网址',empty_content:'没有有效正文，可用已授权的 browser.open、browser.read 读取动态页',timeout:'请求超时',network:'网络连接失败',free_budget:'没有已确认的免费额度，请启用 SearXNG 或检查免费套餐',not_found:'网页不存在',invalid_query:'搜索词无效',not_configured:'尚未配置免费来源'};
+ const message=record.networkReason==='tls_error'?'HTTPS 证书校验失败':record.networkReason==='dns_error'?'域名解析失败':(Object.hasOwn(messages,code)?messages[code]:'联网服务请求失败');
  const retryable=typeof record.retryable==='boolean'?record.retryable:status===429||status===504||status>=500;
  const retryAfterSeconds=typeof record.retryAfterSeconds==='number'&&Number.isFinite(record.retryAfterSeconds)
   ?Math.max(0,Math.ceil(record.retryAfterSeconds)):undefined;
@@ -129,27 +132,45 @@ function keywordFocus(markdown:string,keywords:string[]):{body:string;hits:numbe
  return {body,hits:hits.length};
 }
 
-function capFullText(text:string,maxTokens:number|undefined,label='原文'):{text:string;truncatedReason?:string}{
- if(maxTokens===undefined)return {text};
+function capFullText(source:string,maxTokens:number|undefined,offset:number,label='原文'):{text:string;truncatedReason?:string}{
+ const text=source.slice(offset);
+ maxTokens??=1200;
  const capped=truncateToTokens(text,maxTokens);
  if(!capped.truncated)return {text};
- return {text:capped.text,truncatedReason:`达到 maxTokens=${maxTokens} 上限（${label}约 ${capped.before} tokens）`};
+ return {text:capped.text,truncatedReason:`达到 maxTokens=${maxTokens} 上限（${label}约 ${capped.before} tokens），续读 offset=${offset+capped.text.length}`};
 }
 
-export function registerWebTools(register:(tool:Parameters<ExtensionAPI["registerTool"]>[0])=>void, request:Requester){
+export interface WebTool {
+ name:string;
+ label:string;
+ description:string;
+ parameters:TSchema;
+ execute(id:string,input:unknown,signal:AbortSignal|undefined,update:unknown,ctx:Pick<ExtensionContext,'modelRegistry'>):Promise<ReturnType<typeof result>>;
+}
+
+type RenderedRead = (url:string,keyword:string[],maxTokens:number|undefined,signal?:AbortSignal)=>Promise<string>;
+
+export function registerWebTools(register:(tool:WebTool)=>void, request:Requester, render?:RenderedRead){
+ const searchSchema=Type.Object({query:Type.String({minLength:1,maxLength:1000})},{additionalProperties:false});
  register({name:'web_search',label:'搜索网页',description:'Search the public web by keywords. Returns titles, URLs and snippets.',
-  parameters:Type.Object({query:Type.String({minLength:1,maxLength:1000})},{additionalProperties:false}),
-  async execute(_id,{query},signal){
+  parameters:searchSchema,
+  async execute(_id,input,signal){
+   if(!Value.Check(searchSchema,input))return result('搜索词无效');
+   const {query}=input;
    try{
     const response=await request('search',{query},signal);
     if(!response.ok)return result(`搜索失败：${errorText(response)}`);
     if(!isRecord(response.data)||!Array.isArray(response.data.results))return result('搜索失败：网关返回内容格式异常（HTTP 200，code=invalid_response，retryable=否）');
     const rows:string[]=[];
-    for(const item of response.data.results){
+    let bytes=0;
+    for(const item of rankSources(query,response.data.results)){
      if(!isRecord(item)||typeof item.url!=='string'||!/^https?:\/\//.test(item.url))continue;
-     const title=typeof item.title==='string'?item.title:'';
-     const snippet=typeof item.snippet==='string'?item.snippet:'';
-     rows.push(`${title}\n${item.url}\n${snippet}`);
+     const title=typeof item.title==='string'?item.title.replace(/\s+/g,' ').slice(0,180):'';
+     const snippet=typeof item.snippet==='string'?item.snippet.replace(/\s+/g,' ').slice(0,400):'';
+     const row=`${title}\n${item.url}\n${snippet}`;
+     bytes+=Buffer.byteLength(row)+2;
+     if(rows.length && bytes>7500)break;
+     rows.push(row);
     }
     return result(rows.join('\n\n')||'未找到结果');
    }catch(error){signal?.throwIfAborted();return result(`搜索失败：${errorText({ok:false,status:0,code:'client_error',message:error instanceof Error&&error.message?error.message:'请求处理异常',retryable:false})}`);}
@@ -157,13 +178,17 @@ export function registerWebTools(register:(tool:Parameters<ExtensionAPI["registe
  const mode=Type.Optional(Type.Union([Type.Literal('full'),Type.Literal('keyword'),Type.Literal('extract')]));
  const keywords=Type.Optional(Type.Union([Type.String({minLength:1,maxLength:200}),Type.Array(Type.String({minLength:1,maxLength:100}),{minItems:1,maxItems:10})]));
  const maxTokens=Type.Optional(Type.Integer({minimum:1,maximum:200000}));
- const page={url:Type.String({minLength:1,maxLength:4096}),prompt:Type.Optional(Type.String({maxLength:4000})),mode,keywords,maxTokens};
- register({name:'web_fetch',label:'读取网页',description:'Read public web pages. Provide url or pages (up to 10), not both. Each page uses mode full (default, cleaned text, no AI), keyword (keywords matched paragraphs, no AI), or extract (explicit AI extraction/summary; optional prompt). maxTokens caps each page output and reports truncation. Never include credentials or private links.',
-  parameters:Type.Object({url:Type.Optional(page.url),prompt:page.prompt,pages:Type.Optional(Type.Array(Type.Object(page,{additionalProperties:false}),{minItems:1,maxItems:10})),mode,keywords,maxTokens},{additionalProperties:false}),
+ const offset=Type.Optional(Type.Integer({minimum:0,maximum:4000000}));
+ const page={url:Type.String({minLength:1,maxLength:4096}),prompt:Type.Optional(Type.String({maxLength:4000})),mode,keywords,maxTokens,offset};
+ const fetchSchema=Type.Object({browserFallback:Type.Optional(Type.Boolean()),url:Type.Optional(page.url),prompt:page.prompt,pages:Type.Optional(Type.Array(Type.Object(page,{additionalProperties:false}),{minItems:1,maxItems:10})),mode,keywords,maxTokens,offset},{additionalProperties:false});
+ register({name:'web_fetch',label:'读取网页',description:'Read public web pages. Provide url or pages (up to 10), not both. Each page uses mode full (default, cleaned text, no AI), keyword (keywords matched paragraphs, no AI), or extract (explicit AI extraction/summary; optional prompt). Use the next offset with identical mode and keywords to continue. maxTokens caps each page. For a single public page set browserFallback=true to open a browser tab and read rendered text on incomplete content or network failure, only with separate browser permissions. Never include credentials or private links.',
+  parameters:fetchSchema,
   async execute(_id,input,signal,_update,ctx){
+   if(!Value.Check(fetchSchema,input))return result('网页读取参数无效');
    if(input.pages && (input.url!==undefined||input.prompt!==undefined) || !input.pages&&!input.url)return result('请提供 url 或 pages，批量问题写在每一项内');
-   const settings=await loadReadingSettings();
-   const pages=input.pages??[{url:input.url!,prompt:input.prompt}];
+   if(input.browserFallback && (input.pages || input.mode==='extract' || input.offset))return result('浏览器补读只适用于单页首次非 AI 阅读');
+   let settings:Awaited<ReturnType<typeof loadReadingSettings>>|undefined;
+   const pages=input.pages??[{url:input.url!,prompt:input.prompt,mode:input.mode,keywords:input.keywords,maxTokens:input.maxTokens,offset:input.offset}];
    const output:string[]=[];
    for(let index=0;index<pages.length;index++){
     const page=pages[index]!;
@@ -172,7 +197,12 @@ export function registerWebTools(register:(tool:Parameters<ExtensionAPI["registe
     const requested=page.mode??input.mode??'full';
     const keywordList=keywordValues(page.keywords??input.keywords);
     const pageMaxTokens=page.maxTokens??input.maxTokens;
+    const start=page.offset??input.offset??0;
     const heading=pages.length>1?`[网页 ${index+1}/${pages.length}] ${url}`:`URL：${url}`;
+    if(start && requested==='extract'){
+     output.push(`${heading}\n状态：失败\n原因：仅 full 或 keyword 支持续读`);
+     continue;
+    }
     if(requested==='keyword' && !keywordList.length){
      output.push(`${heading}\n状态：失败\n原因：keyword 模式需要提供 keywords`);
      continue;
@@ -181,6 +211,11 @@ export function registerWebTools(register:(tool:Parameters<ExtensionAPI["registe
     try{
      const response=await request('fetch',{url},signal);
      if(!response.ok){
+      if(render && input.browserFallback && ['empty_content','timeout','network'].includes(response.code)){
+       const rendered=await render(url,keywordList,pageMaxTokens,signal);
+       output.push(`${heading}\n直连：${errorText(response)}\n${rendered}`);
+       continue;
+      }
       output.push(`${heading}\n状态：失败\n原因：网页读取失败：${errorText(response)}`);
       continue;
      }
@@ -189,7 +224,9 @@ export function registerWebTools(register:(tool:Parameters<ExtensionAPI["registe
       continue;
      }
      const markdown=response.data.markdown;
-     const autoExtract=page.mode===undefined && input.mode===undefined && !prompt?.trim() && settings.enabled && settings.auto && markdown.length>=settings.threshold;
+     const allowAuto=!input.browserFallback && start===0 && page.mode===undefined && input.mode===undefined && !prompt?.trim();
+     if(allowAuto || requested==='extract')settings??=await loadReadingSettings();
+     const autoExtract=allowAuto && settings?.enabled && settings.auto && markdown.length>=settings.threshold;
      const modeRequested=autoExtract?'extract':requested;
      let actualMode:'full'|'keyword'|'extract'=modeRequested;
      let extraction:ReadingExtraction;
@@ -199,15 +236,19 @@ export function registerWebTools(register:(tool:Parameters<ExtensionAPI["registe
      if(modeRequested==='keyword'){
       const focus=keywordFocus(markdown,keywordList);
       extraction={state:'not_requested',reason:'keyword 模式不调用 AI'};
+      if(!focus.hits && render && input.browserFallback){
+       output.push(`${heading}\n直连：未找到匹配段落\n${await render(url,keywordList,pageMaxTokens,signal)}`);
+       continue;
+      }
       if(!focus.hits){
        body='未找到匹配关键词的页面内容。';
        extraLine=`匹配：未找到（关键词：${keywordList.join('、')}）`;
       }else{
-       const capped=capFullText(focus.body,pageMaxTokens,'命中段落');
+       const capped=capFullText(focus.body,pageMaxTokens,start,'命中段落');
        body=capped.text;truncatedReason=capped.truncatedReason;
        extraLine=`匹配：${focus.hits} 段（含相邻上下文；关键词：${keywordList.join('、')}）`;
       }
-     }else if(modeRequested==='extract'){
+     }else if(modeRequested==='extract' && settings){
       const reading=await readDocument(markdown,prompt,settings,ctx.modelRegistry,pageMaxTokens,signal);
       extraction=reading.extraction;
       truncatedReason=reading.truncatedReason;
@@ -215,13 +256,13 @@ export function registerWebTools(register:(tool:Parameters<ExtensionAPI["registe
        actualMode='extract';body=reading.text;
       }else{
        actualMode='full';
-       const capped=capFullText(reading.text,pageMaxTokens);
+       const capped=capFullText(reading.text,pageMaxTokens,start);
        body=capped.text;
        truncatedReason=truncatedReason??capped.truncatedReason;
       }
      }else{
       extraction={state:'not_requested',reason:prompt?.trim()?'full 模式不调用 AI，prompt 需配合 mode=extract':'full 模式不调用 AI'};
-      const capped=capFullText(markdown,pageMaxTokens);
+      const capped=capFullText(markdown,pageMaxTokens,start);
       body=capped.text;truncatedReason=capped.truncatedReason;
      }
      const lines=[heading,'状态：成功',`模式：${actualMode}${actualMode!==modeRequested?`（请求 ${modeRequested}）`:''}`,extractionLine(extraction)];

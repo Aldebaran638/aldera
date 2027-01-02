@@ -75,7 +75,7 @@ export class PluginStore {
 			fs.rmdirSync(data);
 			fs.renameSync(legacy, data);
 		}
-		return { manifest, data, versionDir, sha256: pin.sha256, files, previous: pin.previous?.version };
+		return { manifest, data, versionDir, source: pin.source, sha256: pin.sha256, files, previous: pin.previous?.version };
 	}
 
 	/** Read the prior artifact from this installation only, never from a client path. */
@@ -105,7 +105,7 @@ export class PluginStore {
 			writeVersion(versionDir, files, bytes);
 			const data = path.join(stage, "data");
 			if (manifest.service.mode === "managed") copyData(old.data, data);
-			await probe({ manifest, data, versionDir, files, sha256: pin.sha256, previous: current.version });
+			await probe({ manifest, data, versionDir, source: pin.source, files, sha256: pin.sha256, previous: current.version });
 			if (this.location(pin.id).pin.sha256 !== expected) throw new Error("Plugin release changed");
 			verifyPluginPackage(pin.source, bytes, pin, others());
 			const dest = path.join(base, "versions", pin.version);

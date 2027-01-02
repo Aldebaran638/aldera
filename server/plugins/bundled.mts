@@ -60,11 +60,26 @@ function browserSpec(home: string, workspace: string): Spec {
 	};
 }
 
+function searxngSpec(home: string, workspace: string): Spec {
+	const dir = pi(home, "searxng");
+	return {
+		endpoint: { transport: "http", origin: "http://127.0.0.1:4793" },
+		credential: () => loadOrCreateToken(path.join(dir, "token"), "hex"),
+		launch: () => {
+			if (!fs.existsSync(path.join(dir, "instances.json"))) throw new Error("请先由主机管理员部署 SearXNG 或连接已有适配服务");
+			const cwd = path.join(workspace, "apps/search-gateway/searxng");
+			return { program: process.execPath, args: [path.join(cwd, "gateway.mjs")], cwd, env: { HOME: home } };
+		},
+		logFile: path.join(dir, "bundled-gateway.log"),
+	};
+}
+
 function searchSpec(home: string, workspace: string): Spec {
 	const configFile = path.join(home, ".config", "search-gateway", "config.json");
 	return {
 		endpoint: { transport: "http", origin: "http://127.0.0.1:4785" },
 		credential: () => {
+			if (!fs.existsSync(configFile)) return undefined;
 			try {
 				const raw = JSON.parse(fs.readFileSync(configFile, "utf8")) as Record<string, unknown>;
 				const token = typeof raw.token === "string" ? raw.token : "";
@@ -75,7 +90,7 @@ function searchSpec(home: string, workspace: string): Spec {
 		launch: () => {
 			const file = path.join(workspace, "apps/search-gateway/src/server.ts");
 			return { program: process.execPath, args: ["--disable-warning=ExperimentalWarning", file],
-				cwd: path.join(workspace, "apps/search-gateway"), env: { SEARCH_GATEWAY_PORT: "4785" } };
+				cwd: path.join(workspace, "apps/search-gateway"), env: { HOME: home, SEARCH_GATEWAY_HOST: "127.0.0.1", SEARCH_GATEWAY_PORT: "4785" } };
 		},
 		logFile: path.join(home, ".config", "search-gateway", "bundled-gateway.log"),
 	};
@@ -142,7 +157,7 @@ function containersSpec(home: string, workspace: string): Spec {
 }
 
 const specs: Record<string, (home: string, workspace: string) => Spec> = {
-	browser: browserSpec, search: searchSpec, cockpit: cockpitSpec, terminal: terminalSpec, containers: containersSpec,
+	browser: browserSpec, search: searchSpec, searxng: searxngSpec, cockpit: cockpitSpec, terminal: terminalSpec, containers: containersSpec,
 };
 
 /** Whether this host knows how to start the plugin's local gateway itself. Remote-only plugins keep the manual form. */

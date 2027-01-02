@@ -155,10 +155,12 @@ export class PluginAccess {
 		const { plugin, tool } = declaration;
 		return this.authorize(session, declaration, current, async (channel, input, signal) => {
 			if (plugin === "terminal") throw new Error("Terminal requires a session link");
-			const wireTool = plugin === "browser" ? `browser.${tool}` : tool;
+			const wireTool = plugin === "browser" ? `browser.${tool}` : plugin === "search" ? `free-${tool}` : tool;
 			const payload = JSON.stringify({ tool: wireTool, input, sessionId, node, actor });
 			try {
-				return plugin === "browser" ? await channel.invokeBrowser(payload, signal) : await channel.invoke(payload, signal);
+				if (plugin === "browser") return await channel.invokeBrowser(payload, signal);
+				if (plugin === "searxng" || plugin === "search") return await channel.invokeWeb(payload, signal);
+				return await channel.invoke(payload, signal);
 			} catch {
 				throw new Error("Plugin outcome unknown; not replayed");
 			}

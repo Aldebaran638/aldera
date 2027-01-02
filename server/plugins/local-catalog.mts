@@ -18,6 +18,7 @@ export type LocalPackage = { manifest: PluginManifest; source: string; bytes: Ui
 const expected = new Map<string, { id: string; dir: string }>([
 	["browser", { id: "browser", dir: "apps/browser-gateway/aldera" }],
 	["search", { id: "search", dir: "apps/search-gateway/aldera" }],
+	["searxng", { id: "searxng", dir: "apps/search-gateway/searxng/aldera" }],
 	["terminal", { id: "terminal", dir: "apps/terminal-gateway/aldera" }],
 	["cockpit", { id: "cockpit", dir: "apps/cockpit-gateway/aldera" }],
 	["containers", { id: "containers", dir: "apps/container-gateway/aldera" }],

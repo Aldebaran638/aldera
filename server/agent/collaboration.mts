@@ -64,7 +64,7 @@ import { writeSkillAction } from "../skills/skill-write-api.mts";
 import { writeChatApp, writeTaskApp } from "../tasks/task-app.mts";
 import { isToolFeedbackEnabled, submitToolFeedback, TOOL_FEEDBACK_KINDS } from "../feedback/feedback-api.mts";
 import type { Handoff } from "../sessions/handoff.mts";
-import { feedbackNotice, lastNoticeState, planNotice, type RuntimeNotice } from "./runtime-notice.mts";
+import { feedbackNotice, lastNoticeState, planNotice, type NoticeMessage, type RuntimeNotice } from "./runtime-notice.mts";
 import { mobileQuestionAction } from "./question-action.mts";
 import { browserHost } from "../browser/browser-service.mts";
 import { browserActions } from "../browser/browser-tools.mts";
@@ -528,7 +528,7 @@ export class MobileCollaboration {
 			this.approvals = task.catch(() => undefined);
 			return task;
 		};
-		const extensions = pluginActions(session, {
+		const { actions: extensions, refresh } = pluginActions(session, {
 			principal: this.agentDir, access: this.pluginAccess, terminals: new Map(terminalActions),
 			current: () => this.session === session && !this.leaving && !handoff.frozen && !handoff.owns(session),
 			planning: () => this.collaboration.active,
@@ -566,7 +566,8 @@ export class MobileCollaboration {
 		// and is enforced at execution time so the tool table never changes mid-session.
 		actions.set("feedback.submit", feedbackSubmitAction(session));
 		for (const [name, extension] of extensions) actions.set(name, extension);
-		const hooks = {
+		const updateTools = (messages: readonly NoticeMessage[]) => refresh(actions, messages);
+		const hooks: NonNullable<Parameters<AgentSession["setInteractiveHooks"]>[0]> = {
 			// The intro line comes from the prompt layers; an edit applies when the session is next opened.
 			tool: createToolUse(actions, promptText("tool-use-intro", promptTexts(projectRoot)) || undefined),
 			approve: (tool, input, signal) => {
@@ -581,7 +582,7 @@ export class MobileCollaboration {
 				}
 				return queueApproval(tool, input, signal);
 			},
-			takeNotice: () => this.composeNotice(session),
+			takeNotice: () => this.composeNotice(session, updateTools),
 			// Resolved per request: an edit in the prompt manager applies to the next turn, no restart.
 			// Plan mode never rewrites this prefix; it adds a tail notice and blocks writes at runtime.
 			getPrompt: () => this.checklist.prompt(promptTexts(projectRoot)),
@@ -1311,10 +1312,10 @@ export class MobileCollaboration {
 		});
 	}
 
-	/** One notice per request: terminal/question results, changed task state, plan mode and feedback switch. */
-	private composeNotice(session: AgentSession) {
+	/** Merge all runtime changes into one append-only notice immediately before each request. */
+	private composeNotice(session: AgentSession, refresh: (messages: readonly NoticeMessage[]) => RuntimeNotice | undefined) {
 		const base = this.takeNotice(session);
-		const projected = session.sessionManager.buildSessionProjection().messages as { role?: string; content?: unknown }[];
+		const projected = session.sessionManager.buildSessionProjection().messages as NoticeMessage[];
 		const texts = promptTexts(this.projectRoot || session.sessionManager.getCwd());
 		// Plan mode never showed the task board; keep that scope and only restore it after plan mode ends.
 		const taskContext = this.collaboration.active ? undefined : this.checklist.taskContextNotice(session, texts);
@@ -1330,7 +1331,7 @@ export class MobileCollaboration {
 			lastNoticeState(projected, "tool_feedback", "enabled"),
 			texts.disabled.includes("tool-feedback") ? null : promptText("tool-feedback", texts),
 		);
-		const extra: RuntimeNotice[] = [taskContext, plan, feedback].filter((item): item is RuntimeNotice => !!item);
+		const extra: RuntimeNotice[] = [taskContext, plan, feedback, refresh(projected)].filter((item): item is RuntimeNotice => !!item);
 		if (!base && extra.length === 0) return undefined;
 		const content = [base?.content, ...extra.map(item => item.content)].filter(Boolean).join("\n\n");
 		return {

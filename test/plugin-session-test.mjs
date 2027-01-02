@@ -17,14 +17,20 @@ test("real Mobile sessions: frozen provider prefix, approvals, plan gate, revoke
 	process.env.PI_CODING_AGENT_DIR = root;
 	const { access, runtime, calls } = await setup(t);
 	const requests = [];
+	const history = [];
+	const oldCall = { action: "plugin.clock.set", input: { args: { value: 42 } } };
 	const server = http.createServer(async (req, res) => {
 		let raw = "";
 		for await (const chunk of req) raw += chunk;
 		const { messages, tools } = JSON.parse(raw);
+		history.push(messages);
 		requests.push({ system: messages[0], tools });
 		res.writeHead(200, { "Content-Type": "text/event-stream" });
 		const chunk = { id: "r", object: "chat.completion.chunk", created: 1, model: "probe" };
-		for (const choice of [{ delta: { role: "assistant", content: "ok" }, finish_reason: null }, { delta: {}, finish_reason: "stop" }]) {
+		const invoke = requests.length === 2;
+		const delta = invoke ? { role: "assistant", tool_calls: [{ index: 0, id: "new_tool", type: "function",
+			function: { name: "tool_use", arguments: JSON.stringify(oldCall) } }] } : { role: "assistant", content: "ok" };
+		for (const choice of [{ delta, finish_reason: null }, { delta: {}, finish_reason: invoke ? "tool_calls" : "stop" }]) {
 			res.write(`data: ${JSON.stringify({ ...chunk, choices: [{ index: 0, ...choice }] })}\n\n`);
 		}
 		res.end("data: [DONE]\n\n");
@@ -54,8 +60,26 @@ test("real Mobile sessions: frozen provider prefix, approvals, plan gate, revoke
 	await old.session.prompt("before");
 	assert.doesNotMatch(old.hooks.tool.description, /plugin\.clock/);
 	const generation = access.grant({ kind: "new-sessions", actor: "ai", principal: root, workspace: root, node: "host" }, "clock", "set", ["data:write"]);
+	old.mobile.setPermissionMode("allow");
 	await old.session.prompt("after");
 	assert.deepEqual(requests[0], requests[1]);
+	assert.deepEqual(history[1].slice(0, history[0].length), history[0]);
+	assert.match(JSON.stringify(history[1].at(-1)), /\+ plugin\.clock\.set: Set clock/);
+	assert.equal(calls.length, 1);
+	assert.match(JSON.stringify(history[2].at(-1)), /fixture-result/);
+	const reopened = await open(old.session.sessionFile);
+	await reopened.session.prompt("again");
+	for (const i of [2, 3]) {
+		assert.deepEqual(requests[i], requests[0]);
+		assert.deepEqual(history[i].slice(0, history[i - 1].length), history[i - 1]);
+		assert.equal(JSON.stringify(history[i]).split("+ plugin.clock.set:").length, 2);
+	}
+	assert.equal((await reopened.hooks.tool.execute("direct-again", oldCall)).details, "fixture-result");
+	reopened.session.sessionManager.appendCompaction("summary", null, 1024);
+	await reopened.session.prompt("after compaction");
+	assert.deepEqual(requests[4], requests[0]);
+	assert.equal(JSON.stringify(history[4]).split("+ plugin.clock.set:").length, 2);
+	assert.match(JSON.stringify(history[4].at(-1)), /\+ plugin\.clock\.set: Set clock/);
 	const fresh = await open();
 	const { session, mobile, hooks } = fresh;
 	assert.match(hooks.tool.description, /plugin\.clock\.set/);
@@ -86,11 +110,12 @@ test("real Mobile sessions: frozen provider prefix, approvals, plan gate, revoke
 	assert.equal(mobile.ui.pendingCount, 0);
 	await runtime.disable("clock");
 	await assert.rejects(run(), /revoked/);
-	assert.equal(calls.length, 1);
+	assert.equal(calls.length, 3);
 	await session.prompt("revoked");
-	assert.equal(requests.length, 4);
-	assert.deepEqual(requests[2], requests[3]);
-	assert.ok(requests[2].tools.some(tool => tool.function.description.includes("plugin.clock.set")));
+	assert.equal(requests.length, 7);
+	assert.deepEqual(requests[5], requests[6]);
+	assert.match(JSON.stringify(history[6].at(-1)), /- plugin\.clock\.set/);
+	assert.ok(requests[5].tools.some(tool => tool.function.description.includes("plugin.clock.set")));
 	// Chat and ordinary approval still work after the plugin has been stopped.
 	mobile.setPermissionMode("ask");
 	dialog = Promise.withResolvers();
@@ -102,5 +127,5 @@ test("real Mobile sessions: frozen provider prefix, approvals, plan gate, revoke
 	assert.equal(restored.hooks.tool.description, hooks.tool.description);
 	await assert.rejects(restored.hooks.tool.execute("stale", call), /revoked/);
 	assert.doesNotMatch((await open()).hooks.tool.description, /plugin\.clock/);
-	console.log("PASS serialized system + tools unchanged across grant and revoke; restored declaration denied; service calls=1");
+	console.log("PASS old chat invoked new tool; system, tools and history prefix unchanged; no duplicate after continuation or reopen; revoked tool denied");
 });

@@ -43,7 +43,7 @@ export class PluginChannel {
 	}
 
 	async health() {
-		await this.#request(this.#service.health);
+		return this.#request(this.#service.health);
 	}
 
 	activity() {
@@ -53,6 +53,12 @@ export class PluginChannel {
 	async invoke(payload: string, signal?: AbortSignal) {
 		if (Buffer.byteLength(payload) > limit) throw new Error("Plugin request too large");
 		return this.#request("/invoke", payload, signal);
+	}
+
+	// Public documents can exceed the 256 KiB generic tool envelope before keyword selection.
+	async invokeWeb(payload: string, signal: AbortSignal) {
+		if (Buffer.byteLength(payload) > limit) throw new Error("Plugin request too large");
+		return this.#request("/invoke", payload, signal, 18000, 2 * 1024 * 1024);
 	}
 
 	// Browser waits can run for 30s; JPEG responses need a larger, still bounded envelope.

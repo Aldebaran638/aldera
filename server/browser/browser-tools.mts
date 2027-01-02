@@ -23,7 +23,7 @@ export function browserActions(sessionId: string, backend?: BrowserBackend): [st
 			},
 		}],
 		["browser.snapshot", {
-			description: "Read the current page: title, URL, visible text (truncated) and up to 120 interactive elements with refs (r1, r2, ...). Refs expire on navigation or a new snapshot. Password values are never included.",
+			description: "Inspect interactive controls: title, URL, accessibility snapshot (truncated) and up to 120 interactive elements with refs (r1, r2, ...). Refs expire on navigation or a new snapshot. Password values are never included.",
 			parameters: PAGE,
 			execute: async (input: any) => text(await host.snapshot(sessionId, input.pageId)),
 		}],
@@ -77,3 +77,12 @@ export function browserActions(sessionId: string, backend?: BrowserBackend): [st
 	}
 	return actions;
 }
+
+const word = Type.String({ minLength: 1, maxLength: 200 });
+
+/** Unlike the frozen legacy actions, this capability exists only with a live plugin declaration. */
+export const browserRead = {
+	description: "Read rendered text, not controls. Pass the nextOffset as offset to continue; keyword jumps to a match.",
+	parameters: Type.Object({ ...PAGE.properties, offset: Type.Optional(Type.Integer({ minimum: 0 })),
+		keyword: Type.Optional(Type.Union([word, Type.Array(word, {minItems: 1, maxItems: 10})])) }, { additionalProperties: false }),
+};

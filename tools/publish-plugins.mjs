@@ -34,6 +34,7 @@ function write(name, bytes) {
 	fs.chmodSync(file, 0o644);
 }
 for (const [name, bytes] of files) write(name, bytes);
-write("index.json", index);
-write("index.sig", signature);
+const prefix = out === path.join(root, 'catalog/plugins') ? 'index-v2' : 'index';
+write(`${prefix}.json`, index);
+write(`${prefix}.sig`, signature);
 console.log(`published ${pins.length} plugins to ${path.relative(root, out) || out}`);

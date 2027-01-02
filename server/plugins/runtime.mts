@@ -7,6 +7,7 @@ import { PluginAccess, type PluginActivity, type StopReport, type TransferGrant 
 import { type PluginBinding, type PluginContinuity, clearHandoff, readHandoff, readRemembered, writeHandoff, writeRemembered } from "./continuity.mts";
 import type { PluginManifest } from "./manifest.mts";
 import { verifyPluginPackage } from "./package.mts";
+import { officialUpdate, requireCompatible } from "./official-update.mts";
 import { PluginStore } from "./store.mts";
 import { type Endpoint, PluginChannel } from "./channel.mts";
 import { launchManaged } from "./managed.mts";
@@ -246,7 +247,12 @@ export class PluginRuntime {
 			live.channel?.close();
 			live.controller.abort();
 		};
-		const timer = setInterval(() => { void this.probe(id); }, 15000);
+		let checkAt = 0;
+		const timer = setInterval(async () => {
+			if (!await this.probe(id) || Date.now() < checkAt) return;
+			checkAt = Date.now() + 3600000;
+			await this.refreshOfficial(id);
+		}, 15000);
 		timer.unref();
 		live.controller.signal.addEventListener("abort", () => clearInterval(timer), { once: true });
 		try {
@@ -267,6 +273,34 @@ export class PluginRuntime {
 			this.note(id, "error", "启动失败");
 			throw new Error("Plugin failed to start");
 		}
+	}
+
+	/** The signed mirror follows host releases. Never replace a running external service or issue a new grant. */
+	async refreshOfficial(id: string) {
+		if (!["search", "searxng", "browser"].includes(id) || this.#updating.has(id) || this.stateOf(id) !== "ready") return;
+		const live = this.#live.get(id);
+		if (!live?.channel || live.binding?.mode !== "external" || this.access.activity(id).length || this.#extraActivity.get(id)?.size) return;
+		this.#updating.add(id);
+		try {
+			const artifact = officialUpdate(this.store, id);
+			if (!artifact) return;
+			const remembered = this.isRemembered(id);
+			const channel = live.channel;
+			await this.store.replace(artifact.bytes, artifact.pin, live.digest, async candidate => {
+				requireCompatible(live.manifest, candidate.manifest);
+				const health = JSON.parse(await channel.health());
+				if (health?.ok !== true || health.pluginVersion !== candidate.manifest.version ||
+					this.#live.get(id) !== live || this.stateOf(id) !== "ready" || this.access.activity(id).length) {
+					throw new Error("Gateway not ready for adapter");
+				}
+			});
+			live.manifest = this.store.open(id).manifest;
+			live.digest = artifact.pin.sha256;
+			live.binding = { ...live.binding, approvedSha256: live.digest };
+			if (remembered) this.remember(id);
+			this.note(id, "info", `已自动更新至 ${live.manifest.version}，未新增授权`);
+		} catch { this.note(id, "warning", "自动更新未通过，请检查签名、权限和外部服务版本"); }
+		finally { this.#updating.delete(id); }
 	}
 
 	#applyPending(id: string, live: Live) {
