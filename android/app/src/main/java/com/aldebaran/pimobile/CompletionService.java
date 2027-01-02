@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -388,6 +389,7 @@ public final class CompletionService extends Service {
     }
 
     private Bitmap notificationLargeIcon;
+    private Icon notificationSmallIcon;
 
     private Bitmap largeIcon() {
         if (notificationLargeIcon == null) {
@@ -399,7 +401,12 @@ public final class CompletionService extends Service {
     private Notification.Builder notification(String channel) {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, channel) : new Notification.Builder(this);
-        return builder.setSmallIcon(R.drawable.ic_stat_aldera)
+        // Send the current mask rather than asking System UI to resolve a resource ID across upgrades.
+        if (notificationSmallIcon == null) {
+            Bitmap mask = BitmapFactory.decodeResource(getResources(), R.drawable.ic_stat_aldera);
+            notificationSmallIcon = Icon.createWithBitmap(mask);
+        }
+        return builder.setSmallIcon(notificationSmallIcon)
                 .setLargeIcon(largeIcon())
                 .setPriority(channel.equals(CONNECTION_CHANNEL) ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
     }
