@@ -1,10 +1,11 @@
 // 终端式输入历史：首行 ↑ 翻旧、末行 ↓ 翻新并回到草稿；浏览期间保留未发送草稿、指令模式与光标。
 import {useEffect,useRef,type KeyboardEvent} from "react";
-import {readInputHistory,type InputHistoryEntry} from "../../store/inputHistory";
 
+export type InputHistoryEntry={text:string;bang:0|1|2};
 type Browse={entries:InputHistoryEntry[];index:number;draft:{text:string;bang:0|1|2;caret:number}};
 
-export function useInputHistory({sessionFile,text,bang,sent,textarea,update}:{
+export function useInputHistory({entries,sessionFile,text,bang,sent,textarea,update}:{
+  entries:InputHistoryEntry[];
   sessionFile:string;
   text:string;
   bang:0|1|2;
@@ -33,19 +34,19 @@ export function useInputHistory({sessionFile,text,bang,sent,textarea,update}:{
     if(!edge)return false;
     const current=browsing.current;
     if(event.key==="ArrowDown"&&!current)return false;
-    const entries=current?.entries??readInputHistory(sessionFile);
-    if(event.key==="ArrowUp"&&!entries.length)return false;
+    const list=current?.entries??entries;
+    if(event.key==="ArrowUp"&&!list.length)return false;
     event.preventDefault();
     if(event.key==="ArrowUp"){
-      const index=current?current.index-1:entries.length-1;
+      const index=current?current.index-1:list.length-1;
       if(index>=0){
-        browsing.current={entries,index,draft:current?.draft??{text,bang,caret}};
-        apply(entries[index]!);
+        browsing.current={entries:list,index,draft:current?.draft??{text,bang,caret}};
+        apply(list[index]!);
       }
     }else if(current){
-      if(current.index<entries.length-1){
-        browsing.current={...current,entries,index:current.index+1};
-        apply(entries[current.index+1]!);
+      if(current.index<list.length-1){
+        browsing.current={...current,entries:list,index:current.index+1};
+        apply(list[current.index+1]!);
       }else{
         browsing.current=undefined;
         apply(current.draft,current.draft.caret);

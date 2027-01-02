@@ -6,7 +6,7 @@ import {motionTokens} from "../../theme/motionTokens";
 import {checkDelivery,discardDelivery,retryDelivery,useDelivery} from "../../store/delivery";
 import {send,submitPrompt,refreshSession,api} from "../../store/runtime";
 import {notify,readDraft,setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore} from "../../store/stores";
-import {useInputHistory} from "./useInputHistory";
+import {useInputHistory,type InputHistoryEntry} from "./useInputHistory";
 import {Icon} from "../../ui/common/Icon";
 import {IconButton} from "../../ui/common/IconButton";
 import {StatusBadge,StatusDot} from "../../ui/common/Status";
@@ -55,7 +55,16 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
   const permission=session?.permissionMode??"ask", effort=clampLevel(session?.thinkingLevel??"off",session?.model);
   const available=connection==="online";
   const update=(next:Parameters<typeof setDraft>[1])=>setDraft(sessionFile,next);
-  const history=useInputHistory({sessionFile,text:draft?.text??"",bang:draft?.bang??0,sent:sentCount,textarea:input,update});
+  // 输入历史来自当前会话服务端分支：旧消息、其他客户端发的消息也能翻到，刷新后不丢。
+  const [inputHistory,setInputHistory]=useState<InputHistoryEntry[]>([]);
+  const userCount=chat.items.filter(item=>item.kind==="user").length;
+  useEffect(()=>{
+    let stopped=false;
+    setInputHistory([]);
+    void Promise.resolve().then(()=>api.inputHistory(sessionFile)).then(result=>{if(!stopped)setInputHistory(result.entries);},()=>{});
+    return()=>{stopped=true;};
+  },[sessionFile,sentCount,userCount]);
+  const history=useInputHistory({entries:inputHistory,sessionFile,text:draft?.text??"",bang:draft?.bang??0,sent:sentCount,textarea:input,update});
   // @ opens the Skill panel; the list comes from this session's own catalog, nothing new on the wire.
   const [at,setAt]=useState<{start:number;query:string}>(),[atActive,setAtActive]=useState(0),[choices,setChoices]=useState<SkillChoice[]>([]);
   const loadedSkills=useRef(false);

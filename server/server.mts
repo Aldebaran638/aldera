@@ -759,6 +759,34 @@ function buildHistory(manager = sm) {
 	return items;
 }
 
+// 输入框上下键翻出的历史：当前分支里成功发出的用户消息与指令，只回最近一段。
+const INPUT_HISTORY_LIMIT = 200;
+const INPUT_HISTORY_BYTES = 200 * 1024;
+function inputHistory(manager = sm): { text: string; bang: 0 | 1 | 2 }[] {
+	const all: { text: string; bang: 0 | 1 | 2 }[] = [];
+	if (!manager) return all;
+	for (const entry of manager.getBranch()) {
+		if (entry.type !== "message") continue;
+		const m = entry.message;
+		if (m.role === "user") {
+			const text = normalizeUserText(m.content);
+			if (text.trim()) all.push({ text, bang: 0 });
+		} else if (m.role === "bashExecution" && m.command.trim()) {
+			all.push({ text: m.command, bang: m.excludeFromContext ? 2 : 1 });
+		}
+	}
+	const kept: { text: string; bang: 0 | 1 | 2 }[] = [];
+	let bytes = 0;
+	for (let i = all.length - 1; i >= 0 && kept.length < INPUT_HISTORY_LIMIT; i--) {
+		const item = all[i]!;
+		const size = JSON.stringify(item).length;
+		if (kept.length && bytes + size > INPUT_HISTORY_BYTES) break;
+		bytes += size;
+		kept.unshift(item);
+	}
+	return kept;
+}
+
 function normalizeUserText(content: UserMessage["content"]): string {
 	if (typeof content === "string") return content;
 	const text = content.map((b) => (b.type === "text" ? b.text : "")).join("\n");
@@ -1516,6 +1544,13 @@ const server = http.createServer(async (req, res) => {
 			}
 			sendHistoryJson(req, res, historyPage(history, file!, before || undefined));
 			return;
+		}
+
+		if (req.method === "GET" && url.pathname === "/api/input-history") {
+			const file = url.searchParams.get("sessionFile");
+			const entry = file ? sessions.get(path.resolve(file)) : undefined;
+			if (!entry) return sendJson(res, 404, { error: "会话已关闭，请重新打开" });
+			return sendJson(res, 200, { entries: inputHistory(entry.sm) });
 		}
 
 		if (req.method === "GET" && url.pathname === "/api/completions") {

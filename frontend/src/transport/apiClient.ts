@@ -14,6 +14,8 @@ import { browseSchema, historyItemSchema, historyPageSchema, modelSchema, packSc
 const readingSchema=z.object({enabled:z.boolean(),model:z.string(),auto:z.boolean(),threshold:z.number()});
 export type ReadingSettings=z.infer<typeof readingSchema>;
 
+const inputHistorySchema=z.object({entries:z.array(z.object({text:z.string(),bang:z.union([z.literal(0),z.literal(1),z.literal(2)])}))});
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -110,6 +112,7 @@ export function createApi(getToken: () => string, request: typeof fetch = (...ar
     models: () => json("/api/models",z.object({models:z.array(modelSchema)})),
     history: (sessionFile:string,before?:string,signal?:AbortSignal) => json(query("/api/history",before ? {sessionFile,before} : {sessionFile}),historyPageSchema,{signal}),
     historyItem: (sessionFile:string,item:string,signal?:AbortSignal) => json(query("/api/history",{sessionFile,item}),z.object({item:historyItemSchema}),{signal}),
+    inputHistory: (sessionFile:string,signal?:AbortSignal) => json(query("/api/input-history",{sessionFile}),inputHistorySchema,{signal}),
     ports: (signal?:AbortSignal) => json("/api/portproxy",portsSchema,{signal}),
     themePack: (body:{mode:"new"}|{mode:"edit";theme:unknown}) => json("/api/theme-pack",packSchema,{body}),
     themePackUrl: (ticket:string) => query("/api/theme-pack",{ticket,token:getToken()}),
