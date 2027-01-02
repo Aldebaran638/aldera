@@ -1,5 +1,6 @@
 // Markdown 资源与预览的注入点：common/ 只定义接口，业务层负责接上 store 与 transport。
 import {createContext, useContext, type ReactNode} from "react";
+import {copyToClipboard} from "./clipboard";
 
 export interface ImageTarget {
   src: string;
@@ -27,7 +28,7 @@ export const defaultMarkdownAdapter: MarkdownAdapter = {
   fileUrl: path => path,
   openImage: () => {},
   copy: text => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) void navigator.clipboard.writeText(text);
+    void copyToClipboard(text);
   },
 };
 

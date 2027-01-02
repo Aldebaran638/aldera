@@ -3,6 +3,7 @@ import {useState, type ReactNode} from "react";
 import {ModalSheet} from "../overlays/ModalSheet";
 import {Icon} from "./Icon";
 import {IconButton} from "./IconButton";
+import {copyToClipboard} from "./clipboard";
 import {MarkdownView} from "./MarkdownView";
 import "./document.css";
 
@@ -20,12 +21,10 @@ export function DocumentViewer({text, title, ariaLabel, className, emptyText = "
   const label = ariaLabel ?? (typeof title === "string" ? title : "文档");
   const copy = () => {
     if (!text) { setNotice("没有可复制的内容"); return; }
-    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
-    if (!clipboard) { setNotice("无法访问剪贴板"); return; }
-    void clipboard.writeText(text).then(() => {
-      setNotice("已复制");
-      window.setTimeout(() => setNotice(undefined), 1600);
-    }, () => setNotice("无法访问剪贴板"));
+    void copyToClipboard(text).then(ok => {
+      setNotice(ok ? "已复制" : "无法访问剪贴板");
+      if (ok) window.setTimeout(() => setNotice(undefined), 1600);
+    });
   };
   const surface = (inModal: boolean) => <>
     <header className="doc-toolbar">

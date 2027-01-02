@@ -7,6 +7,7 @@ import {useRequest} from '../hooks/useRequest';
 import {useBackLayer} from '../ui/overlays/useBackLayer';
 import {ModalSheet} from '../ui/overlays/ModalSheet';
 import {Button} from '../ui/common/Controls';
+import {copyToClipboard} from '../ui/common/clipboard';
 import './cockpitFrame.css';
 
 const message=z.discriminatedUnion('kind',[
@@ -65,7 +66,7 @@ function ConsoleFrame({bundle,expire}:{bundle:Bundle;expire:(value:boolean)=>voi
       if(data.kind==='confirm'){ask({text:data.text,reply});return;}
       try{
         if(data.kind==='copy'){
-          await navigator.clipboard.writeText(data.text);
+          if(!await copyToClipboard(data.text))throw new Error('无法访问剪贴板');
           reply.postMessage({status:200,body:true});
         }else reply.postMessage(await api.consoleRequest(bundle.lease,data,abort.signal));
       }catch(error){

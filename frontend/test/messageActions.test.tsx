@@ -26,6 +26,16 @@ describe("消息操作", () => {
     await waitFor(()=>expect(useOverlayStore.getState().toast).toBe("已复制"));
   });
 
+  test("Clipboard API 被权限策略挡住时退回选区复制并提示已复制", async () => {
+    Object.assign(navigator,{clipboard:{writeText:vi.fn(()=>Promise.reject(new DOMException("blocked","NotAllowedError")))}});
+    Object.defineProperty(document,"execCommand",{configurable:true,value:vi.fn(()=>true)});
+    try{
+      const {getByLabelText}=render(<MessageActions text="受限 iframe 里的内容" timestamp={Date.parse("2026-01-02T03:04:00Z")}/>);
+      fireEvent.click(getByLabelText("复制这条消息"));
+      await waitFor(()=>expect(useOverlayStore.getState().toast).toBe("已复制"));
+    }finally{Reflect.deleteProperty(document,"execCommand");}
+  });
+
   test("平时不渲染账单；展开显示状态、时间、模型、Token、命中率与费用来源，收起后卸载", async () => {
     const timestamp=Date.parse("2026-01-02T03:04:00Z");
     const usage={input:50,output:30,cacheRead:50,cacheWrite:0,reasoning:4,totalTokens:130,

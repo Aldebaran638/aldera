@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {AuthAction,AuthFlow,ProviderAccount} from '../domain/providerAuth';
 import {api,send} from '../store/runtime';
 import {Button,Input} from '../ui/common/Controls';
+import {copyToClipboard} from '../ui/common/clipboard';
 import {Disclosure} from '../ui/common/Disclosure';
 import {FormField} from '../ui/common/FormField';
 import {ApiError} from '../transport/apiClient';
@@ -86,8 +87,7 @@ function LoginLink({url,label}:{url:string;label:string}){
   const [status,setStatus]=useState('');
   if(!('PiMobileAndroid' in window))return <a href={url} target="_blank" rel="noreferrer">{label}</a>;
   async function copy(){
-    try{await navigator.clipboard.writeText(url);setStatus('已复制，请在系统浏览器打开');}
-    catch{setStatus('请长按下方链接复制到系统浏览器');}
+    setStatus(await copyToClipboard(url)?'已复制，请在系统浏览器打开':'请长按下方链接复制到系统浏览器');
   }
   return <><Button onClick={()=>void copy()}>复制链接到系统浏览器</Button><small>{status}</small>
     {status.startsWith('请长按')&&<code>{url}</code>}</>;

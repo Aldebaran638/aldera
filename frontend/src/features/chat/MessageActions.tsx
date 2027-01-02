@@ -6,6 +6,7 @@ import {notify,useAuthStore,useChatStore} from "../../store/stores";
 import {buildRequestBill} from "../../domain/requestBill";
 import {motionTokens} from "../../theme/motionTokens";
 import {CollapsePanel} from "../../ui/common/Collapse";
+import {copyToClipboard} from "../../ui/common/clipboard";
 import {Icon} from "../../ui/common/Icon";
 import {IconButton} from "../../ui/common/IconButton";
 import {RequestBillBlock} from "./RequestBillBlock";
@@ -40,7 +41,7 @@ export function MessageActions({text,timestamp,meta,retryFrom,detailOnly,inline,
   const value=text??"";
   const copy=()=>{
     if(!value.trim()){notify("没有可复制的内容");return;}
-    void navigator.clipboard?.writeText(value).then(()=>notify("已复制"),()=>notify("无法访问剪贴板"));
+    void copyToClipboard(value).then(ok=>notify(ok?"已复制":"无法访问剪贴板"));
   };
   const retry=()=>{
     if(!retryFrom?.trim())return;

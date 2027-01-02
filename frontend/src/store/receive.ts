@@ -2,6 +2,7 @@ import {chatReducer} from "../domain/chatReducer";
 import type {ServerMessage} from "../domain/protocol";
 import {notify,useAuthStore,useChatStore,useNavigationStore,useOverlayStore} from "./stores";
 import {batchKey,dismissQuestionInput} from "./questionInput";
+import {copyToClipboard} from "../ui/common/clipboard";
 import {receiveIdeas} from "./ideas";
 import {send,promptAcknowledged,promptRejected} from "./runtime";
 import {applyRemoteBindings} from "./shortcuts";
@@ -126,8 +127,8 @@ export function receive(message:ServerMessage) {
     case "browser-result":{
       const overlay=useOverlayStore.getState();
       if(message.text!==undefined&&overlay.browserController==="self"&&message.id===overlay.browserActiveId){
-        if(!message.text||!navigator.clipboard)useOverlayStore.setState({browserError:message.text?"剪贴板不可用":"请先选择文字"});
-        else void navigator.clipboard.writeText(message.text).catch(()=>useOverlayStore.setState({browserError:"请允许访问剪贴板"}));
+        if(!message.text)useOverlayStore.setState({browserError:"请先选择文字"});
+        else void copyToClipboard(message.text).then(ok=>{if(!ok)useOverlayStore.setState({browserError:"请允许访问剪贴板"});});
       }
       if(!message.ok)useOverlayStore.setState({browserError:message.error??"浏览器操作失败"});
       break;
