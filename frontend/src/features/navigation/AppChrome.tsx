@@ -1,6 +1,6 @@
 // 应用外框的业务接线：抽屉/折叠状态、主题切换、侧栏导航与 DEV 标记。
 // 底座的 AppShell 是纯插槽，这里是唯一知道 store 与路由的地方。
-import type {ReactNode} from "react";
+import {useRef, type ReactNode} from "react";
 import {navigate} from "../../store/runtime";
 import {useAuthStore, useNavigationStore} from "../../store/stores";
 import {useVisualViewport} from "../../hooks/useVisualViewport";
@@ -13,6 +13,9 @@ import {SidebarLists} from "./SidebarLists";
 import {ScrollArea} from "../../ui/layout/ScrollArea";
 import {useBackLayer} from "../../ui/overlays/useBackLayer";
 import {useSidebarWidth} from "./useSidebarWidth";
+import {usePiMotion} from "../../theme/piMotion";
+import {DEFAULT_THEME} from "../../theme/defaultTheme";
+import {AlderaMark} from "../../ui/common/AlderaMark";
 
 const DESKTOP = "(min-width: 1024px)";
 
@@ -32,8 +35,14 @@ export function Appearance(){
   </IconButton>;
 }
 
-export function NavToggle(){
-  return <IconButton className="nav-toggle" aria-label="会话导航" onClick={toggleSidebar}><Icon slot="ui.sidebar"/></IconButton>;
+// 固定在左上角的品牌按钮：收起时只有当前主题的静息态图标，展开后它原地不动，侧栏从右侧带出 Aldera。
+export function BrandToggle(){
+  const defaultTheme = useTheme(s => s.active.id === DEFAULT_THEME.id);
+  const button = useRef<HTMLButtonElement>(null);
+  usePiMotion(button, "space");
+  return <IconButton ref={button} className="brand-toggle" aria-label="会话导航" title="会话导航" onClick={toggleSidebar}>
+    {defaultTheme ? <AlderaMark state="space" size={28} showPlate={false} still/> : <Icon slot="pi" pi size={28} view={48} stroke={4.6}/>}
+  </IconButton>;
 }
 
 // 侧栏：顶部导航 + 列表（最近会话 / 活跃目录 / 当前目录）+ 应用。
@@ -41,8 +50,8 @@ export function NavToggle(){
 export function ShellNav({cwd, apps}:{cwd?: string; apps?: ReactNode}){
   return <>
     <header className="sidebar-header">
-      <IconButton aria-label="折叠导航" onClick={toggleSidebar}><Icon slot="ui.sidebar"/></IconButton>
       <strong>Aldera</strong>
+      <IconButton className="sidebar-collapse" aria-label="收起侧边栏" title="收起侧边栏" onClick={toggleSidebar}><Icon slot="ui.sidebar"/></IconButton>
     </header>
     <NavGroup label="全局">
       <NavItem icon={<Icon slot="ui.folder"/>} onClick={() => navigate({screen: "browse"})}>选择工作目录</NavItem>
@@ -61,13 +70,16 @@ export function AppChrome({children, sidebar}:{children: ReactNode; sidebar?: Re
   const sidebarResize = useSidebarWidth();
   const dev = useAuthStore(s => s.dev);
   useBackLayer({when: open, onClose: () => useNavigationStore.setState({mobileDrawerOpen: false})});
-  return <AppShell
-    open={open}
-    collapsed={collapsed}
-    height={height}
-    sidebar={sidebar}
-    sidebarResize={sidebarResize}
-    onScrimClose={() => useNavigationStore.setState({mobileDrawerOpen: false})}
-    footer={dev ? <span className="dev-pill">DEV</span> : null}
-  >{children}</AppShell>;
+  return <>
+    <AppShell
+      open={open}
+      collapsed={collapsed}
+      height={height}
+      sidebar={sidebar}
+      sidebarResize={sidebarResize}
+      onScrimClose={() => useNavigationStore.setState({mobileDrawerOpen: false})}
+      footer={dev ? <span className="dev-pill">DEV</span> : null}
+    >{children}</AppShell>
+    {sidebar ? <BrandToggle/> : null}
+  </>;
 }

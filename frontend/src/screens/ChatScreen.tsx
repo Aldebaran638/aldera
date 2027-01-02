@@ -5,7 +5,7 @@ import {QuestionBar,SessionInbox} from "../features/inbox/SessionInbox";
 import {usePluginEntries} from "../features/plugins/PluginEntries";
 import {useAnimatedClose} from "../hooks/useAnimatedClose";
 import {TerminalPanel} from "../features/terminal/TerminalPanel";
-import {Appearance,NavToggle} from "../features/navigation/AppChrome";
+import {Appearance} from "../features/navigation/AppChrome";
 import {ChatFlow} from "../features/chat/ChatFlow";
 import {TaskModeBar} from "../features/chat/TaskModeBar";
 import {Composer} from "../features/composer/Composer";
@@ -50,7 +50,7 @@ export function ChatScreen({sessionFile,workspace}:{sessionFile:string;workspace
   const window=ctx?.contextWindow, total=typeof window==="number"?window>=1000?`${Math.round(window/1000)}k`:String(window):undefined;
   return <section className="screen-chat" id="screen-chat">
     <PageHeader className="chat-top" mainClassName="chat-top-main"
-      left={workspace?<IconButton aria-label="切换工作区会话" title={workspace} onClick={()=>navigate({screen:'sessions',cwd:workspace})}><Icon slot="ui.chat"/></IconButton>:<Fragment><NavToggle/><BackButton label="返回主页" fallback={()=>navigate({screen:"home"})}/></Fragment>}
+      left={workspace?<IconButton aria-label="切换工作区会话" title={workspace} onClick={()=>navigate({screen:'sessions',cwd:workspace})}><Icon slot="ui.chat"/></IconButton>:<BackButton label="返回主页" fallback={()=>navigate({screen:"home"})}/>}
       main={<Fragment>{title===undefined?<div id="chat-title" className="chat-title" title={session?.sessionTitle} onDoubleClick={()=>setTitle(session?.sessionTitle??"")}>{session?.sessionTitle??"新会话"}</div>:<form onSubmit={rename}><input className="title-edit" autoFocus aria-label="会话名称" value={title} onChange={event=>setTitle(event.target.value)} onBlur={()=>setTitle(undefined)}/></form>}
       {typeof usage==="number"&&<IconButton id="ctx-chip" className={`ctx-chip ${usage>=90?" danger":usage>=75?" warn":""}`} title={`点击压缩上下文${total?` · 上限 ${total}`:""}`} aria-label={`上下文占用 ${Math.round(usage)}%${total?`，上限 ${total}`:""}`} onClick={()=>send({type:"compact"})}>
         <span className="ctx-bar"><span className="ctx-fill" style={{width:`${Math.max(0,Math.min(100,usage))}%`}}/></span><span className="ctx-label">{Math.round(usage)}%</span>{total&&<span className="ctx-total">/ {total}</span>}

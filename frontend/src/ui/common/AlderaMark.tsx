@@ -6,7 +6,7 @@ import {useTheme} from "../../theme/themeEngine";
 import type {MotionState} from "../../theme/themeTypes";
 
 export type AlderaPalette = {iconBg: string; base: string; accent: string; spark: string; ghost?: string};
-export type AlderaMarkProps = {state?: MotionState; size?: number; speed?: number; showPlate?: boolean; palette?: AlderaPalette; className?: string};
+export type AlderaMarkProps = {state?: MotionState; size?: number; speed?: number; showPlate?: boolean; still?: boolean; palette?: AlderaPalette; className?: string};
 
 // deep-dark / deep-light presets (issue #23); the static SVG ships the obsidian preset.
 const dark: AlderaPalette = {iconBg: "#10182b", base: "#e4ecff", accent: "#4c78ff", spark: "#06b6d4"};
@@ -96,7 +96,7 @@ function paintInfRegion(ctx: CanvasRenderingContext2D, clip: Path2D, p: AlderaPa
 }
 
 /** The final Aldera mark. State blends by exponential damping without resetting the shared phase; reduced motion renders the target state statically. */
-export function AlderaMark({state = "space", size = 24, speed = 1, showPlate = true, palette, className}: AlderaMarkProps) {
+export function AlderaMark({state = "space", size = 24, speed = 1, showPlate = true, still = false, palette, className}: AlderaMarkProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const mode = useTheme(value => value.mode);
   const active = useTheme(value => value.active);
@@ -126,7 +126,7 @@ export function AlderaMark({state = "space", size = 24, speed = 1, showPlate = t
     pInf.addPath(pCresL);
     pInf.addPath(pCresR);
     const pV = new Path2D(D_V);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = still || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0;
     let last = performance.now();
     let sim = 0;
@@ -178,6 +178,6 @@ export function AlderaMark({state = "space", size = 24, speed = 1, showPlate = t
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [active, mode, size]);
+  }, [active, mode, size, still]);
   return <canvas ref={canvas} className={className} width={size} height={size} style={{width: size, height: size, display: "block"}} role="img" aria-label="Aldera"/>;
 }

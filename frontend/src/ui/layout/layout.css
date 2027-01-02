@@ -18,7 +18,14 @@
 /* 顶栏入场：轻轻从上方落下，和输入区的上浮成对 */
 @keyframes topbar-in { from { opacity: 0; transform: translateY(-6px); } }
 .topbar { animation: topbar-in var(--dur-enter) var(--ease-out-soft) backwards; }
-.sidebar-header { padding: var(--safe-t) var(--sp-2) 0; background: var(--surface-1); }
+.sidebar-header { padding: var(--safe-t) var(--sp-2) 0 54px; background: var(--surface-1); }
+.sidebar-collapse { margin-inline-start: auto; }
+/* 品牌按钮固定在窗口左上角：侧栏开关时它的位置与形状不变，展开后由侧栏从它右侧带出标题。 */
+.brand-toggle.icon-btn { position: fixed; top: calc(var(--safe-t) + 7px); left: calc(env(safe-area-inset-left, 0px) + 6px); width: 40px; height: 40px; padding: 0; border-radius: var(--radius-sm); color: var(--accent); z-index: var(--z-topbar); }
+.brand-toggle.icon-btn:active { transform: scale(.92); }
+@media (hover: hover) { .brand-toggle.icon-btn:hover { background: var(--surface-2); color: var(--accent); } }
+/* 有侧栏时顶栏不再重复 Aldera 字样；无侧栏（工作区）保留。 */
+.app-shell:not(.no-sidebar) .topbar > strong { display: none; }
 .sidebar-body { min-height: 0; flex: 1; }
 .sidebar-body > .scroll-viewport { padding: var(--sp-1) var(--sp-2) calc(var(--safe-b) + var(--sp-3)); }
 /* 外层不滚动只做定位锚，内层视口滚动；滑块挂外层，滚动时不被带出可视区。 */
@@ -106,9 +113,6 @@
   .app-shell.resizing { transition: none; }
   .app-shell.sidebar-collapsed:not(.no-sidebar) { grid-template-columns: 0 minmax(0,1fr); }
   .app-shell.sidebar-collapsed .sidebar-resizer { visibility: hidden; pointer-events: none; }
-  /* 侧栏常驻时，顶栏不再重复「Aldera」和折叠按钮：同一件事各说一遍就是噪音。 */
-  .app-shell:not(.no-sidebar):not(.sidebar-collapsed) .topbar > strong,
-  .app-shell:not(.no-sidebar):not(.sidebar-collapsed) .topbar .nav-toggle { display: none; }
 }
 .drawer-scrim { display: none; }
 /* 背景幕布（原聊天区专用，现全站共用）：基础态一律不渲染，没启用它的主题零渲染零开销。
@@ -126,6 +130,8 @@
 .dev-pill { position: fixed; top: var(--safe-t); right: var(--sp-2); color: var(--yellow); font-size: .625rem; pointer-events: none; z-index: var(--z-toast); }
 @media (max-width: 1023.98px) {
   .app-shell { grid-template-columns: minmax(0,1fr); }
+  .app-shell:not(.no-sidebar) .topbar { padding-inline-start: 54px; }
+  .app-shell.drawer-open + .brand-toggle { z-index: calc(var(--z-overlay) + 1); }
   .app-main { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   .app-sidebar { position: fixed; inset: 0 auto 0 0; width: min(86vw,var(--sidebar-width)); padding-left: env(safe-area-inset-left); z-index: var(--z-overlay); visibility: hidden; transform: translateX(-100%); transition: transform var(--dur-drawer) var(--ease-out-soft), visibility var(--dur-drawer); }
   /* 开到位不能落到 transform:none：那会丢掉合成层，侧栏整块回主线程重画，
