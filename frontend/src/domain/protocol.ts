@@ -99,6 +99,7 @@ export const messageSchema = z.union([
   z.object({type:z.literal("models"),models:z.array(modelSchema)}),
   z.object({type:z.literal("plugins-changed")}),
   z.object({type:z.literal("event"),...scope,event:eventSchema}),
+  z.object({type:z.literal("branch-reset"),sessionFile:str,history:z.array(historyItemSchema),historyPage:cursorSchema,state:stateSchema,board:boardSchema.optional()}),
   z.object({type:z.literal("session_status"),sessionFile:str,running:bool,phase:phaseSchema.optional(),pending:pendingSchema.optional()}),
   z.object({type:z.enum(["closed","reload_done"]),...scope,requestId:str.optional()}),
   z.object({type:z.literal("error"),...scope,requestId:str.optional(),message:str}),

@@ -113,6 +113,7 @@ export function createApi(getToken: () => string, request: typeof fetch = (...ar
     history: (sessionFile:string,before?:string,signal?:AbortSignal) => json(query("/api/history",before ? {sessionFile,before} : {sessionFile}),historyPageSchema,{signal}),
     historyItem: (sessionFile:string,item:string,signal?:AbortSignal) => json(query("/api/history",{sessionFile,item}),z.object({item:historyItemSchema}),{signal}),
     inputHistory: (sessionFile:string,signal?:AbortSignal) => json(query("/api/input-history",{sessionFile}),inputHistorySchema,{signal}),
+    editMessage: (body:{sessionFile:string;targetId:string;text:string},signal?:AbortSignal) => json("/api/edit-message",z.object({ok:z.literal(true)}),{body,signal}),
     ports: (signal?:AbortSignal) => json("/api/portproxy",portsSchema,{signal}),
     themePack: (body:{mode:"new"}|{mode:"edit";theme:unknown}) => json("/api/theme-pack",packSchema,{body}),
     themePackUrl: (ticket:string) => query("/api/theme-pack",{ticket,token:getToken()}),

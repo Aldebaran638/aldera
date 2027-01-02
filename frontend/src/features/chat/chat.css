@@ -250,3 +250,11 @@ details[data-collapsed] .disclosure-body { grid-template-rows: 0fr; opacity: 0; 
 .tmb-sp { flex: 1; }
 .review-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); pointer-events: none; }
 @media (hover: hover) { .tmb-review:hover { color: var(--text); } }
+
+/* 用户消息原地编辑：气泡在编辑时放宽到正文宽度，保留下方附件与上面的技能标签 */
+.msg-user[data-editing="true"] { width: min(100%, 660px); max-width: 100%; }
+.user-tools { justify-content: flex-end; }
+.msg-edit { display: grid; gap: var(--sp-2); min-width: 0; margin-top: var(--sp-1); }
+.msg-edit .text-area { min-height: 44px; max-height: 200px; field-sizing: content; background: var(--surface-1); border-radius: var(--radius-sm); }
+.msg-edit-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); }
+.msg-edit-error { margin: 0; color: var(--red); font-size: .78rem; overflow-wrap: anywhere; }

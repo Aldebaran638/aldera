@@ -33,6 +33,7 @@ export function agentItem(id:string, raw:unknown, historyId?:string):ChatItem|un
       const raw=contentText(m.content);
       const parsed=parseSkills(raw);
       return {id,timestamp,kind:"user",text:parsed.text,images,
+        ...(historyId?{historyId}:{}),
         ...(parsed.skills.length>0?{skills:parsed.skills}:{}),raw};
     }
     case "assistant":{

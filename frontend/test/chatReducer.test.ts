@@ -60,3 +60,17 @@ test("large compaction skeleton uses the same summary kind without summary text 
   const full={...metadata("9"),kind:"compaction" as const,summary:"长摘要",tokensBefore:12000};
   expect(chatReducer(state,{type:"hydrate",item:full}).items[0]).toMatchObject({kind:"compaction",summary:"长摘要",tokensBefore:12000});
 });
+
+test("live user message picks up historyId on message_end without duplicating", ()=>{
+  const started=chatReducer(emptyChat(),{type:"event",event:{type:"message_start",message:user}});
+  expect(started.items).toHaveLength(1);
+  const ended=chatReducer(started,{type:"event",event:{type:"message_end",message:user,historyId:"entry-u"}});
+  expect(ended.items).toHaveLength(1);
+  expect(ended.items[0]).toMatchObject({kind:"user",historyId:"entry-u"});
+});
+test("branch reset replaces the transcript and drops the old suffix", ()=>{
+  const full=chatReducer(emptyChat(),{type:"snapshot",hello:hello(history)});
+  const reset=chatReducer(full,{type:"branch",history:[history[0]!]});
+  expect(reset.items.map(item=>item.kind)).toEqual(["user"]);
+  expect(reset.items[0]).toMatchObject({kind:"user",historyId:"1"});
+});

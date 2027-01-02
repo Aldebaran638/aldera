@@ -34,6 +34,7 @@ import { exportMarkdown } from "./tasks/task-export.mts";
 import { GenerationJournal, type Generation } from "./sessions/generation-journal.mts";
 import { MessageQueue } from "./sessions/message-queue.mts";
 import { storeQueueUploads } from "./sessions/queue-uploads.mts";
+import { editedUserMessage } from "./sessions/edit-message.mts";
 import { stopBlocksResume } from "./sessions/queue-resume.mts";
 import { listRecentSessionInfos, listSessionInfosForCwd } from "./sessions/recent-sessions.mts";
 import { readIdeas, saveIdeas, sessionCwd } from "./ideas/ideas-api.mts";
@@ -905,13 +906,13 @@ async function openSession(targetCwd: string, sessionFile?: string, mode: "view"
 	});
 	// message_end 先于 pi 的 appendMessage 到达订阅者；等同一任务落盘后再补 historyId 广播，
 	// 期间其余会话事件按原顺序排队，避免工具/重试事件跑到 message_end 前面。
-	let pendingEvents: Array<{ event: AgentSessionEvent; assistantMessage?: unknown }> | undefined;
+	let pendingEvents: Array<{ event: AgentSessionEvent; endedMessage?: unknown }> | undefined;
 	const flushPendingEvents = () => {
 		const queued = pendingEvents ?? [];
 		pendingEvents = undefined;
 		for (const item of queued) {
-			const row = item.assistantMessage
-				? entry.session.sessionManager.getBranch().findLast(entryRow => entryRow.type === "message" && entryRow.message === item.assistantMessage)
+			const row = item.endedMessage
+				? entry.session.sessionManager.getBranch().findLast(entryRow => entryRow.type === "message" && entryRow.message === item.endedMessage)
 				: undefined;
 			broadcast({
 				type: "event", sessionFile: key,
@@ -919,16 +920,16 @@ async function openSession(targetCwd: string, sessionFile?: string, mode: "view"
 			});
 		}
 	};
-	const forwardSessionEvent = (ev: AgentSessionEvent, assistantMessage?: unknown) => {
+	const forwardSessionEvent = (ev: AgentSessionEvent, endedMessage?: unknown) => {
 		if (pendingEvents) {
-			pendingEvents.push({ event: ev, ...(assistantMessage ? { assistantMessage } : {}) });
+			pendingEvents.push({ event: ev, ...(endedMessage ? { endedMessage } : {}) });
 			return;
 		}
 		broadcast({ type: "event", sessionFile: key, event: ev });
 	};
 	const unsubscribeSession = result.session.subscribe(async (event: AgentSessionEvent) => {
-		const assistantEnded = event.type === "message_end" && event.message.role === "assistant" ? event.message : undefined;
-		if (assistantEnded && !pendingEvents) {
+		const endedMessage = event.type === "message_end" && (event.message.role === "assistant" || event.message.role === "user") ? event.message : undefined;
+		if (endedMessage && !pendingEvents) {
 			pendingEvents = [];
 			queueMicrotask(flushPendingEvents);
 		}
@@ -1048,7 +1049,7 @@ async function openSession(targetCwd: string, sessionFile?: string, mode: "view"
 		}
 		// 事件全量广播但带 sessionFile 标签; 客户端按自己在哪个会话过滤。
 		// (不依赖服务端 viewedKey 簿记 —— 重连/刷新后 viewedKey 未建立会导致冻结)
-		forwardSessionEvent(event, assistantEnded);
+		forwardSessionEvent(event, endedMessage);
 		// context usage changes when a turn ends or after compaction — push fresh state.
 		// Must be agent_settled (not agent_end): pi clears its run-active flag only in
 		// _emitAgentSettled, so a state() snapshot on agent_end still reports streaming:true
@@ -1551,6 +1552,32 @@ const server = http.createServer(async (req, res) => {
 			const entry = file ? sessions.get(path.resolve(file)) : undefined;
 			if (!entry) return sendJson(res, 404, { error: "会话已关闭，请重新打开" });
 			return sendJson(res, 200, { entries: inputHistory(entry.sm) });
+		}
+
+		if (req.method === "POST" && url.pathname === "/api/edit-message") {
+			let body: Record<string, unknown>;
+			try { body = JSON.parse(await readBody(req)) as Record<string, unknown>; } catch { return sendJson(res, 400, { error: "请求格式不对" }); }
+			if (!body || typeof body !== "object" || typeof body.sessionFile !== "string" || typeof body.targetId !== "string" || typeof body.text !== "string")
+				return sendJson(res, 400, { error: "请求格式不对" });
+			const file = path.resolve(body.sessionFile);
+			const entry = sessions.get(file);
+			if (!entry) return sendJson(res, 404, { error: "会话已关闭，请重新打开" });
+			const target = entry.sm.getBranch().find(row => row.id === body.targetId);
+			if (!target || target.type !== "message" || target.message.role !== "user")
+				return sendJson(res, 409, { error: "只能编辑当前分支里自己发出的消息" });
+			if (!entry.session.isIdle || entry.session.isBashRunning || entry.session.hasPendingBashMessages || entry.session.pendingMessageCount || entry.queue.count || entry.queue.busy || entry.collab?.ui.pendingCount || handoff.owns(entry.session))
+				return sendJson(res, 409, { error: "会话正在回复或等待处理，空闲后再编辑消息" });
+			let edited: ReturnType<typeof editedUserMessage>;
+			try { edited = editedUserMessage(target.message.content, body.text); }
+			catch (error) { return sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) }); }
+			try { await entry.session.navigateTree(body.targetId); }
+			catch (error) { return sendJson(res, 409, { error: error instanceof Error ? error.message : String(error) }); }
+			const reset = await helloPayload(undefined, true, file);
+			sendToViewing(file, { type: "branch-reset", sessionFile: file, history: reset.history ?? [], historyPage: reset.historyPage, state: reset.state, board: reset.board });
+			void entry.queue.prompt(edited.text, edited.input, [], edited.images).catch(error => {
+				sendToViewing(file, { type: "error", sessionFile: file, message: error instanceof Error ? error.message : String(error) });
+			});
+			return sendJson(res, 200, { ok: true });
 		}
 
 		if (req.method === "GET" && url.pathname === "/api/completions") {

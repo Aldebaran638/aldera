@@ -1,7 +1,10 @@
 import {useState} from "react";
 import type {ChatItem,SkillUse} from "../../domain/chatModel";
 import {splitUploadNotes} from "../../domain/chatModel";
-import {requestPanel,useChatStore} from "../../store/stores";
+import {requestPanel,useAuthStore,useChatStore} from "../../store/stores";
+import {api} from "../../store/runtime";
+import {Button} from "../../ui/common/Controls";
+import {TextArea} from "../../ui/common/TextArea";
 import {isVideoFile} from "../../domain/media";
 import {VideoAttachment} from "../media/VideoAttachment";
 import {FileLink, ImageButton, MarkdownView} from "./MarkdownView";
@@ -32,16 +35,46 @@ function SkillChip({skill}:{skill:SkillUse}){
 }
 export function UserMessage({item,sessionFile,pending}:{item:Extract<ChatItem,{kind:"user"}>;sessionFile:string;pending?:boolean}){
   const data=splitUploadNotes(item.text);
-  return <article className="msg-user" aria-label="用户消息" data-pending={pending?"true":undefined}>
+  const busy=useChatStore(s=>!!s.session&&(s.session.streaming||s.session.compacting)||s.chat.streaming||s.bashRunning||s.chat.queue.steering.length+s.chat.queue.followUp.length>0);
+  const online=useAuthStore(s=>s.connection)!=="offline";
+  const [editing,setEditing]=useState(false);
+  const [value,setValue]=useState(data.text);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState<string>();
+  const canEdit=!!item.historyId&&!item.bodyDeferred&&!pending;
+  const canSave=canEdit&&online&&!busy&&!saving&&(!!value.trim()||data.files.length>0||item.images.length>0);
+  const start=()=>{setValue(data.text);setError(undefined);setEditing(true);};
+  const cancel=()=>{if(saving)return;setEditing(false);setError(undefined);};
+  const save=async()=>{
+    if(!canSave||!item.historyId)return;
+    setSaving(true);setError(undefined);
+    try{await api.editMessage({sessionFile,targetId:item.historyId,text:value});setEditing(false);}
+    catch(failure){setError(failure instanceof Error?failure.message:"保存失败，请重试");}
+    finally{setSaving(false);}
+  };
+  return <article className="msg-user" aria-label="用户消息" data-pending={pending?"true":undefined} data-editing={editing?"true":undefined}>
     {pending&&<small className="pending-badge" role="status">消息已保存 · 尚未处理</small>}
     {!!item.skills?.length&&<div className="skill-chips">
       {item.skills.map(skill=><SkillChip key={skill.location} skill={skill}/>)}
     </div>}
-    {item.bodyDeferred
-      ?<LoadBodyButton historyId={item.historyId} sessionFile={sessionFile} bytes={item.deferredBytes} label="完整消息"/>
-      :data.text&&<div className="user-text">{data.text}</div>}
+    {editing
+      ?<div className="msg-edit">
+        <TextArea aria-label="编辑消息" rows={2} value={value} disabled={saving} autoFocus onChange={event=>setValue(event.target.value)}
+          onKeyDown={event=>{if(event.key==="Enter"&&(event.ctrlKey||event.metaKey)&&!event.nativeEvent.isComposing){event.preventDefault();void save();}}}/>
+        {error&&<p className="msg-edit-error" role="alert">{error}</p>}
+        <div className="msg-edit-actions">
+          <Button disabled={saving} onClick={cancel}>取消</Button>
+          <Button variant="primary" disabled={!canSave} onClick={()=>void save()}>{saving?"保存中…":"保存并重新生成"}</Button>
+        </div>
+      </div>
+      :(item.bodyDeferred
+        ?<LoadBodyButton historyId={item.historyId} sessionFile={sessionFile} bytes={item.deferredBytes} label="完整消息"/>
+        :data.text&&<div className="user-text">{data.text}</div>)}
     {item.images.map((image,i)=><ImageButton key={i} src={`data:${/^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(image.mimeType)?image.mimeType:"image/png"};base64,${image.data}`} alt={`附件图片 ${i+1}`}/>)}
     {!item.bodyDeferred&&data.files.map((file,i)=>isVideoFile(file)?<VideoAttachment key={i} path={`uploads/${file}`} sessionFile={sessionFile} alt={file}/>:<FileLink key={i} path={`uploads/${file}`} sessionFile={sessionFile}>{file}</FileLink>)}
+    {canEdit&&!editing&&<div className="msg-tools user-tools">
+      <IconButton type="button" className="msg-tool" aria-label="编辑这条消息" title={!online?"离线时不能编辑":busy?"等当前回复结束后再编辑":"编辑"} disabled={!online||busy} onClick={start}><Icon slot="ui.themeEdit" size={17}/></IconButton>
+    </div>}
   </article>;
 }
 export function ThinkingBlock({text,streaming,memory,sessionFile}:{text:string;streaming:boolean;memory:string;sessionFile:string}){

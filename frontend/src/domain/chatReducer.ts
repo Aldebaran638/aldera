@@ -3,7 +3,7 @@ import {type Chat, type ChatItem, type Part, emptyChat, historyToItems, number, 
 import {agentItem, contentImages, contentParts, toolOutput} from "./agentMessages";
 
 type BashFrame = Extract<ServerMessage,{type:"bash_start"|"bash_chunk"|"bash_result"}>;
-export type ChatAction = {type:"snapshot";hello:Hello}|{type:"older";history:HistoryItem[]}
+export type ChatAction = {type:"snapshot";hello:Hello}|{type:"older";history:HistoryItem[]}|{type:"branch";history:HistoryItem[]}
   |{type:"hydrate";item:HistoryItem}|{type:"event";event:AgentEvent}|{type:"bash";frame:BashFrame}|{type:"notice";text:string;tone:string};
 
 const nextId=(chat:Chat)=>`live:${chat.serial+1}`;
@@ -95,6 +95,12 @@ function onEvent(chat:Chat,event:AgentEvent):Chat {
       }
       if(candidate.kind==="tool"&&!start)return incoming(chat,candidate);
       if(candidate.kind==="bash")return chat; // `bash_*` is its live wire path
+      if(candidate.kind==="user"){
+        if(start)return incoming(chat,candidate);
+        if(!candidate.historyId)return chat;
+        const index=chat.items.findLastIndex(item=>item.kind==="user"&&item.timestamp===candidate.timestamp&&!item.historyId);
+        return index<0?chat:{...chat,items:chat.items.map((item,i)=>i===index?{...item,historyId:candidate.historyId}:item)};
+      }
       return start ? incoming(chat,candidate) : chat;
     }
     case "message_update":return delta(chat,event);
@@ -121,6 +127,7 @@ function onBash(chat:Chat,frame:BashFrame):Chat {
 }
 export function chatReducer(chat:Chat,action:ChatAction):Chat {
   switch(action.type){
+    case "branch":return extend(emptyChat(),action.history);
     case "snapshot":{
       const {hello}=action;
       const restored=hello.history===null?chat:extend(emptyChat(),hello.history);

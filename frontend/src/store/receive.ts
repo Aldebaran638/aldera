@@ -64,6 +64,15 @@ export function receive(message:ServerMessage) {
     case "state":if(session?.sessionFile&&message.sessionFile===session.sessionFile){
       useChatStore.setState(typeof message.planActive==="boolean"?{session:message,plan:message.planActive}:{session:message});
     }break;
+    case "branch-reset":{
+      if(!session||message.sessionFile!==session.sessionFile)break;
+      useChatStore.setState({
+        chat:chatReducer(useChatStore.getState().chat,{type:"branch",history:message.history}),
+        cursor:message.historyPage,session:message.state,board:message.board,taskResult:undefined,
+        plan:!!message.state.planActive,planMarkdown:message.state.planMarkdown,pendingExecution:!!message.state.pendingExecution,
+      });
+      break;
+    }
     case "event":{
       if(!session)return;
       if(message.event.type==="compaction_start")useChatStore.setState({session:{...session,compacting:true}});
