@@ -565,6 +565,14 @@ function sendToViewing(key: string | undefined, msg: unknown) {
 	const data = JSON.stringify(msg);
 	for (const c of connsViewing(key)) { try { c.send(data); } catch { clients.delete(c); } }
 }
+// setModel/setThinkingLevel persist transcript entries directly in pi's SessionManager and do not
+// emit entry_appended; replay the appended entries so viewers see the change immediately.
+function broadcastAppendedEntries(key: string | undefined, session: AgentSession, from: number) {
+	if (!key) return;
+	for (const entry of session.sessionManager.getBranch().slice(from)) {
+		broadcast({ type: "event", sessionFile: key, event: { type: "entry_appended", entry } });
+	}
+}
 
 function sessionName(e?: SessionEntry): string | undefined {
 	return (e?.sm ?? sm)?.getSessionName();
@@ -2337,7 +2345,9 @@ wss.on("connection", (ws, req) => {
 							ws.send(JSON.stringify({ type: "models", models: await availableModels(rt) }));
 							return ws.send(JSON.stringify({ type: "error", message: `Model not found: ${msg.provider}/${msg.id}` }));
 						}
+						const before = entry.session.sessionManager.getBranch().length;
 						await entry.session.setModel(model);
+						broadcastAppendedEntries(key, entry.session, before);
 						entry.collab?.noteSelection();
 						sendToViewing(key, { type: "state", ...(await stateOf(entry)) });
 					});
@@ -2363,7 +2373,9 @@ wss.on("connection", (ws, req) => {
 						break;
 					}
 					if (!session) break;
+					const before = session.sessionManager.getBranch().length;
 					session.setThinkingLevel(msg.level);
+					broadcastAppendedEntries(session.sessionFile, session, before);
 					viewedCollab()?.noteSelection(undefined, msg.level as ThinkingLevel);
 					broadcast({ type: "state", ...(await state()) });
 					break;

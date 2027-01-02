@@ -1,6 +1,6 @@
 // 输入框快捷键：开头 ! 切指令模式、生成中 Ctrl+Enter 排队 / Ctrl+Shift+Enter 插入、
 // Shift+Tab 轮权限、Alt+P 切计划模式。
-import {act,cleanup,fireEvent,render,waitFor} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,describe,expect,test,vi} from "vitest";
 
 const sent:unknown[]=[];
@@ -269,4 +269,21 @@ describe("送达复核条", () => {
     fireEvent.click(button("重试原消息")!);
     expect(sent.some(entry=>(entry as {type?:string})?.type==="prompt")).toBe(true);
   });
+});
+
+test("点击回形针直接打开系统文件选择器，不再弹出附件菜单",()=>{
+  setup();
+  const click=vi.spyOn(HTMLInputElement.prototype,"click").mockImplementation(()=>{});
+  try{
+    const attach=document.querySelector<HTMLButtonElement>("#btn-attach")!;
+    expect(attach.hasAttribute("aria-expanded")).toBe(false);
+    fireEvent.click(attach);
+    expect(click).toHaveBeenCalledTimes(1);
+    const inputs=document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]!.accept).toBe("");
+    expect(document.querySelector(".file-chooser")).toBeNull();
+    expect(screen.queryByText("浏览设备文件")).toBeNull();
+    expect(screen.queryByText(/图片 · 相机/)).toBeNull();
+  }finally{click.mockRestore();}
 });

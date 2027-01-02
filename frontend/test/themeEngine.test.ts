@@ -90,16 +90,17 @@ describe("皮肤作用域与默认动效兜底", () => {
     const root=document.documentElement;
     expect(root.dataset.skin).toBe("default");
     const defaultCss=document.getElementById("pi-theme-runtime")?.textContent ?? "";
-    expect(defaultCss).toContain('[data-skin="default"] #btn-compact.busy svg');
-    expect(defaultCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*#btn-compact\.busy svg\s*\{\s*animation:\s*none/);
-    expect(defaultCss).toContain("aldera-compact-busy");
+    expect(defaultCss).toContain('[data-skin="default"] #btn-compact.busy svg .c-tl');
+    expect(defaultCss).toMatch(/@keyframes aldera-compact-tl \{ 50% \{ transform: translate\(2px, 2px\); \} \}/);
+    expect(defaultCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*#btn-compact\.busy svg \.c-tl[\s\S]*animation:\s*none/);
+    expect(defaultCss).toContain("aldera-compact-tl");
 
     const plugin=load("tno-neural-1962") as {css?:string;animations?:Record<string,string>};
     themeEngine.use("tno-neural-1962", false);
     expect(root.dataset.skin).toBe("tno-neural-1962");
     const themeCss=document.getElementById("pi-theme-runtime")?.textContent ?? "";
     expect(themeCss).toContain("tno-compress-l");
-    expect(themeCss).not.toContain("aldera-compact-busy");
+    expect(themeCss).not.toContain("aldera-compact-");
     // 1962 自己锁定居中思考盘位置，不依赖公共/默认皮肤的右锚规则。
     const tray=(plugin.css ?? "").match(/\[data-theme-plugin="tno-neural-1962"\] \.ct-pop-think \{([^}]*)\}/)?.[1] ?? "";
     expect(tray).toMatch(/left:\s*50%/);

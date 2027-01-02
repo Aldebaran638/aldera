@@ -60,10 +60,8 @@
 /* 输入区弹层居中并按内容收窄，宽屏下不再拉成整屏长的横条。 */
 .composer-popups .ct-pop-model,
 .composer-popups .ct-pop-perm,
-.composer-popups .ct-pop-term,
-.composer-popups .file-chooser { left: 50%; right: auto; transform: translateX(-50%); width: min(calc(100% - 2 * var(--sp-3)), 480px); }
+.composer-popups .ct-pop-term { left: 50%; right: auto; transform: translateX(-50%); width: min(calc(100% - 2 * var(--sp-3)), 480px); }
 .composer-popups .ct-pop-perm { width: min(calc(100% - 2 * var(--sp-3)), 420px); }
-.composer-popups .file-chooser { width: min(calc(100% - 2 * var(--sp-3)), 360px); }
 /* 输入区弹层现在统一由 overlays/PullUpTray 提供外壳（贴顶边、下角直角、纯竖直拉开）。
    这里只管面板内部排版，宽度交给托盘。 */
 /* 三个弹层的宽度按内容定：权限只有三档，思考强度的游标尺需要横向空间 */

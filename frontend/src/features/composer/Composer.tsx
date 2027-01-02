@@ -6,6 +6,7 @@ import {motionTokens} from "../../theme/motionTokens";
 import {checkDelivery,discardDelivery,retryDelivery,useDelivery} from "../../store/delivery";
 import {send,submitPrompt,refreshSession,api} from "../../store/runtime";
 import {notify,readDraft,setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore} from "../../store/stores";
+import {entryKey,usePluginLayout} from "../../store/pluginLayout";
 import {useInputHistory,type InputHistoryEntry} from "./useInputHistory";
 import {Icon} from "../../ui/common/Icon";
 import {IconButton} from "../../ui/common/IconButton";
@@ -23,7 +24,7 @@ import {PluginSlot,usePluginEntries} from "../plugins/PluginEntries";
 import {AttachmentStrip} from "./AttachmentStrip";
 import "./composer.css";
 
-type Popup="files"|"model"|"perm"|"think"|"terminal"|"more";
+type Popup="model"|"perm"|"think"|"terminal"|"more";
 
 /** The @ being typed right before the caret. Only at a word start, so mail addresses and paths stay text. */
 function findAt(value:string,caret:number):{start:number;query:string}|undefined{
@@ -48,8 +49,9 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
   const draft=useComposerStore(s=>s.drafts[sessionFile]);
   const session=useChatStore(s=>s.session),chat=useChatStore(s=>s.chat),plan=useChatStore(s=>s.plan),sentCount=useChatStore(s=>s.sent);
   const bangRunning=useChatStore(s=>s.bashRunning),connection=useAuthStore(s=>s.connection),terminals=useOverlayStore(s=>s.terminals);
-  const composerEntries=usePluginEntries("composer");
-  const input=useRef<HTMLTextAreaElement>(null),root=useRef<HTMLElement>(null),imagePicker=useRef<HTMLInputElement>(null),videoPicker=useRef<HTMLInputElement>(null),filePicker=useRef<HTMLInputElement>(null);
+  const composerEntries=usePluginEntries("composer"),pluginEntries=usePluginEntries(),pluginPrefs=usePluginLayout(s=>s.prefs);
+  const plusEntries=pluginEntries.filter(entry=>{const pref=pluginPrefs[entryKey(entry)];return !pref?.hidden&&(entry.slot==="plus"||(entry.slot==="composer"&&!!pref?.plus));});
+  const input=useRef<HTMLTextAreaElement>(null),root=useRef<HTMLElement>(null),filePicker=useRef<HTMLInputElement>(null);
   const busy=bangRunning||chat.streaming||!!session?.streaming||!!session?.compacting;
   const ready=!!draft&&(!!draft.text.trim()||draft.files.length>0);
   const permission=session?.permissionMode??"ask", effort=clampLevel(session?.thinkingLevel??"off",session?.model);
@@ -210,10 +212,8 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
       {!!draft.files.length&&<AttachmentStrip files={draft.files} onRemove={index=>update({files:draft.files.filter((_x,i)=>index!==i)})}/>}
       <div className="composer-main">
         {at&&<SkillPicker choices={shown} active={Math.min(atActive,Math.max(shown.length-1,0))} onPick={pickSkill}/>}
-        <div className="ct-cell"><button className="attach-btn" id="btn-attach" aria-label="附加文件" aria-expanded={popup==="files"} onClick={()=>toggle("files")}><Icon slot="ui.attach" size={22}/></button>
+        <div className="ct-cell"><button className="attach-btn" id="btn-attach" aria-label="附加文件" onClick={()=>filePicker.current?.click()}><Icon slot="ui.attach" size={22}/></button>
         </div>
-        <input ref={imagePicker} type="file" hidden multiple accept="image/*" onChange={event=>{add([...event.target.files??[]]);event.target.value="";}}/>
-        <input ref={videoPicker} type="file" hidden multiple accept="video/*" onChange={event=>{add([...event.target.files??[]]);event.target.value="";}}/>
         <input ref={filePicker} type="file" hidden multiple onChange={event=>{add([...event.target.files??[]]);event.target.value="";}}/>
         <textarea ref={input} id="chat-input" rows={1} aria-label="消息输入" value={draft.text} onChange={onDraftChange}
           onPaste={event=>{const files=[...event.clipboardData.files];if(files.length){event.preventDefault();add(files);}}}
@@ -254,7 +254,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
       <div className="composer-tools">
         <button className={`ct-btn bang mode-${draft.bang}`} id="btn-bang" aria-label="切换指令模式" title="指令模式：! 输出喂模型 / !! 只记日志" onClick={()=>{update({bang:draft.bang===0?1:draft.bang===1?2:0});input.current?.focus();}}><Icon slot={`bang.m${draft.bang}`}/></button>
         <button className="ct-btn plan-btn" id="btn-plan" aria-label="计划模式" aria-pressed={plan} title="计划模式 (Alt+P)" onClick={()=>send({type:"plan-mode"})}><Icon slot={plan?"ui.planOn":"ui.planOff"}/></button>
-        {composerEntries.length>0&&<span className="plugin-narrow-only"><div className="ct-cell"><button className="ct-btn" id="btn-more" aria-label="更多功能" aria-expanded={popup==="more"} onClick={()=>toggle("more")}><Icon slot="ui.plus"/></button></div></span>}
+        {(composerEntries.length>0||plusEntries.length>0)&&<span className={plusEntries.length>0?"":"plugin-narrow-only"}><div className="ct-cell"><button className="ct-btn" id="btn-more" aria-label="更多功能" aria-expanded={popup==="more"} onClick={()=>toggle("more")}><Icon slot="ui.plus"/></button></div></span>}
         <span className="plugin-wide-only"><PluginSlot slot="composer" iconOnly className="ct-btn plugin-slot-btn" terminal={terminal&&(
           <div className="ct-cell"><button className="ct-btn" id="btn-terminals" aria-label="持久终端" aria-expanded={popup==="terminal"} onClick={()=>toggle("terminal")}><Icon slot="terminal"/>{terminals.length>0&&<small>{terminals.length}</small>}</button></div>
         )}/></span>
@@ -266,8 +266,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
     </div>
     {/* 弹层统一挂在这一层：containing block 固定为输入区宽度，不与按钮格子的定位纠缠 */}
     <div className="composer-popups">
-      {popup==="files"&&<PullUpTray className="file-chooser" closing={closing} onClose={close} label="添加附件"><div className="pop-body"><button className="popover-row" onClick={()=>{imagePicker.current?.click();close();}}><Icon slot="ui.image"/>图片 · 相机 / 相册</button><button className="popover-row" onClick={()=>{videoPicker.current?.click();close();}}><Icon slot="file.video"/>视频 · 相册</button><button className="popover-row" onClick={()=>{filePicker.current?.click();close();}}><Icon slot="ui.doc"/>浏览设备文件</button><PluginSlot slot="plus" className="popover-row plugin-slot-plus" terminal={terminal&&<button className="popover-row" onClick={()=>toggle("terminal")}><Icon slot="terminal"/>持久终端</button>}/></div></PullUpTray>}
-      {popup==="more"&&<PullUpTray className="ct-more" closing={closing} onClose={close} label="更多功能"><div className="pop-body"><PluginSlot slot="composer" className="popover-row plugin-slot-plus" terminal={terminal&&<button className="popover-row" onClick={()=>toggle("terminal")}><Icon slot="terminal"/>持久终端</button>}/></div></PullUpTray>}
+      {popup==="more"&&<PullUpTray className="ct-more" closing={closing} onClose={close} label="更多功能"><div className="pop-body"><PluginSlot slot="composer" className="popover-row plugin-slot-plus" terminal={terminal&&<button className="popover-row" onClick={()=>toggle("terminal")}><Icon slot="terminal"/>持久终端</button>}/><PluginSlot slot="plus" className="popover-row plugin-slot-plus" terminal={terminal&&<button className="popover-row" onClick={()=>toggle("terminal")}><Icon slot="terminal"/>持久终端</button>}/></div></PullUpTray>}
       {terminal&&popup==="terminal"&&<TerminalPopup closing={closing} onClose={close} onSelect={id=>{
         close();
         terminal(id);

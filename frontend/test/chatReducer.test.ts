@@ -74,3 +74,18 @@ test("branch reset replaces the transcript and drops the old suffix", ()=>{
   expect(reset.items.map(item=>item.kind)).toEqual(["user"]);
   expect(reset.items[0]).toMatchObject({kind:"user",historyId:"1"});
 });
+
+test("live model and thinking level entries appear immediately and match persisted history",()=>{
+  let chat=chatReducer(emptyChat(),{type:"event",event:{type:"entry_appended",entry:{id:"m1",type:"model_change",provider:"mock",modelId:"alt"}}});
+  chat=chatReducer(chat,{type:"event",event:{type:"entry_appended",entry:{id:"t1",type:"thinking_level_change",thinkingLevel:"high"}}});
+  expect(chat.items.map(item=>item.kind==="system"?item.text:item.kind)).toEqual(["Model → mock/alt","Thinking level → high"]);
+  expect(chat.items.every(item=>item.enter==="live")).toBe(true);
+  const snapshot=chatReducer(chat,{type:"snapshot",hello:hello([
+    {...metadata("m1"),kind:"system" as const,tone:"info",text:"Model → mock/alt"},
+    {...metadata("t1"),kind:"system" as const,tone:"info",text:"Thinking level → high"},
+  ])});
+  expect(snapshot.items.map(item=>({id:item.id,text:item.kind==="system"?item.text:""}))).toEqual([
+    {id:"history:m1",text:"Model → mock/alt"},
+    {id:"history:t1",text:"Thinking level → high"},
+  ]);
+});

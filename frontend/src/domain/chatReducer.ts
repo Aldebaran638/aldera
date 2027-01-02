@@ -74,6 +74,7 @@ function customEntry(chat:Chat,raw:unknown):Chat {
   if(e.type==="custom_message"&&e.display===true)return put(chat,{id,kind:"custom",customType:text(e.customType),text:typeof e.content==="string"?e.content:toolOutput({content:e.content}),enter:"live"});
   if(e.type==="label"&&e.label)return put(chat,{id,kind:"system",tone:"label",text:`📌 ${text(e.label)}`,enter:"live"});
   if(e.type==="model_change")return put(chat,{id,kind:"system",tone:"info",text:`Model → ${text(e.provider)}/${text(e.modelId)}`,enter:"live"});
+  if(e.type==="thinking_level_change")return put(chat,{id,kind:"system",tone:"info",text:`Thinking level → ${text(e.thinkingLevel)}`,enter:"live"});
   return chat;
 }
 function onEvent(chat:Chat,event:AgentEvent):Chat {

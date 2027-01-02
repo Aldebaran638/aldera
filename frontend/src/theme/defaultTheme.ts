@@ -159,16 +159,19 @@ export const DEFAULT_THEME = {
   },
   "animations": {
     "compactBusy": `
-      @keyframes aldera-compact-busy {
-        0%, 100% { transform: scale(1); }
-        50% { transform: scale(.86); }
-      }
-      [data-skin="default"] #btn-compact.busy svg {
-        transform-origin: center;
-        animation: aldera-compact-busy .9s cubic-bezier(.22, 1, .36, 1) infinite;
-      }
+      @keyframes aldera-compact-tl { 50% { transform: translate(2px, 2px); } }
+      @keyframes aldera-compact-tr { 50% { transform: translate(-2px, 2px); } }
+      @keyframes aldera-compact-br { 50% { transform: translate(-2px, -2px); } }
+      @keyframes aldera-compact-bl { 50% { transform: translate(2px, -2px); } }
+      [data-skin="default"] #btn-compact.busy svg .c-tl { animation: aldera-compact-tl 1s ease-in-out infinite; }
+      [data-skin="default"] #btn-compact.busy svg .c-tr { animation: aldera-compact-tr 1s ease-in-out infinite; }
+      [data-skin="default"] #btn-compact.busy svg .c-br { animation: aldera-compact-br 1s ease-in-out infinite; }
+      [data-skin="default"] #btn-compact.busy svg .c-bl { animation: aldera-compact-bl 1s ease-in-out infinite; }
       @media (prefers-reduced-motion: reduce) {
-        [data-skin="default"] #btn-compact.busy svg { animation: none; }
+        [data-skin="default"] #btn-compact.busy svg .c-tl,
+        [data-skin="default"] #btn-compact.busy svg .c-tr,
+        [data-skin="default"] #btn-compact.busy svg .c-br,
+        [data-skin="default"] #btn-compact.busy svg .c-bl { animation: none; }
       }
     `
   }
