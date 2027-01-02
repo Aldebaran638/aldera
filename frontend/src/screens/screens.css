@@ -94,8 +94,11 @@
 .ideas-head { flex-direction: row; align-items: center; gap: var(--sp-2); flex: none; }
 .ideas-head h1 { flex: 1; min-width: 0; }
 /* 灵感页自己是一列：页头与输入区固定，只有条目区滚动。
-   不给这条高度链的话，.idea-panel 的 flex 与 overflow 都不生效，整页看起来滑不动。 */
+   高度链必须从 .page-stage-inner 就钉死在可视区：它父级是外层滚动视口，
+   不给 height:100% + overflow:hidden 的话它会按内容长高，面板与列表
+   拿到的都是内容高度、根本滚不动，触摸还被 contain 挡住传不到外层。 */
 .ideas-screen { display: flex; flex-direction: column; overflow: hidden; }
+.ideas-screen .page-stage-inner { height: 100%; overflow: hidden; }
 .ideas-screen .idea-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .screen-head h1 { margin: 0; font-size: 1.25rem; }
 .screen-head p { margin: 0; color: var(--muted); font-size: .85rem; }
