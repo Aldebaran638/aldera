@@ -13,7 +13,7 @@ vi.mock("../src/store/runtime",()=>({
 
 const {Composer}=await import("../src/features/composer/Composer");
 const {setDraft,useAuthStore,useChatStore,useComposerStore,useOverlayStore}=await import("../src/store/stores");
-const {useDelivery}=await import("../src/store/delivery");
+const {useDelivery,receipt}=await import("../src/store/delivery");
 
 const file="/tmp/session.jsonl";
 const draft=()=>useComposerStore.getState().drafts[file]!;
@@ -30,6 +30,22 @@ const press=(el:Element,key:string,options:Record<string,unknown>={})=>fireEvent
 
 beforeEach(()=>{sent.length=0;useAuthStore.setState({connection:"online"});useChatStore.setState({bashRunning:false,plan:false});useOverlayStore.setState({image:undefined});useDelivery.setState({[file]:undefined});});
 afterEach(cleanup);
+
+test("拒绝回执只清除匹配的待发记录，不清除草稿；查无记录仍可复核",()=>{
+  const messageId="a".repeat(32);
+  setDraft(file,{text:"保留草稿",messageId});
+  const input={...draft(),messageId};
+  useDelivery.setState({[file]:{input,state:"sending"}});
+  const base={type:"prompt-receipt" as const,sessionFile:file,messageId};
+  receipt({...base,status:"missing"});
+  expect(useDelivery.getState()[file]?.state).toBe("missing");
+  receipt({...base,status:"rejected",messageId:"other"});
+  expect(useDelivery.getState()[file]?.state).toBe("missing");
+  receipt({...base,status:"rejected"});
+  expect(useDelivery.getState()[file]).toBeUndefined();
+  expect(draft().text).toBe("保留草稿");
+  expect(draft().messageId).toBeUndefined();
+});
 
 describe("指令模式", () => {
   test("光标在最前面时按 ! 依次切到 1、2、0，且不插入字符", () => {
@@ -50,6 +66,17 @@ describe("指令模式", () => {
     press(input,"!");
     expect(draft().bang).toBe(0);
   });
+});
+
+// #31: compaction is not a streaming turn that can accept follow-up messages.
+test("压缩期间保留输入，不提交或创建待核对记录",()=>{
+  const input=setup(false,"尚未发出");
+  act(()=>useChatStore.setState(s=>({session:{...s.session!,compacting:true}})));
+  press(input,"Enter");press(input,"Enter",{ctrlKey:true});press(input,"Enter",{ctrlKey:true,shiftKey:true});
+  expect(sent).toEqual([]);
+  expect(draft().text).toBe("尚未发出");
+  expect(useDelivery.getState()[file]).toBeUndefined();
+  expect(document.querySelector(".delivery-wrap")).toBeNull();
 });
 
 describe("生成中发送", () => {

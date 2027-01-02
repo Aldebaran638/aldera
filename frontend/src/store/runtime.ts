@@ -253,6 +253,7 @@ export function submitPrompt(sessionFile:string,queue?:"steer"|"followUp"){
     return;
   }
   if(!draft.text.trimStart().startsWith("/")){
+    if(useChatStore.getState().session?.compacting)return;
     void deliver(sessionFile,send,queue);return;
   }
   // No answer at all (network drop, worker restart) must not look like a delivered message.

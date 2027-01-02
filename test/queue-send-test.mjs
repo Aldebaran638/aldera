@@ -100,6 +100,12 @@ try {
 
   const submit = (id, text, queue) => ({ type: "prompt", sessionFile: file, messageId: id.repeat(32), text, queue });
   const receipt = (input) => phone.take("prompt-receipt", (frame) => frame.messageId === input.messageId && frame.status === "saved");
+  // #31: an explicit admission failure is not an unanswered delivery lookup.
+  const invalid = submit("e", "/reload");
+  phone.send(invalid);
+  assert.equal((await phone.take("prompt-receipt", frame => frame.messageId === invalid.messageId)).status, "rejected");
+  phone.send({type:"prompt-status",sessionFile:file,messageId:invalid.messageId});
+  assert.equal((await phone.take("prompt-receipt", frame => frame.messageId === invalid.messageId)).status, "missing");
   const first = submit("a", "long running task");
   phone.send(first);
   await receipt(first);

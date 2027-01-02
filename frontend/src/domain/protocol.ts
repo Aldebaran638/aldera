@@ -103,7 +103,7 @@ export const messageSchema = z.union([
   z.object({type:z.enum(["closed","reload_done"]),...scope,requestId:str.optional()}),
   z.object({type:z.literal("error"),...scope,requestId:str.optional(),message:str}),
   z.object({type:z.literal("__dev_reload"),file:str}),
-  z.object({type:z.literal("prompt-receipt"),sessionFile:str,messageId:str,status:z.enum(["saved","pending","unknown","missing"])}),
+  z.object({type:z.literal("prompt-receipt"),sessionFile:str,messageId:str,status:z.enum(["saved","pending","unknown","missing","rejected"])}),
   z.object({type:z.literal("user_prompt"),...scope,text:str,queued:z.enum(["steer","followUp"]).optional()}),
   z.object({type:z.literal("bash_start"),...scope,command:str,excluded:bool}),
   z.object({type:z.literal("bash_chunk"),...scope,chunk:str}),

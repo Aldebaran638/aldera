@@ -41,13 +41,17 @@ export function receipt({sessionFile:file,messageId,status}:Extract<ServerMessag
   if(!row||row.input.messageId!==messageId)return;
   if(status==="pending")return;
   clearTimeout(timers.get(file));timers.delete(file);
-  if(status!=="saved"){
+  if(status!=="saved"&&status!=="rejected"){
     useDelivery.setState({[file]:{input:row.input,state:status}});
     return;
   }
   useDelivery.setState({[file]:undefined});
-  if(readDraft(file).messageId===messageId)clearDraft(file);
   void persistDraft(key(file),{text:"",files:[],bang:0});
+  if(status==="rejected"){
+    if(readDraft(file).messageId===messageId)setDraft(file,{});
+    return;
+  }
+  if(readDraft(file).messageId===messageId)clearDraft(file);
   if(useChatStore.getState().session?.sessionFile===file)useChatStore.setState(s=>({sent:s.sent+1}));
 }
 

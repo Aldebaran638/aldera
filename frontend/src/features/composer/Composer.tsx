@@ -230,7 +230,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
             const send=matchShortcut(event,currentBindings(),["steerSend","queueSend"]);
             if(!send)return;
             event.preventDefault();
-            if(!available||!ready)return;
+            if(!available||!ready||session?.compacting)return;
             // 生成中：排队发送绑到 followUp，插入当前回合绑到 steer；空闲时两者都是普通发送
             if(busy)submitPrompt(sessionFile,send==="steerSend"?"steer":"followUp");
             else submitPrompt(sessionFile);

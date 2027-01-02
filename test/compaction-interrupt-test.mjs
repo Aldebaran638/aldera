@@ -113,11 +113,20 @@ try {
     await phone.take("event", (frame) => frame.event.type === "agent_settled");
   }
   phone.send({ type: "prompt", text: "third turn" });
+  const serverError = phone.take("error", () => true).then((frame) => frame.message);
   const failure = await Promise.race([
     waitFor(() => summaryHeld, "summarization request", 600).then(() => undefined),
-    phone.take("error", () => true).then((frame) => frame.message),
+    serverError,
   ]);
   assert.equal(failure, undefined, `compaction never started: ${failure} calls=${calls.length} last=${JSON.stringify(calls.at(-1)?.messages?.length)} out=${output.slice(-400)}`);
+  // #31: a racing phone may submit before receiving compaction_start. Never report this as lost.
+  const messageId = "d".repeat(32);
+  phone.send({ type: "prompt", sessionFile: file, text: "during summary", messageId });
+  const refusal = await phone.take("prompt-receipt", frame => frame.messageId === messageId);
+  assert.equal(refusal.status, "rejected");
+  assert.match(await serverError, /压缩/);
+  phone.send({ type: "prompt-status", sessionFile: file, messageId });
+  assert.equal((await phone.take("prompt-receipt", frame => frame.messageId === messageId)).status, "missing");
   const before = calls.length;
   const worker = [...output.matchAll(/Ready \d+ worker (\d+)/g)].at(-1)?.[1];
   assert.ok(worker);

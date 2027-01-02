@@ -2065,9 +2065,11 @@ wss.on("connection", (ws, req) => {
 					// 用户中途发言会让旧的更新请求永远占着，后面再发起更新都被拒（An update is already in progress）。
 					if (msg.type === "prompt" && handoff.owns(session)) handoff.cancelResume(session);
 					const messageId: unknown = msg.messageId;
-					const report = () => {
-						if (typeof messageId === "string" && ws.readyState === WebSocket.OPEN)
-							ws.send(JSON.stringify({ type: "prompt-receipt", sessionFile: vk, messageId, status: owner.queue.status(messageId) }));
+					const report = (rejected = false) => {
+						if (typeof messageId === "string" && ws.readyState === WebSocket.OPEN) {
+							const status = owner.queue.status(messageId);
+							ws.send(JSON.stringify({ type: "prompt-receipt", sessionFile: vk, messageId, status: rejected && status === "missing" ? "rejected" : status }));
+						}
 					};
 					if (messageId !== undefined || msg.type === "prompt-status") {
 						if (!vk || msg.sessionFile !== vk || typeof messageId !== "string" || !/^[a-f0-9]{32}$/.test(messageId))
@@ -2077,9 +2079,14 @@ wss.on("connection", (ws, req) => {
 							report();
 							break;
 						}
-						if (msg.bang || /^[!/]/.test(String(msg.text).trimStart())) throw new Error("命令不支持消息重试");
 					}
-					if (owner.queue.busy) throw new Error("队列正在恢复，稍后再发送");
+					const rejectPrompt = (reason: string) => {
+						report(true);
+						throw new Error(reason);
+					};
+					if (messageId !== undefined && (msg.bang || /^[!/]/.test(String(msg.text).trimStart()))) rejectPrompt("命令不能使用消息编号");
+					if (session.isCompacting && !msg.bang && !/^[!/]/.test(String(msg.text).trimStart())) rejectPrompt("正在压缩会话，请完成后再发送");
+					if (owner.queue.busy) rejectPrompt("队列正在恢复，稍后再发送");
 					const text = String(msg.text ?? "");
 					if (!msg.bang && !msg.files?.length && /^\/tasks(?:\s|$)/.test(text.trim())) {
 						const collab = owner.collab;
@@ -2145,7 +2152,7 @@ wss.on("connection", (ws, req) => {
 								report();
 							});
 						} finally {
-							if (!confirmed) report();
+							if (!confirmed) report(true);
 						}
 						break;
 					}
