@@ -115,11 +115,8 @@
 	max-width: calc(100% - 24px);
 }
 .ct-pop-think .tray-body { display: grid; justify-items: center; }
-/* 默认主题表现层：锚在输入区右缘（触发钮就在那一头），独立小卡：完整边框 + 间距 + 投影。 */
+/* 默认皮肤只覆盖尺寸和外观，沿用公共居中定位。 */
 :root[data-skin="default"] .composer-popups .ct-pop-think {
-	left: auto;
-	right: var(--sp-3);
-	transform: none;
 	width: min(320px, calc(100% - 2 * var(--sp-3)));
 	max-width: none;
 	margin-bottom: var(--sp-2);

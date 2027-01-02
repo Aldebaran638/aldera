@@ -103,7 +103,7 @@ function SliderThink({permitted,current,actualIndex,commit,colors,onPreview,onPr
   const [pos,setPos]=useState(actualIndex);
   const [dragging,setDragging]=useState(false);
   const track=useRef<HTMLDivElement>(null);
-  const pointer=useRef<number|undefined>(undefined);
+  const pointer=useRef<{id:number;start:number}|undefined>(undefined);
   const previewRef=useRef(onPreviewTier);previewRef.current=onPreviewTier;
   const nearestRef=useRef(onPreview);nearestRef.current=onPreview;
   // 外部档位变化（服务端广播/切模型）时平滑对齐；拖动中不抢。
@@ -121,24 +121,30 @@ function SliderThink({permitted,current,actualIndex,commit,colors,onPreview,onPr
     const {i,f}=spanAt(value);
     return tier(permitted[i]!)+(tier(permitted[i+1]!)-tier(permitted[i]!))*f;
   };
-  const moveTo=(clientX:number)=>{
+  const position=(clientX:number)=>{
     const el=track.current;if(!el||count<2)return;
     const rect=el.getBoundingClientRect();
     const span=rect.width-22;
     if(span<=0)return;
-    const next=at((clientX-rect.left-11)/span*(count-1));
+    return at((clientX-rect.left-11)/span*(count-1));
+  };
+  const onMove=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    const held=pointer.current;
+    if(!held||held.id!==event.pointerId||(!dragging&&Math.abs(event.clientX-held.start)<4))return;
+    const next=position(event.clientX);if(next===undefined)return;
+    setDragging(true);
     setPos(next);
     nearestRef.current?.(permitted[Math.round(next)]);
     previewRef.current?.(tierAt(next));
   };
-  const finish=(apply:boolean)=>{
-    if(pointer.current===undefined)return;
+  const finish=(event:ReactPointerEvent<HTMLDivElement>,apply:boolean)=>{
+    if(!pointer.current||pointer.current.id!==event.pointerId)return;
     pointer.current=undefined;
     setDragging(false);
     nearestRef.current?.(undefined);
     previewRef.current?.(undefined);
     if(!apply){setPos(actualIndex);return;}
-    const target=Math.round(pos);
+    const target=Math.round(position(event.clientX)??pos);
     setPos(target);
     commit(target);
   };
@@ -151,12 +157,10 @@ function SliderThink({permitted,current,actualIndex,commit,colors,onPreview,onPr
   };
   const onDown=(event:ReactPointerEvent<HTMLDivElement>)=>{
     if(count<2||(event.pointerType==="mouse"&&event.button!==0))return;
-    pointer.current=event.pointerId;
+    if(pointer.current)return;
+    pointer.current={id:event.pointerId,start:event.clientX};
     try{event.currentTarget.setPointerCapture(event.pointerId);}catch{/* 已结束的指针。 */}
-    setDragging(true);
-    moveTo(event.clientX);
   };
-  const onMove=(event:ReactPointerEvent<HTMLDivElement>)=>{if(pointer.current===event.pointerId)moveTo(event.clientX);};
   const onKey=(event:{key:string;preventDefault():void})=>{
     const moves:Record<string,number>={ArrowRight:1,ArrowUp:1,ArrowDown:-1,ArrowLeft:-1};
     let target:number|undefined;
@@ -174,7 +178,7 @@ function SliderThink({permitted,current,actualIndex,commit,colors,onPreview,onPr
     {count>1&&<div ref={track} className={`think-track${dragging?" dragging":""}`} role="slider" tabIndex={0}
       aria-label="思考强度" aria-valuemin={0} aria-valuemax={count-1} aria-valuenow={Math.round(pos)}
       aria-valuetext={thinkLabel(permitted[Math.round(pos)]??current)} style={{"--think-color":colorAt(pos)} as CSSProperties}
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={()=>finish(true)} onPointerCancel={()=>finish(false)} onKeyDown={onKey}>
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={e=>finish(e,true)} onPointerCancel={e=>finish(e,false)} onLostPointerCapture={e=>finish(e,false)} onKeyDown={onKey}>
       <span className="think-rail"/>
       <span className="think-fill" style={{width:`calc(${fraction*100}% - ${22*fraction}px)`}}/>
       {permitted.map((value,index)=>{

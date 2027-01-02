@@ -45,6 +45,23 @@ function mockTrackRect(track:Element){
   return track;
 }
 
+// #32: only a drag should turn off the rail's CSS transitions.
+test("轻点轨道不关闭过渡，位移达到四像素才跟手",()=>{
+  render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
+  const rail=mockTrackRect(screen.getByRole("slider"));
+  fireEvent.pointerDown(rail,{pointerId:1,clientX:211});
+  fireEvent.pointerMove(rail,{pointerId:1,clientX:208});
+  expect(rail.classList.contains("dragging")).toBe(false);
+  expect(rail.getAttribute("aria-valuenow")).toBe("1");
+  fireEvent.pointerUp(rail,{pointerId:1,clientX:208});
+  expect(send).toHaveBeenCalledWith({type:"thinking",level:"max"});
+  fireEvent.pointerDown(rail,{pointerId:2,clientX:111});
+  fireEvent.pointerMove(rail,{pointerId:2,clientX:115});
+  expect(rail.classList.contains("dragging")).toBe(true);
+  fireEvent.pointerCancel(rail,{pointerId:2});
+  expect(rail.classList.contains("dragging")).toBe(false);
+});
+
 test("拖动滑轨松手时磁吸提交落到的档位，拖动中不发",()=>{
   render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
   const track=mockTrackRect(screen.getByRole("slider",{name:"思考强度"}));
