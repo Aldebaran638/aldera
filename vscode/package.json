@@ -1,0 +1,17 @@
+{
+  "name": "aldera-chat",
+  "displayName": "Aldera",
+  "description": "在右侧栏使用当前工作区的 Aldera 会话。",
+  "publisher": "aldebaran638",
+  "version": "0.1.0",
+  "engines": {"vscode": "^1.151.0"},
+  "main": "./extension.cjs",
+  "extensionKind": ["workspace"],
+  "capabilities": {"untrustedWorkspaces": {"supported": false}, "virtualWorkspaces": false},
+  "contributes": {
+    "viewsContainers": {"secondarySidebar": [{"id":"aldera","title":"Aldera","icon":"mark.svg"}]},
+    "views": {"aldera":[{"id":"aldera.chat","name":"Aldera","type":"webview"}]},
+    "commands": [{"command":"aldera.reload","title":"Aldera: 重新连接当前工作区","icon":"$(refresh)"}],
+    "menus": {"view/title":[{"command":"aldera.reload","when":"view == aldera.chat","group":"navigation"}]}
+  }
+}

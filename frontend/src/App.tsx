@@ -25,7 +25,7 @@ import {IconButton} from "./ui/common/IconButton";
 import {isNativePageScreen} from "./native/registry";
 import "./ui/overlays/overlays.css";
 
-export function App() {
+export function App({workspace}:{workspace?:string}={}) {
   const auth=useAuthStore(s=>s.token),route=useNavigationStore(s=>s.route);
   const problem=useNavigationStore(s=>s.problem),pending=useNavigationStore(s=>s.pending);
   const session=useChatStore(s=>s.session),overlay=useOverlayStore(s=>s.toast),uiStatus=useOverlayStore(s=>s.uiStatus);
@@ -34,9 +34,10 @@ export function App() {
   if(!auth)return <AppChrome><TokenScreen/></AppChrome>;
   const cwd=route.screen==="chat"?route.target.cwd:route.screen==="sessions"?route.cwd:undefined;
   const chatVisible=route.screen==="chat"&&session?.sessionFile===route.target.sessionFile&&!pending;
-  return <MarkdownSession><PluginEntriesProvider entries={apps.entries??[]}><AppChrome sidebar={<ShellNav cwd={cwd} apps={<AppLinks apps={apps}/>}/>}>
-    {!chatVisible&&<header className="topbar"><NavToggle/>{route.screen!=="home"&&<BackButton label="返回主页" fallback={()=>navigate({screen:"home"})}/>}<strong>Aldera</strong><span className="spacer"/><IconButton aria-label="主题与设置" onClick={()=>setSettings(true)}><Icon slot="ui.moreV"/></IconButton><Appearance/></header>}
-    {route.screen==="cockpit"||isNativePageScreen(route.screen)?<AppPage apps={apps} screen={route.screen}/>:route.screen==="chat"?chatVisible?<ChatScreen key={route.target.sessionFile} sessionFile={route.target.sessionFile}/>:<SyncCapsule problem={problem} onRetry={()=>navigate(route)}/>:
+  const workspaceList=workspace&&(route.screen==='home'||route.screen==='sessions'||route.screen==='browse');
+  return <MarkdownSession><PluginEntriesProvider entries={apps.entries??[]}><AppChrome sidebar={workspace?undefined:<ShellNav cwd={cwd} apps={<AppLinks apps={apps}/>}/>}>
+    {!chatVisible&&!workspaceList&&<header className="topbar">{!workspace&&<NavToggle/>}{route.screen!=="home"&&<BackButton label={workspace?"返回":"返回主页"} fallback={()=>navigate(workspace?{screen:'sessions',cwd:workspace}:{screen:"home"})}/>}<strong>Aldera</strong><span className="spacer"/><IconButton aria-label="主题与设置" onClick={()=>setSettings(true)}><Icon slot="ui.moreV"/></IconButton><Appearance/></header>}
+    {workspaceList?<SessionsScreen cwd={workspace}/>:route.screen==="cockpit"||isNativePageScreen(route.screen)?<AppPage apps={apps} screen={route.screen}/>:route.screen==="chat"?chatVisible?<ChatScreen workspace={workspace} key={route.target.sessionFile} sessionFile={route.target.sessionFile}/>:<SyncCapsule problem={problem} onRetry={()=>navigate(route)}/>:
       route.screen==="plugins"?<Plugins/>:route.screen==="session-skills"?<SessionSkills sessionFile={route.sessionFile}/>:route.screen==="lab-review"?<LabReview batchId={route.batchId}/>:route.screen==="lab-report"?<LabReport batchId={route.batchId}/>:route.screen==="ideas"?<Ideas cwd={route.cwd} sessionFile={route.sessionFile}/>:route.screen==="browse"?<BrowseScreen cwd={route.cwd}/>:route.screen==="sessions"?<SessionsScreen cwd={route.cwd}/>:route.screen==="ports"?<PortsScreen/>:route.screen==="settings"?<SettingsScreen/>:<HomeScreen/>}
     <CachedShellNotice/>
     <BackendNotice/>

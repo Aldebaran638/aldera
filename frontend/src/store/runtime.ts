@@ -183,13 +183,13 @@ export function authenticate(token:string){
   try{localStorage.setItem(TOKEN_KEY,token.trim());}catch{/* Optional persistence. */}
   useNavigationStore.setState({problem:undefined});useAuthStore.setState({token:token.trim()});ws.connect(token.trim());
 }
-export function startRuntime(){
+export function startRuntime(editorToken?:string){
   if(started)return;started=true;
   try{
     const raw:unknown=JSON.parse(localStorage.getItem("pi-mobile-recents")||"[]");
     if(Array.isArray(raw))recentCwd=raw.flatMap(item=>item && typeof item==="object" && typeof item.cwd==="string"?[String(item.cwd)]:[]);
   }catch{/* Ignore invalid saved recents. */}
-  const token=nativeWindow.__piBootToken||consumeToken(new URL(location.href),localStorage,url=>history.replaceState(null,"",url));
+  const token=editorToken||nativeWindow.__piBootToken||consumeToken(new URL(location.href),localStorage,url=>history.replaceState(null,"",url));
   delete nativeWindow.__piBootToken;
   const route=parseRoute(new URL(location.href));
   if(route)useNavigationStore.setState({route});
@@ -213,7 +213,10 @@ export function startRuntime(){
     return "route";
   });
   document.addEventListener("visibilitychange",showViewing);
-  if(token)authenticate(token);
+  if(editorToken){
+    // The editor supplies a fresh credential on every mount; never persist it on a forwarded port.
+    useAuthStore.setState({token:editorToken});ws.connect(editorToken);
+  }else if(token)authenticate(token);
   setInterval(()=>{
     const route=useNavigationStore.getState().route;
     if(route.screen!=="chat"||document.hidden||useAuthStore.getState().connection!=="online")return;
