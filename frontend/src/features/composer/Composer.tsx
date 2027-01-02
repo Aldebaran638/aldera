@@ -261,7 +261,7 @@ export function Composer({sessionFile,terminal}:{sessionFile:string;terminal?:(i
         <span className="spacer"/>
         <div className="ct-cell"><button className="ct-btn" id="btn-perm" aria-label="权限模式" aria-expanded={popup==="perm"} title="权限模式 (Shift+Tab 轮换)" onClick={()=>toggle("perm")}><span className="perm-ic"><Icon slot={`permModes.${permission}`} className="ic on"/></span></button></div>
         <div className="ct-cell model-cell"><button className="ct-btn" id="btn-model" aria-label="模型" aria-expanded={popup==="model"} onClick={()=>toggle("model")}><ModelMark model={session?.model}/><span className="ct-caption" id="model-btn-label">{session?.model?.name??"模型"}</span></button></div>
-        <div className="ct-cell"><button className="ct-btn" id="btn-think" aria-label="思考强度" aria-expanded={popup==="think"} onClick={()=>toggle("think")}><Effort level={effort} tierFloat={thinkTier}/></button></div>
+        <div className="ct-cell"><button className="ct-btn" id="btn-think" aria-label="思考强度" aria-expanded={popup==="think"} onClick={()=>toggle("think")}><Effort level={effort} tierFloat={thinkTier} model={session?.model}/></button></div>
       </div>
     </div>
     {/* 弹层统一挂在这一层：containing block 固定为输入区宽度，不与按钮格子的定位纠缠 */}

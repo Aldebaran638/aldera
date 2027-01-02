@@ -10,7 +10,7 @@ vi.mock("../src/store/runtime",()=>({send:vi.fn(()=>true)}));
 // Cockpit 的真实映射：off 不支持，minimal 与 low 都落到上游的 low。
 const cockpit={provider:"Cockpit-GPT",id:"gpt-6.3-astra",name:"Astra",reasoning:true,
   thinkingLevelMap:{off:null,minimal:"low",low:"low",medium:"medium",high:"high",xhigh:"xhigh",max:"max"}};
-afterEach(()=>{cleanup();vi.clearAllMocks();});
+afterEach(()=>{cleanup();vi.clearAllMocks();vi.unstubAllGlobals();});
 
 test("每个刻度的点击都按档位名提交",()=>{
   render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
@@ -92,7 +92,8 @@ test("浮层无标题与中文档位字，仅英文短码",()=>{
   expect(screen.getByRole("button",{name:"高"}).textContent).toBe("HIGH");
   expect(screen.getByRole("button",{name:"极高"}).textContent).toBe("XH");
   expect(screen.getByRole("button",{name:"最大"}).textContent).toBe("MAX");
-  expect(container.querySelector(".think-track")).not.toBeNull();
+  expect(container.querySelector(".harmonic-stage")).not.toBeNull();
+  expect(container.querySelector(".harmonic-nodes .node-btn")).not.toBeNull();
   expect(container.querySelector("input[type=range]")).toBeNull();
 });
 
@@ -102,25 +103,45 @@ test("键盘方向键移动档位并提交",()=>{
   expect(send).toHaveBeenCalledWith({type:"thinking",level:"high"});
 });
 
-test("电池图标按连续档位交叉淡入并随色相插值",()=>{
-  const {container}=render(<Effort level="low" tierFloat={2.5}/>);
-  const glyphs=[...container.querySelectorAll(".effort-glyph")].map(el=>(el as HTMLElement).style.opacity);
-  expect(glyphs).toEqual(["0","0","0.5","0.5","0","0","0"]);
-  const effort=container.querySelector(".effort") as HTMLElement;
+test("频谱图标五根竖条按档位点亮，颜色只走 --effort-color 且不污染 currentColor", () => {
+  const { container } = render(<Effort level="medium" model={cockpit} />);
+  const effort = container.querySelector(".effort") as HTMLElement;
   expect(effort.style.color).toBe("");
-  expect(effort.style.getPropertyValue("--effort-color")).toContain("rgb(108");
+  expect(effort.style.getPropertyValue("--effort-color")).toBe("rgb(76, 140, 255)");
+  const bars = [...container.querySelectorAll(".effort-spectrum rect")];
+  expect(bars).toHaveLength(5);
+  expect(bars.map(bar => bar.getAttribute("fill"))).toEqual(["var(--effort-color)", "var(--effort-color)", "currentColor", "currentColor", "currentColor"]);
+  expect(bars.map(bar => bar.getAttribute("opacity"))).toEqual(["1", "1", "0.26", "0.26", "0.26"]);
+  expect(container.querySelector(".effort svg")?.getAttribute("width")).toBe("19");
+  expect(container.querySelector(".effort svg")?.getAttribute("height")).toBe("18");
 });
 
-test("默认电池外壳保持 currentColor，动态色只进入电芯",()=>{
-  const {container}=render(<Effort level="max" tierFloat={6}/>);
-  const effort=container.querySelector(".effort") as HTMLElement;
-  expect(effort.style.color).toBe("");
-  expect(effort.style.getPropertyValue("--effort-color")).toBe("rgb(239 68 68)");
-  expect(container.querySelector(".effort svg")?.getAttribute("stroke")).toBe("currentColor");
-  const max=DEFAULT_THEME.icons.effort[6]!;
-  expect(max).toContain('fill="var(--effort-color)"');
-  expect(max).not.toMatch(/<rect[^>]*fill="currentColor"[^>]*opacity="1"/);
-  // 电芯是填充 bars（不再用 currentColor 描边）；右上电池帽与满档外框仍跟随 currentColor。
-  expect(max).toContain('width="1.6" height="3.6" rx="0.8" fill="currentColor"');
-  expect(max).toContain('width="20.2" height="14.8" rx="4.4" fill="none" stroke="currentColor"');
+test("连续拖动时频谱颜色在相邻色间插值，点亮竖条随最近档位变化", () => {
+  const { container } = render(<Effort level="low" tierFloat={1.5} model={cockpit} />);
+  const effort = container.querySelector(".effort") as HTMLElement;
+  expect(effort.style.getPropertyValue("--effort-color")).toBe("rgb(103, 140, 252)");
+  const bars = [...container.querySelectorAll(".effort-spectrum rect")];
+  expect(bars.filter(bar => bar.getAttribute("fill") === "var(--effort-color)")).toHaveLength(3);
+  const max = render(<Effort level="max" model={cockpit} />);
+  expect((max.container.querySelector(".effort") as HTMLElement).style.getPropertyValue("--effort-color")).toBe("rgb(251, 113, 133)");
+  expect([...max.container.querySelectorAll(".effort-spectrum rect")].every(bar => bar.getAttribute("fill") === "var(--effort-color)")).toBe(true);
+});
+
+test("谐波场动画只在浮层打开时跑，关闭时取消动画帧", () => {
+  const raf=vi.fn(()=>7),cancel=vi.fn();
+  vi.stubGlobal("requestAnimationFrame",raf);
+  vi.stubGlobal("cancelAnimationFrame",cancel);
+  const {rerender}=render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
+  expect(raf).toHaveBeenCalledTimes(1);
+  rerender(<ThinkPicker level="medium" model={cockpit} close={()=>{}} closing/>);
+  expect(cancel).toHaveBeenCalledWith(7);
+  expect(raf).toHaveBeenCalledTimes(1);
+});
+
+test("prefers-reduced-motion 下不启动动画帧循环", () => {
+  const raf=vi.fn(()=>1);
+  vi.stubGlobal("requestAnimationFrame",raf);
+  vi.stubGlobal("matchMedia",(query:string)=>({matches:query.includes("prefers-reduced-motion"),media:query,addEventListener(){},removeEventListener(){}}));
+  render(<ThinkPicker level="medium" model={cockpit} close={()=>{}}/>);
+  expect(raf).not.toHaveBeenCalled();
 });
